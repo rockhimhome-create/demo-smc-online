@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Demo — Synonym Music Course</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="demobar">DEMO — DATA CONTOH &nbsp;·&nbsp; Bukan data asli SMC</div>
+<div id="bootmsg" style="text-align:center;padding:40px 20px;color:#64748b;font-size:15px">⏳ Memuat demo Synonym Music Course…<br><span style="font-size:13px">Kalau lebih dari 30 detik masih seperti ini, muat ulang halamannya.</span></div>
+
+<div id="loginView" class="loginwrap" style="display:none">
+  <div class="logincard">
+    <img class="loginlogo" src="/logo.svg" alt="Logo Synonym Music Course">
+    <h1>Synonym Music Course</h1>
+    <p class="sub">Aplikasi Admin Sekolah Musik — <b>Versi Demo</b></p>
+    <div id="loginErr"></div>
+    <form id="loginForm">
+      <label>Username</label>
+      <input id="loginUser" value="Admin" autocomplete="username">
+      <label>Password</label>
+      <input id="loginPass" type="password" value="demo123" autocomplete="current-password">
+      <div style="margin-top:16px"><button class="btn block" type="submit">Masuk</button></div>
+    </form>
+    <p style="text-align:center;margin-top:12px"><button class="linklike" id="forgotLink">Lupa password?</button></p>
+    <div class="hintbox">
+      <b>Petunjuk demo:</b><br>
+      Login: <b>Admin</b> / <b>demo123</b><br>
+      Coba Lupa Password — pertanyaan keamanan: <i>“Apa warna favorit admin demo?”</i><br>
+      Jawabannya: <b>biru</b>. Kode reset tampil di layar setelah jawaban benar (tidak dikirim lewat tautan apa pun).
+    </div>
+  </div>
+</div>
+
+<div id="forgotView" class="loginwrap" style="display:none">
+  <div class="logincard">
+    <h1>Lupa Password</h1>
+    <p class="sub">Alur aman: kode reset hanya tampil di layar setelah pertanyaan keamanan dijawab benar.</p>
+    <div id="forgotErr"></div>
+    <div id="forgotStep1">
+      <p class="steps">Langkah 1 dari 3 — minta reset</p>
+      <label>Username</label>
+      <input id="fgUser" value="Admin">
+      <div style="margin-top:16px"><button class="btn block" id="fgToQ">Lanjut</button></div>
+    </div>
+    <div id="forgotStep2" style="display:none">
+      <p class="steps">Langkah 2 dari 3 — jawab pertanyaan keamanan</p>
+      <p><b id="fgQuestion"></b></p>
+      <label>Jawaban</label>
+      <input id="fgAnswer" autocomplete="off">
+      <div style="margin-top:16px"><button class="btn block" id="fgToCode">Periksa Jawaban</button></div>
+    </div>
+    <div id="forgotStep3" style="display:none">
+      <p class="steps">Langkah 3 dari 3 — masukkan kode &amp; password baru</p>
+      <p class="muted">Kode reset Anda (berlaku 15 menit, maks 5 kali salah):</p>
+      <div class="codebox" id="fgCode"></div>
+      <label>Kode 6 angka</label>
+      <input id="fgCodeInput" inputmode="numeric" autocomplete="off">
+      <label>Password baru (min 6 karakter)</label>
+      <input id="fgNewPass" type="password">
+      <div style="margin-top:16px"><button class="btn block" id="fgReset">Ubah Password</button></div>
+    </div>
+    <div id="forgotDone" style="display:none"></div>
+    <p style="text-align:center;margin-top:14px"><button class="linklike" id="forgotBack">← Kembali ke Masuk</button></p>
+  </div>
+</div>
+
+<div id="appView" style="display:none">
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <button class="side-close" id="sideClose" aria-label="Tutup menu">✕</button>
+      <div class="side-head">
+        <img src="/logo.svg" alt="Logo Synonym Music Course">
+        <div class="sname" id="sideSchoolName">Synonym Music Course</div>
+        <div class="ssub">Aplikasi Admin · DEMO</div>
+      </div>
+      <nav id="sideNav"></nav>
+      <div class="side-foot">DEMO — DATA CONTOH<br>Bukan data asli SMC</div>
+    </aside>
+    <div class="overlay" id="overlay"></div>
+    <div style="flex:1;min-width:0">
+      <div class="topbar">
+        <button class="menubtn" id="menuBtn" aria-label="Buka menu">☰ Menu</button>
+        <span class="ttl" id="pageTitle">Beranda</span>
+        <span id="whoami" class="muted"></span>
+        <button class="logoutbtn" id="logoutBtn">Keluar</button>
+      </div>
+      <main class="main" id="main"></main>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# Render blueprint — demo publik Synonym Music Course (gratis)
+services:
+  - type: web
+    name: demo-smc-online
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js

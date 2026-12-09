@@ -1,0 +1,1471 @@
+// Demo publik Synonym Music Course — server demo (data contoh, fiktif).
+// Node.js + paket xlsx (untuk impor/ekspor Excel). Penyimpanan: satu file JSON.
+// Jalankan: PORT=8091 node server.js
+const http = require('http');
+const https = require('https');
+const tls = require('tls');
+const { execFile } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const zlib = require('zlib');
+const XLSX = require('xlsx');
+
+const PORT = parseInt(process.env.PORT || '8092', 10);
+const DIR = __dirname;
+const DATA_FILE = path.join(DIR, 'data', 'db.json');
+const PUBLIC_DIR = path.join(DIR, 'public');
+
+const RUPIAH = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+// Semua tanggal memakai WIB (Asia/Jakarta), bukan UTC server — supaya bulan
+// yang dilihat murid/admin di Indonesia konsisten dengan tanggal di HP mereka.
+const WIB_OFFSET = 7 * 60 * 60 * 1000;
+const wibDate = () => new Date(Date.now() + WIB_OFFSET);
+const MONTH_NOW = () => {
+  const d = wibDate();
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
+const TODAY = () => {
+  const d = wibDate();
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+};
+const NEXT_MONTH = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+const CLASSES = ['Drum', 'Vokal', 'Biola', 'Gitar', 'Piano', 'Bass'];
+const normDigits = s => String(s || '').replace(/\D/g, '').replace(/^62/, '0');
+const waNumber = phone => {
+  const d = String(phone || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('62')) return d;
+  if (d.startsWith('0')) return '62' + d.slice(1);
+  if (d.startsWith('8')) return '62' + d;
+  return d;
+};
+
+// ---------- password hashing (scrypt) ----------
+function hashSecret(secret) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(secret, salt, 64).toString('hex');
+  return `scrypt:${salt}:${hash}`;
+}
+function checkSecret(secret, stored) {
+  if (!stored || !stored.startsWith('scrypt:')) return false;
+  const [, salt, hash] = stored.split(':');
+  const test = crypto.scryptSync(secret, salt, 64).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(test, 'hex'));
+}
+const newId = () => crypto.randomBytes(8).toString('hex');
+const newCode = () => String(Math.floor(100000 + Math.random() * 900000));
+
+// ---------- seed (SEMUA data fiktif, karangan) ----------
+function seed() {
+  const teachers = [
+    { id: 'T01', nig: 'SMC-G001', name: 'Rina Hartati', classes: ['Piano'], phone: '081200010001', status: 'aktif' },
+    { id: 'T02', nig: 'SMC-G002', name: 'Eko Purnomo', classes: ['Drum'], phone: '081200010002', status: 'aktif' },
+    { id: 'T03', nig: 'SMC-G003', name: 'Agus Salim', classes: ['Gitar'], phone: '081200010003', status: 'aktif' },
+    { id: 'T04', nig: 'SMC-G004', name: 'Wulan Sari', classes: ['Vokal'], phone: '081200010004', status: 'aktif' },
+    { id: 'T05', nig: 'SMC-G005', name: 'Yusuf Hamdani', classes: ['Biola'], phone: '081200010005', status: 'aktif' },
+    { id: 'T06', nig: 'SMC-G006', name: 'Rudi Santoso', classes: ['Bass'], phone: '081200010006', status: 'aktif' },
+  ];
+  const students = [
+    { id: 'S01', nim: 'SMC-0001', name: 'Alya Rahma', phone: '081200020001', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'reguler' }] },
+    { id: 'S02', nim: 'SMC-0002', name: 'Galih Pratama', phone: '081200020002', active: true, enrollments: [{ class: 'Gitar', teacherId: 'T03', type: 'reguler' }] },
+    { id: 'S03', nim: 'SMC-0003', name: 'Citra Kirana', phone: '081200020003', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler' }] },
+    { id: 'S04', nim: 'SMC-0004', name: 'Rendra Wijaya', phone: '081200020004', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler' }] },
+    { id: 'S05', nim: 'SMC-0005', name: 'Tiara Anggraini', phone: '081200020005', active: true, enrollments: [{ class: 'Vokal', teacherId: 'T04', type: 'reguler' }] },
+    { id: 'S06', nim: 'SMC-0006', name: 'Arka Nugraha', phone: '081200020006', active: true, enrollments: [{ class: 'Bass', teacherId: 'T06', type: 'reguler' }] },
+    { id: 'S07', nim: 'SMC-0007', name: 'Kirana Putri', phone: '081200020007', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'home_privat_dalam_kota' }] },
+    { id: 'S08', nim: 'SMC-0008', name: 'Bagas Prasetyo', phone: '081200020008', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'home_privat_luar_kota' }] },
+    { id: 'S09', nim: 'SMC-0009', name: 'Nadia Safitri', phone: '081200020009', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'reguler' }, { class: 'Gitar', teacherId: 'T03', type: 'reguler' }] },
+    { id: 'S10', nim: 'SMC-0010', name: 'Fajar Ramadhan', phone: '081200020010', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler' }, { class: 'Vokal', teacherId: 'T04', type: 'reguler' }] },
+    { id: 'S11', nim: 'SMC-0011', name: 'Sinta Maharani', phone: '081200020011', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler' }, { class: 'Piano', teacherId: 'T01', type: 'reguler' }] },
+    { id: 'S12', nim: 'SMC-0012', name: 'Dimas Anggara', phone: '081200020012', active: false, enrollments: [{ class: 'Gitar', teacherId: 'T03', type: 'reguler' }] },
+  ];
+  return {
+    settings: {
+      schoolName: 'Synonym Music Course',
+      address: 'Jl. Melati No. 12, Yogyakarta (alamat contoh)',
+      email: 'demo@synonymmusic.example',
+      whatsapp: '081200000000',
+      tariffs: { regular: 275000, biola: 350000, hp_dalam: 350000, hp_luar: 500000 },
+      teacherPercent: 50,
+      adminSalary: 2000000,
+      rooms: ['Ruangan A', 'Ruangan B', 'Ruangan C', 'Ruangan D', 'Ruangan E', 'Ruangan F'],
+    },
+    classRules: [{ class: 'Biola', teacherId: 'T05', mode: 'percent', value: 75 }],
+    hpRules: [
+      { class: 'Piano', teacherId: 'T01', location: 'dalam', teacherAmount: 175000, tariff: 350000 },
+      { class: 'Piano', teacherId: 'T01', location: 'luar', teacherAmount: 300000, tariff: 500000 },
+    ],
+    users: [{
+      username: 'Admin', name: 'Admin Demo',
+      passwordHash: hashSecret('demo123'),
+      securityQuestion: 'Apa warna favorit admin demo?',
+      securityAnswerHash: hashSecret('biru'),
+    }],
+    teachers,
+    students,
+    payments: [
+      { id: 'P01', receipt: 'SMC-BYR-0001', studentId: 'S01', class: 'Piano', teacherId: 'T01', amount: 275000, method: 'tunai', date: '2026-12-03', period: '2026-12', note: '' },
+      { id: 'P02', receipt: 'SMC-BYR-0002', studentId: 'S02', class: 'Gitar', teacherId: 'T03', amount: 275000, method: 'transfer', date: '2026-12-04', period: '2026-12', note: '' },
+      { id: 'P03', receipt: 'SMC-BYR-0003', studentId: 'S03', class: 'Biola', teacherId: 'T05', amount: 350000, method: 'tunai', date: '2026-12-05', period: '2026-12', note: '' },
+      { id: 'P04', receipt: 'SMC-BYR-0004', studentId: 'S05', class: 'Vokal', teacherId: 'T04', amount: 275000, method: 'tunai', date: '2026-12-06', period: '2026-12', note: '' },
+      { id: 'P05', receipt: 'SMC-BYR-0005', studentId: 'S07', class: 'Piano', teacherId: 'T01', amount: 350000, method: 'transfer', date: '2026-12-07', period: '2026-12', note: 'Home Privat dalam kota' },
+      { id: 'P06', receipt: 'SMC-BYR-0006', studentId: 'S09', class: 'Piano', teacherId: 'T01', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: '' },
+      { id: 'P07', receipt: 'SMC-BYR-0007', studentId: 'S10', class: 'Drum', teacherId: 'T02', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: '' },
+      { id: 'P08', receipt: 'SMC-BYR-0008', studentId: 'S11', class: 'Biola', teacherId: 'T05', amount: 350000, method: 'transfer', date: '2026-12-09', period: '2026-12', note: '' },
+      // Bayar lewat guru: uang dipegang guru (tidak masuk kas). Bagian guru
+      // Rp137.500 tercatat sudah diterima, bagian SMC Rp137.500 jadi potongan gaji.
+      { id: 'P09', receipt: 'SMC-BYR-0009', studentId: 'S04', class: 'Drum', teacherId: 'T02', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: 'Dibayar lewat guru', viaTeacherId: 'T02', viaDestination: 'guru', viaTeacherShare: 137500, viaSchoolShare: 137500 },
+      { id: 'P10', receipt: 'SMC-BYR-0010', studentId: 'S06', class: 'Bass', teacherId: 'T06', amount: 275000, method: 'transfer', date: '2026-12-09', period: '2026-12', note: '' },
+    ],
+    expenses: [
+      { id: 'E01', category: 'Peralatan', description: 'Beli kabel audio (contoh)', amount: 150000, method: 'tunai', date: '2026-12-02' },
+      { id: 'E02', category: 'Operasional', description: 'Beli spidol & kertas (contoh)', amount: 75000, method: 'tunai', date: '2026-12-07' },
+    ],
+    transfers: [],
+    // day: 0=Minggu..6=Sabtu ; time: "HH:MM" ; sessions: jumlah sesi 45 menit
+    templates: [
+      { id: 'TPL1', day: 1, studentId: 'S01', class: 'Piano', teacherId: 'T01', time: '15:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL2', day: 2, studentId: 'S02', class: 'Gitar', teacherId: 'T03', time: '16:00', sessions: 1, room: 'Ruangan B' },
+      { id: 'TPL3', day: 3, studentId: 'S03', class: 'Biola', teacherId: 'T05', time: '14:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL4', day: 4, studentId: 'S04', class: 'Drum', teacherId: 'T02', time: '15:00', sessions: 1, room: 'Ruangan C' },
+      { id: 'TPL5', day: 5, studentId: 'S05', class: 'Vokal', teacherId: 'T04', time: '16:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL6', day: 6, studentId: 'S06', class: 'Bass', teacherId: 'T06', time: '10:00', sessions: 1, room: 'Ruangan B' },
+      { id: 'TPL7', day: 2, studentId: 'S09', class: 'Gitar', teacherId: 'T03', time: '17:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL8', day: 3, studentId: 'S10', class: 'Vokal', teacherId: 'T04', time: '16:00', sessions: 1, room: 'Ruangan C' },
+      { id: 'TPL9', day: 4, studentId: 'S11', class: 'Piano', teacherId: 'T01', time: '16:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL10', day: 1, studentId: 'S07', class: 'Piano', teacherId: 'T01', time: '17:00', sessions: 1, room: 'Ruangan B' },
+    ],
+    manualSlots: [
+      { id: 'M1', date: '2026-12-09', studentId: 'S09', class: 'Gitar', teacherId: 'T03', time: '18:00', sessions: 1, room: 'Ruangan A' },
+    ],
+    attendance: [
+      { date: '2026-12-07', slotKey: 'tpl-TPL1-2026-12-07', studentId: 'S01', status: 'Hadir' },
+      { date: '2026-12-07', slotKey: 'tpl-TPL10-2026-12-07', studentId: 'S07', status: 'Hadir' },
+      { date: '2026-12-08', slotKey: 'tpl-TPL2-2026-12-08', studentId: 'S02', status: 'Hadir' },
+    ],
+    // Slip gaji contoh: Rudi lunas penuh, Wulan dibayar sebagian.
+    slips: [
+      { id: 'SL01', slipNo: 'SMC-GJI-0001', period: '2026-12', recipientKind: 'guru', teacherId: 'T06', recipientName: 'Rudi Santoso', amount: 137500, method: 'tunai', payDate: '2026-12-08' },
+      { id: 'SL02', slipNo: 'SMC-GJI-0002', period: '2026-12', recipientKind: 'guru', teacherId: 'T04', recipientName: 'Wulan Sari', amount: 137500, method: 'transfer', payDate: '2026-12-09' },
+    ],
+    sessions: [],
+    resetStates: {},
+    holidays: [
+      { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto' },
+      { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto' },
+      { id: 'H03', date: '2026-01-01', name: 'Tahun Baru 2026 Masehi', source: 'auto' },
+      { id: 'H04', date: '2026-01-16', name: 'Isra Mikraj Nabi Muhammad S.A.W.', source: 'auto' },
+      { id: 'H05', date: '2026-02-16', name: 'Tahun Baru Imlek 2577 Kongzili', source: 'auto' },
+      { id: 'H06', date: '2026-02-17', name: 'Tahun Baru Imlek 2577 Kongzili', source: 'auto' },
+      { id: 'H07', date: '2026-03-18', name: 'Hari Suci Nyepi (Tahun Baru Saka 1948)', source: 'auto' },
+      { id: 'H08', date: '2026-03-19', name: 'Hari Suci Nyepi (Tahun Baru Saka 1948)', source: 'auto' },
+      { id: 'H09', date: '2026-03-20', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H10', date: '2026-03-21', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H11', date: '2026-03-22', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H12', date: '2026-03-23', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H13', date: '2026-03-24', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H14', date: '2026-04-03', name: 'Wafat Yesus Kristus', source: 'auto' },
+      { id: 'H15', date: '2026-04-05', name: 'Kebangkitan Yesus Kristus (Paskah)', source: 'auto' },
+      { id: 'H16', date: '2026-05-01', name: 'Hari Buruh Internasional', source: 'auto' },
+      { id: 'H17', date: '2026-05-14', name: 'Kenaikan Yesus Kristus', source: 'auto' },
+      { id: 'H18', date: '2026-05-15', name: 'Kenaikan Yesus Kristus', source: 'auto' },
+      { id: 'H19', date: '2026-05-27', name: 'Idul Adha 1447 Hijriah', source: 'auto' },
+      { id: 'H20', date: '2026-05-28', name: 'Idul Adha 1447 Hijriah', source: 'auto' },
+      { id: 'H21', date: '2026-05-31', name: 'Hari Raya Waisak 2570 BE', source: 'auto' },
+      { id: 'H22', date: '2026-06-01', name: 'Hari Lahir Pancasila', source: 'auto' },
+      { id: 'H23', date: '2026-06-16', name: '1 Muharam Tahun Baru Islam 1448 Hijriah', source: 'auto' },
+      { id: 'H24', date: '2026-08-17', name: 'Proklamasi Kemerdekaan', source: 'auto' },
+      { id: 'H25', date: '2026-08-25', name: 'Maulid Nabi Muhammad S.A.W.', source: 'auto' },
+    ],
+    broadcasts: [
+      { id: 'BC1', code: 'SMC-BC-0001', title: 'Pengingat Pembayaran', message: 'Halo, ini pengingat pembayaran les bulan Desember 2026. Mohon segera dibayarkan. Terima kasih — Synonym Music Course.', createdAt: '2026-12-07', recipients: [
+        { studentId: 'S01', sent: true }, { studentId: 'S02', sent: true }, { studentId: 'S03', sent: false },
+        { studentId: 'S04', sent: false }, { studentId: 'S05', sent: false }, { studentId: 'S06', sent: false },
+        { studentId: 'S07', sent: false }, { studentId: 'S08', sent: false }, { studentId: 'S09', sent: false },
+        { studentId: 'S10', sent: false }, { studentId: 'S11', sent: false },
+      ] },
+    ],
+    credits: [],
+    // Saldo awal & biaya admin bank contoh (bisa diubah di Keuangan).
+    finance: { openingCash: 1000000, openingBank: 500000 },
+    bankFee: { mode: 'rupiah', value: 10000, effectiveFrom: '2026-12' },
+    bankFeeCharges: {},
+    counters: { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 6 },
+  };
+}
+
+// ---------- store ----------
+function loadDb() {
+  try {
+    const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    // Migrasi data lama: lengkapi koleksi baru bila belum ada.
+    d.sessions = d.sessions || [];
+    d.holidays = d.holidays || [
+      { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto' },
+      { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto' },
+    ];
+    d.broadcasts = d.broadcasts || [];
+    d.credits = d.credits || [];
+    d.finance = d.finance || { openingCash: 0, openingBank: 0 };
+    d.bankFee = d.bankFee || { mode: 'rupiah', value: 0, effectiveFrom: null };
+    d.bankFeeCharges = d.bankFeeCharges || {};
+    d.counters = { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 6, ...(d.counters || {}) };
+    return d;
+  } catch {
+    const db = seed();
+    saveDb(db);
+    return db;
+  }
+}
+function saveDb(db) {
+  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+  const tmp = DATA_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.renameSync(tmp, DATA_FILE);
+}
+let db = loadDb();
+
+// ---------- helpers ----------
+function send(res, code, obj, extraHeaders) {
+  const body = JSON.stringify(obj);
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', ...(extraHeaders || {}) });
+  res.end(body);
+}
+function parseBody(req) {
+  return new Promise(resolve => {
+    let data = '';
+    req.on('data', c => { data += c; if (data.length > 5e6) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(data || '{}')); } catch { resolve({}); } });
+  });
+}
+function getSession(req) {
+  const m = (req.headers.cookie || '').match(/smc_demo_session=([a-f0-9]+)/);
+  if (!m) return null;
+  const s = db.sessions.find(x => x.token === m[1] && x.expires > Date.now());
+  return s || null;
+}
+function requireAuth(req, res) {
+  const s = getSession(req);
+  if (!s) { send(res, 401, { ok: false, error: 'Belum masuk. Silakan login dulu.' }); return null; }
+  return s;
+}
+function tariffFor(enr) {
+  const t = db.settings.tariffs;
+  if (enr.class === 'Biola') return t.biola;
+  if (enr.type === 'home_privat_dalam_kota') return t.hp_dalam;
+  if (enr.type === 'home_privat_luar_kota') return t.hp_luar;
+  return t.regular;
+}
+function teacherShare(enr) {
+  const tariff = tariffFor(enr);
+  const rule = db.classRules.find(r => r.class === enr.class && r.teacherId === enr.teacherId);
+  if (rule) {
+    if (rule.mode === 'percent') return { amount: Math.round(tariff * rule.value / 100), note: `${rule.value}% (aturan kelas)` };
+    return { amount: rule.value, note: `Rp${rule.value.toLocaleString('id-ID')} (aturan kelas)` };
+  }
+  if (enr.type === 'home_privat_dalam_kota' || enr.type === 'home_privat_luar_kota') {
+    const loc = enr.type === 'home_privat_dalam_kota' ? 'dalam' : 'luar';
+    const hr = db.hpRules.find(r => r.class === enr.class && r.teacherId === enr.teacherId && r.location === loc);
+    if (hr) return { amount: hr.teacherAmount, note: `Home Privat ${loc} kota (aturan)` };
+  }
+  return { amount: Math.round(tariff * db.settings.teacherPercent / 100), note: `${db.settings.teacherPercent}% (umum)` };
+}
+function billsForMonth(month) {
+  const bills = [];
+  for (const st of db.students.filter(s => s.active)) {
+    for (const enr of st.enrollments) {
+      const tariff = tariffFor(enr);
+      const share = teacherShare(enr);
+      bills.push({ studentId: st.id, studentName: st.name, nim: st.nim, phone: st.phone, class: enr.class, teacherId: enr.teacherId, type: enr.type, hp: enr.type.startsWith('home_privat'), tariff, teacherAmount: share.amount, schoolAmount: tariff - share.amount, shareNote: share.note, month });
+    }
+  }
+  return bills;
+}
+// Kredit (kelebihan bayar) yang masih tersedia untuk murid+kelas sebelum periode tertentu.
+function creditAvailable(studentId, cls, beforePeriod) {
+  const list = db.credits.filter(c => c.studentId === studentId && c.class === cls && !c.used && (!beforePeriod || c.fromPeriod < beforePeriod));
+  return { total: list.reduce((a, c) => a + c.amount, 0), list };
+}
+function walletOf(method) { return method === 'tunai' ? 'tunai' : 'rekening'; }
+function monthRange(from, to) {
+  const out = [];
+  let [y, m] = from.split('-').map(Number);
+  const [ty, tm] = to.split('-').map(Number);
+  while (y < ty || (y === ty && m <= tm)) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+    m += 1; if (m > 12) { m = 1; y += 1; }
+  }
+  return out;
+}
+function earliestMonth() {
+  const months = [...db.payments.map(p => p.period), ...db.expenses.map(e => (e.date || '').slice(0, 7)), ...db.slips.map(s => s.period)].filter(Boolean);
+  return months.length ? months.sort()[0] : MONTH_NOW();
+}
+// Arus kas satu bulan (tanpa saldo awal & tanpa biaya admin bank).
+function monthFlows(m) {
+  const cashPays = db.payments.filter(p => p.period === m && !(p.viaTeacherId && p.viaDestination === 'guru'));
+  const inTunai = cashPays.filter(p => p.method === 'tunai').reduce((a, p) => a + p.amount, 0);
+  const inRek = cashPays.filter(p => p.method !== 'tunai').reduce((a, p) => a + p.amount, 0);
+  const ex = db.expenses.filter(e => (e.date || '').startsWith(m));
+  const exTunai = ex.filter(e => e.method === 'tunai').reduce((a, e) => a + e.amount, 0);
+  const exRek = ex.filter(e => e.method !== 'tunai').reduce((a, e) => a + e.amount, 0);
+  const adm = db.slips.filter(s => s.period === m && s.recipientKind === 'admin');
+  const admTunai = adm.filter(s => s.method === 'tunai').reduce((a, s) => a + s.amount, 0);
+  const admRek = adm.filter(s => s.method !== 'tunai').reduce((a, s) => a + s.amount, 0);
+  let trTunai = 0, trRek = 0;
+  for (const tr of db.transfers.filter(t => (t.date || '').startsWith(m))) {
+    if (tr.from === 'tunai') { trTunai -= tr.amount; trRek += tr.amount; }
+    else { trRek -= tr.amount; trTunai += tr.amount; }
+  }
+  return { inTunai, inRek, exTunai, exRek, admTunai, admRek, trTunai, trRek };
+}
+// Biaya admin bank per bulan. Bulan yang sudah lewat "dibekukan" (tidak berubah
+// bila pengaturan diubah); bulan berjalan selalu dihitung ulang dari pengaturan.
+function bankFeeForMonth(m, rekeningBeforeFee) {
+  const bf = db.bankFee || {};
+  if (!bf.effectiveFrom || m < bf.effectiveFrom) return 0;
+  const now = MONTH_NOW();
+  db.bankFeeCharges = db.bankFeeCharges || {};
+  if (m < now && db.bankFeeCharges[m] != null) return db.bankFeeCharges[m];
+  const fee = bf.mode === 'persen'
+    ? Math.round(rekeningBeforeFee * (Number(bf.value) || 0) / 100)
+    : (Number(bf.value) || 0);
+  return Math.max(0, fee);
+}
+// Saldo kumulatif sampai akhir bulan `month`, termasuk saldo awal dan semua
+// biaya admin bank dari bulan efektif sampai bulan itu.
+function balancesUpTo(month) {
+  const from = earliestMonth() < month ? earliestMonth() : month;
+  let tunai = (db.finance && db.finance.openingCash) || 0;
+  let rekening = (db.finance && db.finance.openingBank) || 0;
+  const feeByMonth = {};
+  let dirty = false;
+  for (const m of monthRange(from, month)) {
+    const f = monthFlows(m);
+    tunai += f.inTunai - f.exTunai - f.admTunai + f.trTunai;
+    rekening += f.inRek - f.exRek - f.admRek + f.trRek;
+    const fee = bankFeeForMonth(m, rekening);
+    if (fee > 0) {
+      rekening -= fee;
+      feeByMonth[m] = fee;
+      db.bankFeeCharges = db.bankFeeCharges || {};
+      if (db.bankFeeCharges[m] !== fee) { db.bankFeeCharges[m] = fee; dirty = true; }
+    }
+  }
+  if (dirty) saveDb(db);
+  return { tunai, rekening, feeByMonth };
+}
+function financeForMonth(month) {
+  const pays = db.payments.filter(p => p.period === month);
+  // Pembayaran lewat guru yang uangnya dipegang guru TIDAK masuk kas.
+  const cashPays = pays.filter(p => !(p.viaTeacherId && p.viaDestination === 'guru'));
+  const viaHeld = pays.filter(p => p.viaTeacherId && p.viaDestination === 'guru');
+  const exps = db.expenses.filter(e => (e.date || '').startsWith(month));
+  const f = monthFlows(month);
+  const bal = balancesUpTo(month);
+  const feeThisMonth = bal.feeByMonth[month] || 0;
+  const adminPaid = f.admTunai + f.admRek;
+  const bills = billsForMonth(month);
+  const paidKeys = new Set(pays.map(p => `${p.studentId}|${p.class}`));
+  const arrears = bills.filter(b => !paidKeys.has(`${b.studentId}|${b.class}`));
+  const expensesOut = [...exps];
+  if (feeThisMonth > 0) {
+    expensesOut.push({ id: 'BANKFEE-' + month, category: 'Biaya Admin Bank', description: 'Biaya admin bank otomatis (' + month + ')', amount: feeThisMonth, method: 'rekening', date: month + '-01', auto: true });
+  }
+  return {
+    month,
+    incomeTotal: f.inTunai + f.inRek, incomeTunai: f.inTunai, incomeRek: f.inRek,
+    expenseTotal: f.exTunai + f.exRek + adminPaid + feeThisMonth,
+    expenseTunai: f.exTunai, expenseRek: f.exRek,
+    adminPaid,
+    viaTeacherTotal: viaHeld.reduce((a, p) => a + p.amount, 0),
+    viaTeacherCount: viaHeld.length,
+    tunai: bal.tunai, rekening: bal.rekening, total: bal.tunai + bal.rekening,
+    openingCash: (db.finance && db.finance.openingCash) || 0,
+    openingBank: (db.finance && db.finance.openingBank) || 0,
+    bankFee: {
+      mode: (db.bankFee && db.bankFee.mode) || 'rupiah',
+      value: (db.bankFee && db.bankFee.value) || 0,
+      effectiveFrom: (db.bankFee && db.bankFee.effectiveFrom) || null,
+      amount: feeThisMonth,
+      // Saldo Rekening sebelum dipotong biaya bulan ini (dasar hitung mode Persen).
+      base: bal.rekening + feeThisMonth,
+    },
+    payments: pays, expenses: expensesOut,
+    arrearsTotal: arrears.reduce((a, b) => a + b.tariff, 0),
+    arrearsCount: arrears.length,
+    arrears: arrears.map(b => ({ studentId: b.studentId, studentName: b.studentName, nim: b.nim, class: b.class, tariff: b.tariff })),
+  };
+}
+function payrollForMonth(month) {
+  const bills = billsForMonth(month);
+  const viaPays = db.payments.filter(p => p.period === month && p.viaTeacherId && p.viaDestination === 'guru');
+  const sumPart = arr => ({
+    basis: arr.reduce((a, b) => a + b.tariff, 0),
+    salary: arr.reduce((a, b) => a + b.teacherAmount, 0),
+    schoolShare: arr.reduce((a, b) => a + b.schoolAmount, 0),
+    studentCount: arr.length,
+    students: arr,
+  });
+  const lines = db.teachers.map(t => {
+    const mine = bills.filter(b => b.teacherId === t.id);
+    const reg = sumPart(mine.filter(b => !b.hp));
+    const hp = sumPart(mine.filter(b => b.hp));
+    const via = viaPays.filter(p => p.viaTeacherId === t.id);
+    const viaReceived = via.reduce((a, p) => a + (p.viaTeacherShare || 0), 0);
+    const smcDeduction = via.reduce((a, p) => a + (p.viaSchoolShare || 0), 0);
+    const salary = mine.reduce((a, b) => a + b.teacherAmount, 0);
+    const school = mine.reduce((a, b) => a + b.schoolAmount, 0);
+    const paid = db.slips.filter(s => s.period === month && s.teacherId === t.id).reduce((a, s) => a + s.amount, 0);
+    return {
+      teacherId: t.id, teacherName: t.name, nig: t.nig, classes: t.classes,
+      reg, hp,
+      studentCount: mine.length, basis: mine.reduce((a, b) => a + b.tariff, 0), salary, schoolShare: school,
+      viaReceived, smcDeduction,
+      viaPayments: via.map(p => ({
+        receipt: p.receipt, class: p.class, amount: p.amount,
+        teacherShare: p.viaTeacherShare || 0, schoolShare: p.viaSchoolShare || 0,
+        studentName: (db.students.find(s => s.id === p.studentId) || {}).name || '(murid dihapus)',
+      })),
+      paid, remaining: Math.max(0, salary - paid - viaReceived - smcDeduction), students: mine,
+    };
+  });
+  const adminPaid = db.slips.filter(s => s.period === month && s.recipientKind === 'admin').reduce((a, s) => a + s.amount, 0);
+  const totalSalary = lines.reduce((a, l) => a + l.salary, 0);
+  return {
+    month, lines,
+    admin: { salary: db.settings.adminSalary, paid: adminPaid, remaining: Math.max(0, db.settings.adminSalary - adminPaid) },
+    totalSalary, totalRemaining: lines.reduce((a, l) => a + l.remaining, 0),
+    totalDue: totalSalary + db.settings.adminSalary,
+  };
+}
+// Tagihan per murid+kelas untuk satu bulan (dipakai halaman Bayar).
+function billingForMonth(month) {
+  const bills = billsForMonth(month);
+  const now = MONTH_NOW();
+  return bills.map(b => {
+    const pays = db.payments.filter(p => p.studentId === b.studentId && p.class === b.class && p.period === month);
+    const paid = pays.reduce((a, p) => a + p.amount, 0);
+    const cred = creditAvailable(b.studentId, b.class, month);
+    const creditApplied = Math.min(cred.total, Math.max(0, b.tariff - paid));
+    const remaining = Math.max(0, b.tariff - paid - creditApplied);
+    const lastPay = pays.sort((a, z) => z.date.localeCompare(a.date))[0];
+    const status = remaining === 0 ? 'lunas' : (month < now ? 'tunggakan' : 'belum');
+    return {
+      ...b, paid, creditApplied, remaining, status,
+      lastPayDate: lastPay ? lastPay.date : null,
+      viaTeacher: pays.some(p => p.viaTeacherId),
+    };
+  });
+}
+// Validasi lampiran bukti (data URL gambar, maks ~1 MB).
+function validProof(proof) {
+  if (!proof) return null;
+  if (!/^data:image\/(jpeg|png|webp|gif);base64,/.test(String(proof))) return 'Lampiran harus berupa gambar (JPG, PNG, WEBP, atau GIF).';
+  if (String(proof).length > 1500000) return 'Ukuran lampiran terlalu besar (maks ~1 MB setelah diperkecil).';
+  return null;
+}
+
+// ---------- API ----------
+async function handleApi(req, res, url) {
+  const body = await parseBody(req);
+  const p = url.pathname;
+
+  // ----- auth: login -----
+  if (p === '/api/login' && req.method === 'POST') {
+    const user = db.users.find(u => u.username === (body.username || '').trim());
+    const lock = db.loginLocks && db.loginLocks[body.username];
+    if (lock && lock.lockedUntil > Date.now()) {
+      return send(res, 429, { ok: false, error: 'Terlalu banyak percobaan gagal. Coba lagi setelah 5 menit.' });
+    }
+    if (!user || !checkSecret(body.password || '', user.passwordHash)) {
+      db.loginLocks = db.loginLocks || {};
+      const l = db.loginLocks[body.username] || { fails: 0, lockedUntil: 0 };
+      l.fails += 1;
+      if (l.fails >= 5) { l.lockedUntil = Date.now() + 5 * 60 * 1000; l.fails = 0; }
+      db.loginLocks[body.username] = l;
+      saveDb(db);
+      return send(res, 401, { ok: false, error: 'Username atau password salah.' });
+    }
+    if (db.loginLocks) delete db.loginLocks[body.username];
+    const token = crypto.randomBytes(16).toString('hex');
+    db.sessions.push({ token, username: user.username, expires: Date.now() + 30 * 24 * 3600 * 1000 });
+    saveDb(db);
+    return send(res, 200, { ok: true, user: { username: user.username, name: user.name } },
+      { 'Set-Cookie': `smc_demo_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${30 * 24 * 3600}` });
+  }
+  if (p === '/api/logout' && req.method === 'POST') {
+    const s = getSession(req);
+    if (s) { db.sessions = db.sessions.filter(x => x.token !== s.token); saveDb(db); }
+    return send(res, 200, { ok: true }, { 'Set-Cookie': 'smc_demo_session=; HttpOnly; Path=/; Max-Age=0' });
+  }
+  if (p === '/api/me') {
+    const s = getSession(req);
+    if (!s) return send(res, 401, { ok: false, error: 'Belum masuk.' });
+    const user = db.users.find(u => u.username === s.username);
+    return send(res, 200, { ok: true, user: { username: user.username, name: user.name, hasSecurityQuestion: !!user.securityQuestion } });
+  }
+
+  // ----- lupa password (ALUR DIPERBAIKI: kode TIDAK PERNAH ada di tautan) -----
+  if (p === '/api/forgot/question' && req.method === 'POST') {
+    const username = (body.username || '').trim();
+    const user = db.users.find(u => u.username === username);
+    if (!user) return send(res, 404, { ok: false, error: 'Username tidak ditemukan.' });
+    const st = db.resetStates[username] || {};
+    if (st.lastQuestionAt && Date.now() - st.lastQuestionAt < 60 * 1000) {
+      return send(res, 429, { ok: false, error: 'Tunggu 1 menit sebelum meminta lagi.' });
+    }
+    if (!user.securityQuestion) {
+      return send(res, 400, { ok: false, error: 'Pertanyaan keamanan belum dibuat. Admin harus membuatnya dulu di Pengaturan saat masih masuk.' });
+    }
+    st.lastQuestionAt = Date.now();
+    db.resetStates[username] = st;
+    saveDb(db);
+    return send(res, 200, { ok: true, question: user.securityQuestion });
+  }
+  if (p === '/api/forgot/answer' && req.method === 'POST') {
+    const username = (body.username || '').trim();
+    const user = db.users.find(u => u.username === username);
+    if (!user) return send(res, 404, { ok: false, error: 'Username tidak ditemukan.' });
+    const st = db.resetStates[username] || {};
+    if (st.answerLockedUntil && st.answerLockedUntil > Date.now()) {
+      return send(res, 429, { ok: false, error: 'Jawaban salah 5 kali. Jawaban dikunci 5 menit.' });
+    }
+    if (!checkSecret((body.answer || '').trim().toLowerCase(), user.securityAnswerHash)) {
+      st.wrongAnswers = (st.wrongAnswers || 0) + 1;
+      if (st.wrongAnswers >= 5) { st.answerLockedUntil = Date.now() + 5 * 60 * 1000; st.wrongAnswers = 0; }
+      db.resetStates[username] = st;
+      saveDb(db);
+      return send(res, 401, { ok: false, error: `Jawaban salah (${st.wrongAnswers}/5).` });
+    }
+    st.wrongAnswers = 0;
+    st.code = newCode();
+    st.codeExpires = Date.now() + 15 * 60 * 1000;
+    st.wrongCodes = 0;
+    db.resetStates[username] = st;
+    saveDb(db);
+    // Kode HANYA tampil di layar ini. Tidak dikirim lewat tautan apa pun.
+    return send(res, 200, { ok: true, code: st.code, expiresInMinutes: 15 });
+  }
+  if (p === '/api/forgot/reset' && req.method === 'POST') {
+    const username = (body.username || '').trim();
+    const user = db.users.find(u => u.username === username);
+    if (!user) return send(res, 404, { ok: false, error: 'Username tidak ditemukan.' });
+    const st = db.resetStates[username] || {};
+    if (!st.code || st.codeExpires < Date.now()) {
+      return send(res, 400, { ok: false, error: 'Kode sudah kedaluwarsa. Minta kode baru.' });
+    }
+    if (String(body.code || '').trim() !== st.code) {
+      st.wrongCodes = (st.wrongCodes || 0) + 1;
+      if (st.wrongCodes >= 5) { delete st.code; }
+      db.resetStates[username] = st;
+      saveDb(db);
+      return send(res, 401, { ok: false, error: `Kode salah (${st.wrongCodes}/5).` });
+    }
+    if (!body.newPassword || body.newPassword.length < 6) {
+      return send(res, 400, { ok: false, error: 'Password baru minimal 6 karakter.' });
+    }
+    user.passwordHash = hashSecret(body.newPassword);
+    delete db.resetStates[username];
+    db.sessions = db.sessions.filter(x => x.username !== username);
+    saveDb(db);
+    return send(res, 200, { ok: true, message: 'Password berhasil diubah. Silakan masuk dengan password baru.' });
+  }
+
+  // ----- butuh login untuk semua rute di bawah -----
+  const sess = requireAuth(req, res);
+  if (!sess) return;
+
+  if (p === '/api/dashboard') {
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    const fin = financeForMonth(month);
+    const pay = payrollForMonth(month);
+    return send(res, 200, {
+      ok: true, month,
+      studentsActive: db.students.filter(s => s.active).length,
+      studentsTotal: db.students.length,
+      teachers: db.teachers.length,
+      incomeTotal: fin.incomeTotal, expenseTotal: fin.expenseTotal,
+      balance: fin.total, tunai: fin.tunai, rekening: fin.rekening,
+      openingCash: fin.openingCash, openingBank: fin.openingBank,
+      bankFeeAmount: fin.bankFee.amount,
+      arrearsTotal: fin.arrearsTotal, arrearsCount: fin.arrearsCount,
+      payrollDue: pay.totalDue, payrollRemaining: pay.totalRemaining + pay.admin.remaining,
+    });
+  }
+  // Bootstrap: semua yang dibutuhkan layar pertama dalam SATU permintaan,
+  // supaya muat awal lewat tunnel lambat tidak butuh 4-5 round trip berurutan.
+  if (p === '/api/bootstrap') {
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    const s = getSession(req);
+    const user = db.users.find(u => u.username === s.username);
+    const fin = financeForMonth(month);
+    const pay = payrollForMonth(month);
+    return send(res, 200, {
+      ok: true, month,
+      user: { username: user.username, name: user.name, hasSecurityQuestion: !!user.securityQuestion },
+      students: db.students, teachers: db.teachers,
+      settings: db.settings, classRules: db.classRules, hpRules: db.hpRules,
+      dashboard: {
+        month,
+        studentsActive: db.students.filter(x => x.active).length,
+        studentsTotal: db.students.length,
+        teachers: db.teachers.length,
+        incomeTotal: fin.incomeTotal, expenseTotal: fin.expenseTotal,
+        balance: fin.total, tunai: fin.tunai, rekening: fin.rekening,
+        openingCash: fin.openingCash, openingBank: fin.openingBank,
+        bankFeeAmount: fin.bankFee.amount,
+        arrearsTotal: fin.arrearsTotal, arrearsCount: fin.arrearsCount,
+        payrollDue: pay.totalDue, payrollRemaining: pay.totalRemaining + pay.admin.remaining,
+      },
+    });
+  }
+  if (p === '/api/teachers' && req.method === 'GET') return send(res, 200, { ok: true, teachers: db.teachers });
+  if (p === '/api/teachers' && req.method === 'POST') {
+    const name = (body.name || '').trim();
+    if (!name) return send(res, 400, { ok: false, error: 'Nama guru wajib diisi.' });
+    const classes = Array.isArray(body.classes) ? [...new Set(body.classes.filter(c => CLASSES.includes(c)))] : [];
+    if (!classes.length) return send(res, 400, { ok: false, error: 'Pilih minimal satu kelas yang diajar.' });
+    // NIG otomatis dari counter (tidak dipakai ulang walau guru dihapus).
+    const maxNig = db.teachers.reduce((a, t) => Math.max(a, parseInt(String(t.nig).replace(/\D/g, ''), 10) || 0), 0);
+    db.counters.teacher = Math.max(db.counters.teacher || 0, maxNig) + 1;
+    const t = { id: newId(), nig: 'SMC-G' + String(db.counters.teacher).padStart(3, '0'), name, classes, phone: (body.phone || '').trim(), status: 'aktif' };
+    db.teachers.push(t);
+    saveDb(db);
+    return send(res, 200, { ok: true, teacher: t });
+  }
+  const teacherMatch = p.match(/^\/api\/teachers\/([A-Za-z0-9]+)$/);
+  if (teacherMatch) {
+    const t = db.teachers.find(x => x.id === teacherMatch[1]);
+    if (!t) return send(res, 404, { ok: false, error: 'Guru tidak ditemukan.' });
+    if (req.method === 'GET') {
+      const students = db.students
+        .filter(s => s.enrollments.some(e => e.teacherId === t.id))
+        .map(s => ({ id: s.id, nim: s.nim, name: s.name, phone: s.phone, active: s.active, classes: s.enrollments.filter(e => e.teacherId === t.id).map(e => ({ class: e.class, type: e.type })) }));
+      return send(res, 200, { ok: true, teacher: t, students });
+    }
+    if (req.method === 'PUT') {
+      const name = (body.name || '').trim();
+      if (!name) return send(res, 400, { ok: false, error: 'Nama guru wajib diisi.' });
+      const classes = Array.isArray(body.classes) ? [...new Set(body.classes.filter(c => CLASSES.includes(c)))] : [];
+      if (!classes.length) return send(res, 400, { ok: false, error: 'Pilih minimal satu kelas yang diajar.' });
+      const removed = t.classes.filter(c => !classes.includes(c));
+      t.name = name;
+      t.phone = (body.phone || '').trim();
+      t.classes = classes;
+      // Bersihkan penugasan yang tidak valid (seperti aplikasi asli): murid
+      // yang lesnya di kelas yang tidak lagi diajar guru ini kehilangan
+      // pendaftaran kelas itu, begitu pula jadwalnya.
+      let cleanedEnrollments = 0, cleanedTemplates = 0;
+      if (removed.length) {
+        for (const s of db.students) {
+          const before = s.enrollments.length;
+          s.enrollments = s.enrollments.filter(e => !(e.teacherId === t.id && removed.includes(e.class)));
+          cleanedEnrollments += before - s.enrollments.length;
+        }
+        const tb = db.templates.length;
+        db.templates = db.templates.filter(x => !(x.teacherId === t.id && removed.includes(x.class)));
+        cleanedTemplates += tb - db.templates.length;
+        db.manualSlots = db.manualSlots.filter(x => !(x.teacherId === t.id && removed.includes(x.class)));
+      }
+      saveDb(db);
+      return send(res, 200, { ok: true, teacher: t, cleanedEnrollments, cleanedTemplates });
+    }
+    if (req.method === 'DELETE') {
+      const taught = db.students.filter(s => s.enrollments.some(e => e.teacherId === t.id)).length;
+      db.teachers = db.teachers.filter(x => x.id !== t.id);
+      let cleanedEnrollments = 0;
+      for (const s of db.students) {
+        const before = s.enrollments.length;
+        s.enrollments = s.enrollments.filter(e => e.teacherId !== t.id);
+        cleanedEnrollments += before - s.enrollments.length;
+      }
+      db.templates = db.templates.filter(x => x.teacherId !== t.id);
+      db.manualSlots = db.manualSlots.filter(x => x.teacherId !== t.id);
+      saveDb(db);
+      return send(res, 200, { ok: true, removedStudents: taught, cleanedEnrollments });
+    }
+  }
+  if (p === '/api/settings' && req.method === 'GET') return send(res, 200, { ok: true, settings: db.settings, classRules: db.classRules, hpRules: db.hpRules });
+  if (p === '/api/settings' && req.method === 'POST') {
+    const name = (body.schoolName || '').trim();
+    if (!name) return send(res, 400, { ok: false, error: 'Nama sekolah wajib diisi.' });
+    db.settings.schoolName = name;
+    if (body.address !== undefined) db.settings.address = String(body.address).trim();
+    if (body.email !== undefined) db.settings.email = String(body.email).trim();
+    if (body.whatsapp !== undefined) db.settings.whatsapp = String(body.whatsapp).trim();
+    saveDb(db);
+    return send(res, 200, { ok: true, settings: db.settings });
+  }
+
+  // ----- murid -----
+  if (p === '/api/students' && req.method === 'GET') {
+    const q = (url.searchParams.get('q') || '').toLowerCase();
+    const cls = url.searchParams.get('class') || '';
+    let list = db.students;
+    if (q) {
+      const qd = normDigits(q);
+      list = list.filter(s => s.name.toLowerCase().includes(q) || s.nim.toLowerCase().includes(q) || (qd.length >= 3 && normDigits(s.phone).includes(qd)));
+    }
+    if (cls) list = list.filter(s => s.enrollments.some(e => e.class === cls));
+    return send(res, 200, { ok: true, students: list });
+  }
+  if (p === '/api/students' && req.method === 'POST') {
+    const name = (body.name || '').trim();
+    if (!name) return send(res, 400, { ok: false, error: 'Nama murid wajib diisi.' });
+    if (!body.enrollments || !body.enrollments.length) return send(res, 400, { ok: false, error: 'Pilih minimal satu kelas.' });
+    db.counters.student += 1;
+    const st = {
+      id: newId(), nim: 'SMC-' + String(db.counters.student).padStart(4, '0'),
+      name, phone: (body.phone || '').trim(), active: body.active !== false,
+      enrollments: body.enrollments.map(e => ({ class: e.class, teacherId: e.teacherId, type: e.type || 'reguler' })),
+    };
+    db.students.push(st);
+    saveDb(db);
+    return send(res, 200, { ok: true, student: st });
+  }
+  // Template & ekspor (harus sebelum /api/students/:id).
+  if (p === '/api/students/template') {
+    const wb = XLSX.utils.book_new();
+    const petunjuk = [
+      ['PETUNJUK IMPORT MURID'],
+      ['Isi satu murid per baris pada sheet "Murid". Baris contoh di bawah boleh dihapus.'],
+      ['Kolom Kelas: pisahkan beberapa kelas dengan koma, mis. "Piano, Gitar".'],
+      ['Kolom Guru: isi NIG (mis. SMC-G001) atau nama guru, urutannya mengikuti kolom Kelas.'],
+      ['Kolom Jenis: Reguler / Home Privat Dalam Kota / Home Privat Luar Kota, urutannya mengikuti kolom Kelas. Kosong = Reguler.'],
+      ['Kolom Status: Aktif atau Nonaktif. Kosong = Aktif.'],
+      ['Baris yang salah dilaporkan per nomor baris dan tidak menghentikan baris lain.'],
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(petunjuk), 'Petunjuk');
+    const rows = [
+      ['Nama', 'No HP', 'Kelas', 'Guru', 'Jenis', 'Status'],
+      ['Contoh Murid', '081200099001', 'Piano', 'SMC-G001', 'Reguler', 'Aktif'],
+      ['Contoh Murid Dua', '081200099002', 'Gitar, Piano', 'Agus Salim, Rina Hartati', 'Reguler, Home Privat Dalam Kota', 'Aktif'],
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Murid');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="template-murid-smc.xlsx"' });
+    return res.end(buf);
+  }
+  if (p === '/api/students/export') {
+    const fmt = (url.searchParams.get('format') || 'xlsx').toLowerCase();
+    const rows = [['Nama', 'NIM', 'No HP', 'Kelas', 'Guru', 'Jenis', 'Status']];
+    for (const s of db.students) {
+      rows.push([
+        s.name, s.nim, s.phone,
+        s.enrollments.map(e => e.class).join(', '),
+        s.enrollments.map(e => (db.teachers.find(t => t.id === e.teacherId) || {}).name || '').join(', '),
+        s.enrollments.map(e => ({ reguler: 'Reguler', home_privat_dalam_kota: 'Home Privat Dalam Kota', home_privat_luar_kota: 'Home Privat Luar Kota' }[e.type] || 'Reguler')).join(', '),
+        s.active ? 'Aktif' : 'Nonaktif',
+      ]);
+    }
+    if (fmt === 'csv') {
+      const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="murid-smc.csv"' });
+      return res.end('\ufeff' + csv);
+    }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Murid');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="murid-smc.xlsx"' });
+    return res.end(buf);
+  }
+  if (p === '/api/students/import' && req.method === 'POST') {
+    const filename = String(body.filename || '');
+    const b64 = String(body.dataBase64 || '');
+    if (!b64) return send(res, 400, { ok: false, error: 'Tidak ada file yang dikirim.' });
+    const buf = Buffer.from(b64.replace(/^data:[^;]+;base64,/, ''), 'base64');
+    let rows = [];
+    try {
+      if (/\.csv$/i.test(filename)) {
+        const text = buf.toString('utf8').replace(/^\ufeff/, '');
+        rows = text.split(/\r?\n/).filter(l => l.trim()).map(l => {
+          const out = []; let cur = '', inQ = false;
+          for (const ch of l) {
+            if (ch === '"') inQ = !inQ;
+            else if (ch === ',' && !inQ) { out.push(cur); cur = ''; }
+            else cur += ch;
+          }
+          out.push(cur);
+          return out.map(c => c.trim());
+        });
+      } else {
+        const wb = XLSX.read(buf, { type: 'buffer' });
+        const ws = wb.Sheets['Murid'] || wb.Sheets[wb.SheetNames[0]];
+        rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      }
+    } catch (e) {
+      return send(res, 400, { ok: false, error: 'File tidak bisa dibaca. Pastikan format .xlsx atau .csv.' });
+    }
+    if (!rows.length) return send(res, 400, { ok: false, error: 'File kosong.' });
+    const header = rows[0].map(h => String(h).toLowerCase().trim());
+    const ci = name => header.findIndex(h => h.includes(name));
+    const iName = ci('nama'), iPhone = header.findIndex(h => h.includes('hp') || h.includes('telepon') || h.includes('wa'));
+    const iClass = ci('kelas'), iTeacher = ci('guru'), iType = ci('jenis'), iStatus = ci('status');
+    if (iName < 0 || iClass < 0) return send(res, 400, { ok: false, error: 'Kolom Nama dan Kelas wajib ada di file.' });
+    const typeMap = { 'reguler': 'reguler', 'home privat dalam kota': 'home_privat_dalam_kota', 'dalam kota': 'home_privat_dalam_kota', 'home privat luar kota': 'home_privat_luar_kota', 'luar kota': 'home_privat_luar_kota' };
+    let created = 0;
+    const errors = [];
+    for (let r = 1; r < rows.length; r++) {
+      const row = rows[r];
+      const lineNo = r + 1;
+      if (!row || row.every(c => String(c || '').trim() === '')) continue;
+      const name = String(row[iName] || '').trim();
+      if (!name) { errors.push({ row: lineNo, message: 'Nama kosong.' }); continue; }
+      const classes = String(row[iClass] || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (!classes.length) { errors.push({ row: lineNo, message: 'Kelas kosong.' }); continue; }
+      const teacherCells = iTeacher >= 0 ? String(row[iTeacher] || '').split(',').map(s => s.trim()) : [];
+      const typeCells = iType >= 0 ? String(row[iType] || '').split(',').map(s => s.trim().toLowerCase()) : [];
+      const enrollments = [];
+      let bad = null;
+      for (let k = 0; k < classes.length; k++) {
+        const cls = classes[k];
+        if (!CLASSES.includes(cls)) { bad = `Kelas "${cls}" tidak dikenal.`; break; }
+        const tKey = teacherCells[k] || '';
+        const teacher = db.teachers.find(t => t.nig.toLowerCase() === tKey.toLowerCase() || t.name.toLowerCase() === tKey.toLowerCase());
+        if (!teacher) { bad = `Guru "${tKey || '(kosong)'}" untuk kelas ${cls} tidak ditemukan (isi NIG atau nama).`; break; }
+        if (!teacher.classes.includes(cls)) { bad = `Guru ${teacher.name} tidak mengajar kelas ${cls}.`; break; }
+        enrollments.push({ class: cls, teacherId: teacher.id, type: typeMap[typeCells[k]] || 'reguler' });
+      }
+      if (bad) { errors.push({ row: lineNo, message: bad }); continue; }
+      db.counters.student += 1;
+      db.students.push({
+        id: newId(), nim: 'SMC-' + String(db.counters.student).padStart(4, '0'),
+        name, phone: iPhone >= 0 ? String(row[iPhone] || '').trim() : '',
+        active: iStatus < 0 || String(row[iStatus] || '').trim().toLowerCase() !== 'nonaktif',
+        enrollments,
+      });
+      created += 1;
+    }
+    saveDb(db);
+    return send(res, 200, { ok: true, created, errors });
+  }
+  // Murid yang perlu tindak lanjut: nonaktif, atau tidak pernah hadir & belum bayar > 1 bulan.
+  if (p === '/api/students/followup') {
+    const now = MONTH_NOW();
+    const out = [];
+    for (const st of db.students) {
+      const reasons = [];
+      if (!st.active) reasons.push('Murid nonaktif');
+      const everAttended = db.attendance.some(a => a.studentId === st.id && a.status === 'Hadir');
+      const everPaid = db.payments.some(x => x.studentId === st.id);
+      if (!everAttended && !everPaid && st.active) {
+        const bills = billingForMonth(now).filter(b => b.studentId === st.id);
+        if (bills.some(b => b.remaining > 0)) reasons.push('Belum pernah hadir dan belum bayar lebih dari 1 bulan');
+      }
+      if (!reasons.length) continue;
+      const bills = billingForMonth(now).filter(b => b.studentId === st.id);
+      out.push({ student: st, reasons, remaining: bills.reduce((a, b) => a + b.remaining, 0) });
+    }
+    return send(res, 200, { ok: true, items: out });
+  }
+  const stuMatch = p.match(/^\/api\/students\/([A-Za-z0-9]+)$/);
+  if (stuMatch) {
+    const st = db.students.find(s => s.id === stuMatch[1]);
+    if (!st) return send(res, 404, { ok: false, error: 'Murid tidak ditemukan.' });
+    if (req.method === 'PUT') {
+      st.name = (body.name || st.name).trim();
+      st.phone = (body.phone || '').trim();
+      if (typeof body.active === 'boolean') st.active = body.active;
+      if (body.enrollments && body.enrollments.length) {
+        st.enrollments = body.enrollments.map(e => ({ class: e.class, teacherId: e.teacherId, type: e.type || 'reguler' }));
+      }
+      saveDb(db);
+      return send(res, 200, { ok: true, student: st });
+    }
+    if (req.method === 'DELETE') {
+      db.students = db.students.filter(s => s.id !== st.id);
+      saveDb(db);
+      return send(res, 200, { ok: true });
+    }
+  }
+
+  // ----- tagihan (halaman Bayar) -----
+  if (p === '/api/billing') {
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    return send(res, 200, { ok: true, month, rows: billingForMonth(month) });
+  }
+
+  // ----- pembayaran -----
+  function makePayment({ studentId, cls, amount, method, date, period, note, viaTeacherId, viaDestination, proof, groupCode }) {
+    const st = db.students.find(s => s.id === studentId);
+    const enr = st.enrollments.find(e => e.class === cls);
+    const tariff = tariffFor(enr);
+    const per = period || (date || TODAY()).slice(0, 7);
+    // Kredit yang tersedia dipakai dulu untuk periode ini.
+    const cred = creditAvailable(studentId, cls, per);
+    const paidThisPeriod = db.payments.filter(x => x.studentId === studentId && x.class === cls && x.period === per).reduce((a, x) => a + x.amount, 0);
+    const remaining = Math.max(0, tariff - paidThisPeriod - cred.total);
+    for (const c of cred.list) { c.used = true; c.usedFor = per; }
+    const excess = amount - remaining;
+    if (excess > 0) db.credits.push({ id: newId(), studentId, class: cls, amount: excess, fromPeriod: per, used: false, usedFor: null });
+    let viaTeacherShare = 0, viaSchoolShare = 0;
+    if (viaTeacherId && viaDestination === 'guru') {
+      const share = teacherShare(enr);
+      viaTeacherShare = share.amount;
+      viaSchoolShare = tariff - share.amount;
+    }
+    db.counters.payment += 1;
+    const pay = {
+      id: newId(), receipt: 'SMC-BYR-' + String(db.counters.payment).padStart(4, '0'),
+      studentId, class: enr.class, teacherId: enr.teacherId,
+      amount, method: method || 'tunai',
+      date: date || TODAY(), period: per,
+      note: (note || '').trim(),
+      viaTeacherId: viaTeacherId || null, viaDestination: viaTeacherId ? (viaDestination || 'admin') : null,
+      viaTeacherShare, viaSchoolShare,
+      proof: proof || null, groupCode: groupCode || null,
+    };
+    db.payments.push(pay);
+    return pay;
+  }
+  if (p === '/api/payments' && req.method === 'GET') {
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    const list = db.payments.filter(x => x.period === month).map(x => {
+      const s = db.students.find(v => v.id === x.studentId) || {};
+      return { ...x, studentName: s.name || '(murid dihapus)', studentNim: s.nim || '', studentPhone: s.phone || '', hasProof: !!x.proof };
+    });
+    return send(res, 200, { ok: true, payments: list });
+  }
+  if (p === '/api/payments' && req.method === 'POST') {
+    const st = db.students.find(s => s.id === body.studentId);
+    if (!st) return send(res, 400, { ok: false, error: 'Pilih murid dulu.' });
+    const enr = st.enrollments.find(e => e.class === body.class);
+    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+    const amount = Number(body.amount);
+    if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
+    const proofErr = validProof(body.proof);
+    if (proofErr) return send(res, 400, { ok: false, error: proofErr });
+    if (body.viaTeacherId && !db.teachers.some(t => t.id === body.viaTeacherId)) return send(res, 400, { ok: false, error: 'Guru yang dipilih tidak ditemukan.' });
+    const pay = makePayment({ studentId: st.id, cls: enr.class, amount, method: body.method, date: body.date, note: body.note, viaTeacherId: body.viaTeacherId, viaDestination: body.viaDestination, proof: body.proof });
+    saveDb(db);
+    return send(res, 200, { ok: true, payment: pay });
+  }
+  // Pembayaran gabungan: beberapa baris, satu kode gabungan, satu lampiran.
+  if (p === '/api/payments/group' && req.method === 'POST') {
+    const lines = body.lines || [];
+    if (!lines.length) return send(res, 400, { ok: false, error: 'Tambahkan minimal satu baris pembayaran.' });
+    const proofErr = validProof(body.proof);
+    if (proofErr) return send(res, 400, { ok: false, error: proofErr });
+    if (body.viaTeacherId && !db.teachers.some(t => t.id === body.viaTeacherId)) return send(res, 400, { ok: false, error: 'Guru yang dipilih tidak ditemukan.' });
+    // Validasi SEMUA baris dulu sebelum menyimpan apa pun.
+    const checked = [];
+    for (const ln of lines) {
+      const st = db.students.find(s => s.id === ln.studentId);
+      if (!st) return send(res, 400, { ok: false, error: 'Ada baris tanpa murid yang valid.' });
+      const enr = st.enrollments.find(e => e.class === ln.class);
+      if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${ln.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+      const amount = Number(ln.amount);
+      if (!amount || amount <= 0) return send(res, 400, { ok: false, error: `Nominal baris ${st.name} (${ln.class}) tidak valid.` });
+      checked.push({ st, enr, amount });
+    }
+    db.counters.group += 1;
+    const groupCode = 'SMC-GAB-' + String(db.counters.group).padStart(4, '0');
+    const receipts = [];
+    const double = body.double === true;
+    for (const c of checked) {
+      const date = body.date || TODAY();
+      const period = date.slice(0, 7);
+      const pay = makePayment({ studentId: c.st.id, cls: c.enr.class, amount: c.amount, method: body.method || 'tunai', date, period, note: body.note, viaTeacherId: body.viaTeacherId, viaDestination: body.viaDestination, proof: body.proof, groupCode });
+      receipts.push(pay.receipt);
+      if (double) {
+        const nextPeriod = NEXT_MONTH(period);
+        const nextDate = nextPeriod + '-01';
+        const pay2 = makePayment({ studentId: c.st.id, cls: c.enr.class, amount: c.amount, method: body.method || 'tunai', date: nextDate, period: nextPeriod, note: (body.note || '') + ' (bulan depan)', viaTeacherId: body.viaTeacherId, viaDestination: body.viaDestination, proof: body.proof, groupCode });
+        receipts.push(pay2.receipt);
+      }
+    }
+    saveDb(db);
+    return send(res, 200, { ok: true, groupCode, receipts });
+  }
+  const payMatch = p.match(/^\/api\/payments\/([A-Za-z0-9-]+)$/);
+  if (payMatch && req.method === 'GET') {
+    const pay = db.payments.find(x => x.id === payMatch[1] || x.receipt === payMatch[1]);
+    if (!pay) return send(res, 404, { ok: false, error: 'Pembayaran tidak ditemukan.' });
+    const st = db.students.find(s => s.id === pay.studentId) || {};
+    const t = db.teachers.find(x => x.id === pay.teacherId) || {};
+    const vt = pay.viaTeacherId ? (db.teachers.find(x => x.id === pay.viaTeacherId) || {}) : null;
+    return send(res, 200, { ok: true, payment: pay, student: st, teacher: t, viaTeacher: vt, school: db.settings });
+  }
+  if (payMatch && req.method === 'PUT') {
+    const pay = db.payments.find(x => x.id === payMatch[1] || x.receipt === payMatch[1]);
+    if (!pay) return send(res, 404, { ok: false, error: 'Pembayaran tidak ditemukan.' });
+    if (body.proof !== undefined) {
+      if (body.proof !== null) {
+        const proofErr = validProof(body.proof);
+        if (proofErr) return send(res, 400, { ok: false, error: proofErr });
+      }
+      pay.proof = body.proof;
+    }
+    if (body.note !== undefined) pay.note = String(body.note).trim();
+    if (body.method) pay.method = body.method;
+    if (body.date) { pay.date = body.date; pay.period = body.date.slice(0, 7); }
+    saveDb(db);
+    return send(res, 200, { ok: true, payment: pay });
+  }
+
+  if (p === '/api/finance' && req.method === 'GET') {
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    return send(res, 200, { ok: true, ...financeForMonth(month) });
+  }
+  // ----- saldo awal (bukan pemasukan/pengeluaran) -----
+  if (p === '/api/opening-balance' && req.method === 'GET') {
+    return send(res, 200, { ok: true, openingCash: (db.finance && db.finance.openingCash) || 0, openingBank: (db.finance && db.finance.openingBank) || 0 });
+  }
+  if (p === '/api/opening-balance' && req.method === 'POST') {
+    const oc = Number(body.openingCash);
+    const ob = Number(body.openingBank);
+    if (isNaN(oc) || oc < 0 || isNaN(ob) || ob < 0) return send(res, 400, { ok: false, error: 'Saldo awal harus berupa angka 0 atau lebih.' });
+    db.finance = { openingCash: Math.round(oc), openingBank: Math.round(ob) };
+    saveDb(db);
+    return send(res, 200, { ok: true, openingCash: db.finance.openingCash, openingBank: db.finance.openingBank });
+  }
+  // ----- biaya admin bank (otomatis, satu kali per bulan) -----
+  if (p === '/api/bank-fee' && req.method === 'GET') {
+    const month = MONTH_NOW();
+    const fin = financeForMonth(month);
+    return send(res, 200, {
+      ok: true,
+      mode: (db.bankFee && db.bankFee.mode) || 'rupiah',
+      value: (db.bankFee && db.bankFee.value) || 0,
+      effectiveFrom: (db.bankFee && db.bankFee.effectiveFrom) || null,
+      currentMonthFee: fin.bankFee.amount,
+      currentMonthBase: fin.bankFee.base,
+      month,
+    });
+  }
+  if (p === '/api/bank-fee' && req.method === 'POST') {
+    const mode = body.mode === 'persen' ? 'persen' : 'rupiah';
+    const value = Number(body.value);
+    if (isNaN(value) || value < 0) return send(res, 400, { ok: false, error: 'Nilai biaya admin bank harus 0 atau lebih.' });
+    if (mode === 'persen' && value > 100) return send(res, 400, { ok: false, error: 'Persen tidak boleh lebih dari 100%.' });
+    db.bankFee = db.bankFee || { mode: 'rupiah', value: 0, effectiveFrom: null };
+    db.bankFee.mode = mode;
+    db.bankFee.value = value;
+    // Berlaku mulai bulan saat disimpan; bulan lewat tidak berubah.
+    if (!db.bankFee.effectiveFrom) db.bankFee.effectiveFrom = MONTH_NOW();
+    saveDb(db);
+    const fin = financeForMonth(MONTH_NOW());
+    return send(res, 200, { ok: true, mode, value, effectiveFrom: db.bankFee.effectiveFrom, currentMonthFee: fin.bankFee.amount, currentMonthBase: fin.bankFee.base });
+  }
+  if (p === '/api/expenses' && req.method === 'POST') {
+    const amount = Number(body.amount);
+    if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
+    const cat = String(body.category || 'Lainnya');
+    if (/biaya[_\s-]?admin[_\s-]?bank/i.test(cat)) return send(res, 400, { ok: false, error: 'Biaya Admin Bank tercatat otomatis dari pengaturan, tidak bisa dibuat manual.' });
+    db.counters.expense += 1;
+    const ex = { id: newId(), category: body.category || 'Lainnya', description: (body.description || '').trim(), amount, method: body.method || 'tunai', date: body.date || TODAY() };
+    db.expenses.push(ex);
+    saveDb(db);
+    return send(res, 200, { ok: true, expense: ex });
+  }
+  const expMatch = p.match(/^\/api\/expenses\/([A-Za-z0-9]+)$/);
+  if (expMatch && req.method === 'DELETE') {
+    db.expenses = db.expenses.filter(e => e.id !== expMatch[1]);
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/transfer' && req.method === 'POST') {
+    const amount = Number(body.amount);
+    if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
+    if (body.from === body.to) return send(res, 400, { ok: false, error: 'Dompet asal dan tujuan sama.' });
+    db.transfers.push({ id: newId(), from: body.from, to: body.to, amount, date: TODAY() });
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
+
+  if (p === '/api/templates' && req.method === 'GET') {
+    return send(res, 200, {
+      ok: true,
+      templates: db.templates.map(t => {
+        const s = db.students.find(x => x.id === t.studentId) || {};
+        return {
+          ...t,
+          studentName: s.name || '(murid dihapus)', studentNim: s.nim || '', studentPhone: s.phone || '',
+          teacherName: (db.teachers.find(x => x.id === t.teacherId) || {}).name || '',
+        };
+      }),
+    });
+  }
+  if (p === '/api/templates' && req.method === 'POST') {
+    db.counters.template += 1;
+    const t = { id: 'TPL' + db.counters.template, day: Number(body.day), studentId: body.studentId, class: body.class, teacherId: body.teacherId, time: body.time, sessions: Number(body.sessions) || 1, room: body.room || 'Ruangan A' };
+    db.templates.push(t);
+    saveDb(db);
+    return send(res, 200, { ok: true, template: t });
+  }
+  const tplMatch = p.match(/^\/api\/templates\/([A-Za-z0-9]+)$/);
+  if (tplMatch && req.method === 'DELETE') {
+    db.templates = db.templates.filter(t => t.id !== tplMatch[1]);
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
+
+  if (p === '/api/schedule' && req.method === 'GET') {
+    const date = url.searchParams.get('date') || TODAY();
+    const day = new Date(date + 'T00:00:00').getDay();
+    const slots = [];
+    for (const t of db.templates.filter(x => x.day === day)) {
+      const st = db.students.find(s => s.id === t.studentId);
+      const te = db.teachers.find(x => x.id === t.teacherId);
+      slots.push({ key: `tpl-${t.id}-${date}`, templateId: t.id, date, studentId: t.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: t.class, teacherName: te ? te.name : '', time: t.time, sessions: t.sessions, room: t.room });
+    }
+    for (const m of db.manualSlots.filter(x => x.date === date)) {
+      const st = db.students.find(s => s.id === m.studentId);
+      const te = db.teachers.find(x => x.id === m.teacherId);
+      slots.push({ key: `man-${m.id}`, templateId: null, date, studentId: m.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: m.class, teacherName: te ? te.name : '', time: m.time, sessions: m.sessions, room: m.room });
+    }
+    slots.sort((a, b) => a.time.localeCompare(b.time));
+    const att = db.attendance.filter(a => a.date === date);
+    return send(res, 200, { ok: true, date, slots, attendance: att, holiday: db.holidays.find(h => h.date === date) || null });
+  }
+  // Jadwal lengkap dalam satu permintaan (jadwal harian + template + tanggal merah).
+  if (p === '/api/jadwal-data' && req.method === 'GET') {
+    const date = url.searchParams.get('date') || TODAY();
+    const day = new Date(date + 'T00:00:00').getDay();
+    const slots = [];
+    for (const t of db.templates.filter(x => x.day === day)) {
+      const st = db.students.find(s => s.id === t.studentId);
+      const te = db.teachers.find(x => x.id === t.teacherId);
+      slots.push({ key: `tpl-${t.id}-${date}`, templateId: t.id, date, studentId: t.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: t.class, teacherName: te ? te.name : '', time: t.time, sessions: t.sessions, room: t.room });
+    }
+    for (const m of db.manualSlots.filter(x => x.date === date)) {
+      const st = db.students.find(s => s.id === m.studentId);
+      const te = db.teachers.find(x => x.id === m.teacherId);
+      slots.push({ key: `man-${m.id}`, templateId: null, date, studentId: m.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: m.class, teacherName: te ? te.name : '', time: m.time, sessions: m.sessions, room: m.room });
+    }
+    slots.sort((a, b) => a.time.localeCompare(b.time));
+    const templates = db.templates.map(t => {
+      const s = db.students.find(x => x.id === t.studentId) || {};
+      return { ...t, studentName: s.name || '(murid dihapus)', studentNim: s.nim || '', studentPhone: s.phone || '', teacherName: (db.teachers.find(x => x.id === t.teacherId) || {}).name || '' };
+    });
+    return send(res, 200, {
+      ok: true, date,
+      slots, attendance: db.attendance.filter(a => a.date === date),
+      holiday: db.holidays.find(h => h.date === date) || null,
+      templates,
+      holidays: [...db.holidays].sort((a, b) => a.date.localeCompare(b.date)),
+    });
+  }
+  if (p === '/api/slots' && req.method === 'POST') {
+    db.counters.slot += 1;
+    const m = { id: 'M' + db.counters.slot, date: body.date || TODAY(), studentId: body.studentId, class: body.class, teacherId: body.teacherId, time: body.time, sessions: Number(body.sessions) || 1, room: body.room || 'Ruangan A' };
+    db.manualSlots.push(m);
+    saveDb(db);
+    return send(res, 200, { ok: true, slot: m });
+  }
+  if (p === '/api/attendance' && req.method === 'POST') {
+    const { date, slotKey, studentId, status } = body;
+    if (!['Hadir', 'Izin', 'Sakit', 'Alpa', 'Libur'].includes(status)) return send(res, 400, { ok: false, error: 'Status tidak valid.' });
+    db.attendance = db.attendance.filter(a => !(a.date === date && a.slotKey === slotKey));
+    db.attendance.push({ date, slotKey, studentId, status });
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
+
+  // ----- tanggal merah -----
+  if (p === '/api/holidays' && req.method === 'GET') {
+    return send(res, 200, { ok: true, holidays: [...db.holidays].sort((a, b) => a.date.localeCompare(b.date)) });
+  }
+  if (p === '/api/holidays' && req.method === 'POST') {
+    const date = body.date || '';
+    const name = (body.name || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
+    if (!name) return send(res, 400, { ok: false, error: 'Nama libur wajib diisi.' });
+    if (db.holidays.some(h => h.date === date)) return send(res, 400, { ok: false, error: 'Tanggal itu sudah tercatat sebagai tanggal merah.' });
+    db.counters.holiday += 1;
+    const h = { id: 'H' + String(db.counters.holiday).padStart(2, '0'), date, name, source: 'manual' };
+    db.holidays.push(h);
+    saveDb(db);
+    return send(res, 200, { ok: true, holiday: h });
+  }
+  if (p === '/api/holidays/sync' && req.method === 'POST') {
+    const year = Number(body.year) || new Date().getFullYear();
+    let events = [];
+    let source = '';
+    // 1) Kalender publik Google "Hari libur di Indonesia" (ICS).
+    const icsUrls = [
+      'https://calendar.google.com/calendar/ical/en.indonesian%23holiday%40group.v.calendar.google.com/public-basic.ics',
+      'https://www.google.com/calendar/ical/en.indonesian%23holiday%40group.v.calendar.google.com/public-basic.ics',
+    ];
+    for (const u of icsUrls) {
+      try {
+        const r = await getText(u);
+        if (r.status >= 200 && r.status < 300) {
+          const ev = parseICS(r.text).filter(e => e.date.startsWith(String(year)));
+          if (ev.length) { events = ev; source = 'Kalender Google (Hari libur di Indonesia)'; break; }
+        }
+      } catch (e) { console.error('[sync] ICS gagal:', u, e && e.message); }
+    }
+    // 2) Cadangan: API libur nasional publik (termasuk cuti bersama).
+    if (!events.length) {
+      try {
+        const r = await getText(`https://dayoffapi.vercel.app/api?year=${year}`);
+        if (r.status >= 200 && r.status < 300) {
+          const arr = JSON.parse(r.text);
+          if (Array.isArray(arr) && arr.length) {
+            events = arr.map(x => {
+              const [y, m, d] = String(x.tanggal).split('-');
+              return { date: `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`, name: x.keterangan + (x.is_cuti ? ' (Cuti Bersama)' : '') };
+            });
+            source = 'Kalender libur nasional Indonesia (dayoffapi)';
+          }
+        }
+      } catch (e) { console.error('[sync] dayoffapi gagal:', e && e.message); }
+    }
+    if (!events.length) {
+      try {
+        const r = await getText(`https://api-harilibur.vercel.app/api?year=${year}`);
+        if (r.status >= 200 && r.status < 300) {
+          const arr = JSON.parse(r.text);
+          if (Array.isArray(arr) && arr.length) {
+            events = arr.map(x => ({ date: x.holiday_date, name: x.holiday_name }));
+            source = 'Kalender libur nasional Indonesia (api-harilibur)';
+          }
+        }
+      } catch (e) { console.error('[sync] api-harilibur gagal:', e && e.message); }
+    }
+    if (!events.length) {
+      return send(res, 502, { ok: false, error: 'Tidak bisa mengambil libur nasional dari internet. Periksa koneksi lalu coba lagi — tidak ada data yang berubah.' });
+    }
+    let added = 0;
+    for (const e of events) {
+      if (!e.date || !e.name) continue;
+      if (!db.holidays.some(h => h.date === e.date)) {
+        db.counters.holiday += 1;
+        db.holidays.push({ id: 'H' + String(db.counters.holiday).padStart(2, '0'), date: e.date, name: e.name, source: 'auto' });
+        added += 1;
+      }
+    }
+    saveDb(db);
+    return send(res, 200, { ok: true, added, total: events.length, source, year });
+  }
+  const holMatch = p.match(/^\/api\/holidays\/([A-Za-z0-9]+)$/);
+  if (holMatch && req.method === 'DELETE') {
+    db.holidays = db.holidays.filter(h => h.id !== holMatch[1]);
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
+
+  // ----- broadcast WA (pengiriman lewat wa.me per murid, bukan massal dari server) -----
+  if (p === '/api/broadcasts' && req.method === 'GET') {
+    const list = db.broadcasts.map(b => ({
+      ...b,
+      recipients: b.recipients.map(r => {
+        const s = db.students.find(x => x.id === r.studentId) || {};
+        return { ...r, studentName: s.name || '(murid dihapus)', nim: s.nim || '', phone: s.phone || '' };
+      }),
+    }));
+    return send(res, 200, { ok: true, broadcasts: list });
+  }
+  if (p === '/api/broadcasts' && req.method === 'POST') {
+    const title = (body.title || '').trim();
+    const message = (body.message || '').trim();
+    if (!title || !message) return send(res, 400, { ok: false, error: 'Judul dan isi pengumuman wajib diisi.' });
+    let targets = [];
+    if (body.scope === 'class' && body.className) targets = db.students.filter(s => s.active && s.enrollments.some(e => e.class === body.className));
+    else if (body.scope === 'manual' && Array.isArray(body.studentIds)) targets = db.students.filter(s => body.studentIds.includes(s.id));
+    else targets = db.students.filter(s => s.active);
+    db.counters.broadcast += 1;
+    const bc = { id: newId(), code: 'SMC-BC-' + String(db.counters.broadcast).padStart(4, '0'), title, message, createdAt: TODAY(), recipients: targets.map(s => ({ studentId: s.id, sent: false })) };
+    db.broadcasts.push(bc);
+    saveDb(db);
+    return send(res, 200, { ok: true, broadcast: bc });
+  }
+  const bcSent = p.match(/^\/api\/broadcasts\/([A-Za-z0-9]+)\/sent$/);
+  if (bcSent && req.method === 'POST') {
+    const bc = db.broadcasts.find(b => b.id === bcSent[1]);
+    if (!bc) return send(res, 404, { ok: false, error: 'Broadcast tidak ditemukan.' });
+    const r = bc.recipients.find(x => x.studentId === body.studentId);
+    if (!r) return send(res, 400, { ok: false, error: 'Penerima tidak ada di broadcast ini.' });
+    r.sent = true;
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
+  const bcMatch = p.match(/^\/api\/broadcasts\/([A-Za-z0-9]+)$/);
+  if (bcMatch && req.method === 'DELETE') {
+    db.broadcasts = db.broadcasts.filter(b => b.id !== bcMatch[1]);
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
+
+  if (p === '/api/payroll' && req.method === 'GET') {
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    return send(res, 200, { ok: true, ...payrollForMonth(month) });
+  }
+  if (p === '/api/slips' && req.method === 'GET') {
+    if (url.searchParams.get('all') === '1') {
+      const all = [...db.slips].sort((a, b) => (b.period + b.slipNo).localeCompare(a.period + a.slipNo));
+      return send(res, 200, { ok: true, slips: all });
+    }
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    return send(res, 200, { ok: true, slips: db.slips.filter(s => s.period === month) });
+  }
+  if (p === '/api/payroll/pay' && req.method === 'POST') {
+    const month = body.month || MONTH_NOW();
+    const amount = Number(body.amount);
+    if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
+    db.counters.slip += 1;
+    const slip = {
+      id: newId(), slipNo: 'SMC-GJI-' + String(db.counters.slip).padStart(4, '0'),
+      period: month, recipientKind: body.recipientKind || 'guru',
+      teacherId: body.teacherId || null,
+      recipientName: body.recipientKind === 'admin' ? 'Admin' : (db.teachers.find(t => t.id === body.teacherId) || {}).name || 'Guru',
+      amount, method: body.method || 'tunai', payDate: TODAY(),
+    };
+    db.slips.push(slip);
+    saveDb(db);
+    return send(res, 200, { ok: true, slip });
+  }
+
+  if (p === '/api/settings/security-question' && req.method === 'POST') {
+    const user = db.users.find(u => u.username === sess.username);
+    if (!checkSecret(body.currentPassword || '', user.passwordHash)) return send(res, 401, { ok: false, error: 'Password saat ini salah.' });
+    if (!body.question || !body.answer) return send(res, 400, { ok: false, error: 'Pertanyaan dan jawaban wajib diisi.' });
+    user.securityQuestion = body.question.trim();
+    user.securityAnswerHash = hashSecret(body.answer.trim().toLowerCase());
+    saveDb(db);
+    return send(res, 200, { ok: true, message: 'Pertanyaan keamanan disimpan.' });
+  }
+  if (p === '/api/reset-demo' && req.method === 'POST') {
+    db = seed();
+    saveDb(db);
+    return send(res, 200, { ok: true, message: 'Data demo dikembalikan ke data contoh awal.' });
+  }
+
+  return send(res, 404, { ok: false, error: 'Rute tidak dikenal.' });
+}
+
+// Ambil URL https lewat proxy egress (terowongan CONNECT mentah).
+// Dipakai sinkronisasi libur karena fetch bawaan Node di proses server yang
+// sudah lama jalan terbukti menggantung (timeout 15 dtk) walau env proxy sama.
+function fetchViaProxy(targetUrl, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(targetUrl); } catch (e) { return reject(e); }
+    const proxyEnv = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy || '';
+    let proxyHost = 'hatch-egress-proxy', proxyPort = 3128, proxyAuth = '';
+    try {
+      const pu = new URL(proxyEnv);
+      if (pu.hostname) proxyHost = pu.hostname;
+      if (pu.port) proxyPort = Number(pu.port);
+      if (pu.username) proxyAuth = 'Basic ' + Buffer.from(decodeURIComponent(pu.username) + ':' + decodeURIComponent(pu.password || '')).toString('base64');
+    } catch { /* pakai bawaan */ }
+    let done = false;
+    const finish = (fn, arg) => { if (done) return; done = true; clearTimeout(timer); fn(arg); };
+    const timer = setTimeout(() => finish(reject, new Error('timeout')), timeoutMs);
+    const req = http.request({
+      host: proxyHost, port: proxyPort, method: 'CONNECT', path: `${u.hostname}:443`,
+      headers: proxyAuth ? { 'Proxy-Authorization': proxyAuth, Host: `${u.hostname}:443` } : { Host: `${u.hostname}:443` },
+    });
+    req.on('connect', (res, socket) => {
+      if (res.statusCode !== 200) { socket.destroy(); return finish(reject, new Error('Proxy CONNECT gagal: ' + res.statusCode)); }
+      const tlsSocket = tls.connect({ socket, servername: u.hostname });
+      tlsSocket.on('error', e => finish(reject, e));
+      tlsSocket.on('secureConnect', () => {
+        const hreq = https.request({
+          host: u.hostname, path: u.pathname + u.search, method: 'GET',
+          headers: { 'User-Agent': 'SMC-Demo/1.0', Accept: '*/*' },
+          createConnection: () => tlsSocket,
+        }, hres => {
+          const chunks = [];
+          hres.on('data', c => chunks.push(c));
+          hres.on('end', () => finish(resolve, { status: hres.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+        });
+        hreq.on('error', e => finish(reject, e));
+        hreq.end();
+      });
+    });
+    req.on('error', e => finish(reject, e));
+    req.end();
+  });
+}
+async function getText(url) {
+  // 1) curl sebagai subprocess — terbukti bisa menembus proxy dari proses ini.
+  try {
+    const r = await curlText(url);
+    if (r) return r;
+  } catch (e) { console.error('[sync] curl gagal:', url, e.message); }
+  // 2) Terowongan CONNECT mentah.
+  if (process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy) {
+    try { return await fetchViaProxy(url); } catch (e) { console.error('[sync] fetchViaProxy gagal:', url, e.message); }
+  }
+  // 3) fetch bawaan Node.
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  return { status: r.status, text: await r.text() };
+}
+function curlText(url, timeoutMs = 15000) {
+  return new Promise(resolve => {
+    execFile('curl', ['-s', '-w', '\n__STATUS__:%{http_code}', '--max-time', String(Math.ceil(timeoutMs / 1000)), url],
+      { timeout: timeoutMs + 5000, maxBuffer: 5 * 1024 * 1024 }, (err, stdout) => {
+        if (err || !stdout) return resolve(null);
+        const m = String(stdout).match(/^(.*)\n__STATUS__:(\d+)$/s);
+        if (!m) return resolve(null);
+        resolve({ status: Number(m[2]), text: m[1] });
+      });
+  });
+}
+
+// Parser ICS sederhana (kalender libur Google).
+function parseICS(text) {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  const unfolded = [];
+  for (const l of lines) {
+    if ((l.startsWith(' ') || l.startsWith('\t')) && unfolded.length) unfolded[unfolded.length - 1] += l.slice(1);
+    else unfolded.push(l);
+  }
+  const out = [];
+  let cur = null;
+  for (const l of unfolded) {
+    if (l === 'BEGIN:VEVENT') cur = {};
+    else if (l === 'END:VEVENT') { if (cur && cur.date && cur.name) out.push(cur); cur = null; }
+    else if (cur) {
+      const m = l.match(/^DTSTART[^:]*:(\d{4})(\d{2})(\d{2})/);
+      if (m) cur.date = `${m[1]}-${m[2]}-${m[3]}`;
+      const s = l.match(/^SUMMARY:(.*)$/);
+      if (s) cur.name = s[1].replace(/\\,/g, ',').replace(/\\n/g, ' ').trim();
+    }
+  }
+  return out;
+}
+
+// ---------- static ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);
+    let file = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
+    file = path.normalize(file).replace(/^(\.\.[\/\\])+/, '');
+    const full = path.join(PUBLIC_DIR, file);
+    if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      return res.end('Tidak ditemukan');
+    }
+    // Gzip file statis teks: tunnel gratis mentransfer app.js 76 KB tanpa
+    // kompresi ~21 detik; dengan gzip jadi ~18 KB dan jauh lebih cepat.
+    const ext = path.extname(full);
+    const compressible = ['.js', '.css', '.html', '.svg', '.json'].includes(ext);
+    if (compressible && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      const buf = zlib.gzipSync(fs.readFileSync(full));
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Content-Encoding': 'gzip', 'Content-Length': buf.length });
+      return res.end(buf);
+    }
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+    fs.createReadStream(full).pipe(res);
+  } catch (e) {
+    console.error(e);
+    send(res, 500, { ok: false, error: 'Kesalahan server.' });
+  }
+});
+
+const HOST = process.env.HOST || '0.0.0.0';
+server.listen(PORT, HOST, () => {
+  console.log(`Demo SMC jalan di http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}/`);
+});

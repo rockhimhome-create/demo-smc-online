@@ -1,0 +1,125 @@
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow-x:hidden}
+:root{--bg:#f1f5f9;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--teal:#0d9488;--teal-d:#0f766e;--teal-soft:#ccfbf1;--amber:#f59e0b;--red:#dc2626;--green:#16a34a;--side:#0f172a;--side2:#1e293b;--side-line:#334155}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
+img{max-width:100%}
+a{color:var(--teal-d)}
+button{cursor:pointer}
+input,select,textarea{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff}
+input:focus,select:focus,textarea:focus{outline:2px solid #99f6e4;border-color:var(--teal)}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+.btn{display:inline-block;background:var(--teal);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:600}
+.btn:hover{background:var(--teal-d)}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:var(--red)}
+.btn.small{padding:6px 10px;font-size:13px}
+.btn.block{width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.muted{color:var(--mut);font-size:13px}
+.big{font-size:26px;font-weight:800}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:640px){.g2,.g3{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ccfbf1;color:#115e59}
+.badge.amber{background:#fef3c7;color:#92400e}
+.badge.red{background:#fee2e2;color:#991b1b}
+.badge.grey{background:#e2e8f0;color:#475569}
+.demobar{background:#b45309;color:#fff;text-align:center;font-weight:700;padding:8px 10px;font-size:14px}
+/* skeleton — status memuat yang jelas, bukan area kosong */
+.skel{background:linear-gradient(90deg,#e2e8f0 25%,#f1f5f9 50%,#e2e8f0 75%);background-size:200% 100%;animation:skelshimmer 1.2s infinite linear;border-radius:10px;padding:16px;color:var(--mut);font-size:14px;margin-bottom:10px}
+@keyframes skelshimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+/* login */
+.loginwrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.logincard{background:#fff;border-radius:16px;padding:28px 24px;max-width:420px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.logincard h1{font-size:22px;text-align:center}
+.logincard .sub{text-align:center;color:var(--mut);font-size:13px;margin:4px 0 18px}
+.loginlogo{display:block;margin:0 auto 10px;height:96px;width:auto;max-width:200px}
+.hintbox{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;font-size:13px;margin-top:16px}
+.hintbox b{color:#92400e}
+.linklike{background:none;border:0;color:var(--teal-d);text-decoration:underline;padding:0;font-size:14px}
+.err{background:#fee2e2;color:#991b1b;border-radius:8px;padding:10px 12px;margin:10px 0;font-size:14px}
+.okmsg{background:#dcfce7;color:#166534;border-radius:8px;padding:10px 12px;margin:10px 0;font-size:14px}
+.codebox{font-size:34px;font-weight:800;letter-spacing:.35em;text-align:center;background:#f0fdfa;border:2px dashed var(--teal);border-radius:12px;padding:14px;margin:12px 0}
+.steps{font-size:13px;color:var(--mut);margin-bottom:8px}
+/* app shell — sidebar seperti aplikasi asli */
+.topbar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:40}
+.topbar .ttl{font-weight:800;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar button.menubtn{background:#0f172a;color:#fff;border:0;border-radius:8px;padding:7px 12px;font-size:16px}
+.topbar button.logoutbtn{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 12px;flex-shrink:0}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:240px;background:var(--side);color:#e2e8f0;flex-shrink:0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.side-head{display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px 12px 14px;border-bottom:1px solid var(--side-line)}
+.side-head img{height:96px;width:auto;max-width:200px;display:block}
+.side-head .sname{margin-top:10px;font-weight:800;font-size:16px;line-height:1.3;color:#fff}
+.side-head .ssub{font-size:12px;color:#94a3b8;margin-top:2px}
+.side-close{position:absolute;top:10px;right:10px;background:transparent;border:0;color:#94a3b8;font-size:20px;padding:4px 8px;display:none}
+.sidebar nav{padding:10px;display:flex;flex-direction:column;gap:2px}
+.sidebar nav button{display:block;width:100%;text-align:left;background:none;border:0;padding:10px 12px;border-radius:8px;font-size:15px;color:#e2e8f0}
+.sidebar nav button:hover{background:var(--side2)}
+.sidebar nav button.active{background:var(--teal);font-weight:700;color:#fff}
+.side-foot{margin-top:auto;padding:12px;border-top:1px solid var(--side-line);font-size:12px;color:#94a3b8;text-align:center}
+.overlay{display:none;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:45}
+.main{flex:1;padding:16px;max-width:1152px;width:100%;margin:0 auto;min-width:0}
+@media(min-width:1280px){.main{max-width:1280px}}
+@media(max-width:1023px){
+  .sidebar{position:fixed;left:0;top:0;bottom:0;height:100vh;z-index:50;transform:translateX(-105%);transition:transform .2s ease;box-shadow:0 0 30px rgba(0,0,0,.35)}
+  .sidebar.open{transform:translateX(0)}
+  .sidebar.open ~ .overlay,.overlay.show{display:block}
+  .side-close{display:block}
+  .main{padding:12px}
+}
+@media(max-width:640px){
+  /* HP: tabel bergeser di DALAM kartu, halaman tidak bergeser ke samping. */
+  .card{overflow-x:auto}
+  table{min-width:560px}
+  /* Tabel pendek (detail guru): ciutkan supaya semua kolom muat tanpa geser. */
+  table.fit{min-width:0}
+  table.fit td,table.fit th{padding:6px 4px;font-size:13px}
+  #whoami{display:none}
+  .codebox{font-size:26px;letter-spacing:.22em}
+  .topbar{padding:10px}
+  .big{font-size:22px}
+}
+@media(min-width:1024px){
+  .topbar button.menubtn{display:none}
+}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1;min-width:140px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);overflow-wrap:anywhere}
+.kv:last-child{border-bottom:0}
+.kv b{text-align:right;min-width:0;white-space:nowrap;flex-shrink:0}
+.total{font-weight:800;font-size:18px}
+.chip{display:inline-block;background:#f1f5f9;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;margin:2px 4px 2px 0}
+.statbtn{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px}
+.statbtn.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.receipt{max-width:480px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px}
+.receipt h2{text-align:center;font-size:18px}
+.receipt .center{text-align:center}
+/* tabs */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;color:var(--ink)}
+.tabs button.active{background:var(--teal);border-color:var(--teal);color:#fff}
+/* chip filter */
+.fchips{display:flex;gap:6px;flex-wrap:wrap}
+.fchips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px}
+.fchips button.on{background:#0f172a;border-color:#0f172a;color:#fff;font-weight:700}
+/* bukti foto */
+.proofthumb{max-width:220px;max-height:220px;border-radius:10px;border:1px solid var(--line);display:block;margin:8px 0}
+.prooffull{max-width:100%;border-radius:10px;border:1px solid var(--line)}
+/* kartu kelas */
+.classgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:760px){.classgrid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:480px){.classgrid{grid-template-columns:1fr}}
+.classcard{cursor:pointer;text-align:left}
+.classcard:hover{border-color:var(--teal)}
+.classcard h3{font-size:17px}
+@media print{
+  body{background:#fff}
+  .demobar,.topbar,.sidebar,.overlay,.noprint{display:none!important}
+  .layout{display:block}
+  .main{max-width:100%;padding:0}
+}

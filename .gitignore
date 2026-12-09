@@ -1,0 +1,5 @@
+node_modules/
+*.log
+tunnel-url.txt
+tunnel-lhr.tmp
+.DS_Store
