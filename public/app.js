@@ -880,6 +880,7 @@ async function renderBayar() {
         <div><label>Tanggal</label><input id="payDate" type="date" value="${todayStr()}"></div>
       </div>
       <label>Catatan (opsional)</label><input id="payNote" placeholder="mis. Bayar bulan Desember">
+      <label><input type="checkbox" id="payDouble" style="width:auto"> Bayar dobel (2 bulan)? — lunasi bulan ini + bulan depan sekaligus</label>
       ${viaControls('pay')}
       <div id="payProofBox">${proofControls('pay')}</div>
       <div style="margin-top:12px"><button class="btn" id="paySave">Simpan Pembayaran</button></div>
@@ -938,10 +939,11 @@ async function renderBayar() {
     return { viaTeacherId: $(`#${prefix}ViaTeacher`).value, viaDestination: $(`#${prefix}ViaDest`).value };
   };
   $('#paySave').onclick = async () => {
-    const j = await api('/api/payments', 'POST', { studentId: studentSel.value, class: classSel.value, amount: Number($('#payAmount').value), method: $('#payMethod').value, date: $('#payDate').value, note: $('#payNote').value, proof: S.payProof, ...viaPayload('pay') });
+    const j = await api('/api/payments', 'POST', { studentId: studentSel.value, class: classSel.value, amount: Number($('#payAmount').value), method: $('#payMethod').value, date: $('#payDate').value, note: $('#payNote').value, double: $('#payDouble').checked, proof: S.payProof, ...viaPayload('pay') });
     if (!j.ok) return errBox($('#payErr'), j.error);
     errBox($('#payErr'), '');
-    okBox($('#payOk'), `Pembayaran tersimpan: ${j.payment.receipt} — ${rp(j.payment.amount)}.`);
+    const receipts = (j.payments || [j.payment]).map(p => p.receipt).join(', ');
+    okBox($('#payOk'), `Pembayaran tersimpan: ${receipts} — ${rp(j.payment.amount)}${(j.payments || []).length > 1 ? ' × 2 bulan' : ''}.`);
     S.payProof = null;
     showReceipt(j.payment.receipt);
     loadBilling();

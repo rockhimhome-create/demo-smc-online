@@ -1375,8 +1375,14 @@ async function handleApi(req, res, url) {
     if (proofErr) return send(res, 400, { ok: false, error: proofErr });
     if (body.viaTeacherId && !db.teachers.some(t => t.id === body.viaTeacherId)) return send(res, 400, { ok: false, error: 'Guru yang dipilih tidak ditemukan.' });
     const pay = makePayment({ studentId: st.id, cls: enr.class, amount, method: body.method, date: body.date, note: body.note, viaTeacherId: body.viaTeacherId, viaDestination: body.viaDestination, proof: body.proof });
+    // Bayar dobel (2 bulan): lunasi bulan ini + bulan depan sekaligus.
+    let extra = null;
+    if (body.double === true) {
+      const nextPeriod = NEXT_MONTH(pay.period);
+      extra = makePayment({ studentId: st.id, cls: enr.class, amount, method: body.method, date: nextPeriod + '-01', period: nextPeriod, note: (body.note || '') + ' (bulan depan)', viaTeacherId: body.viaTeacherId, viaDestination: body.viaDestination, proof: body.proof });
+    }
     saveDb(db);
-    return send(res, 200, { ok: true, payment: pay });
+    return send(res, 200, { ok: true, payment: pay, payments: extra ? [pay, extra] : [pay] });
   }
   // Pembayaran gabungan: beberapa baris, satu kode gabungan, satu lampiran.
   if (p === '/api/payments/group' && req.method === 'POST') {

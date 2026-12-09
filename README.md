@@ -118,8 +118,8 @@ tetap tampil di bawah sidebar supaya jelas ini data contoh.
   murid 2 kelas, atau kakak/adik sekaligus; tiap baris kwitansi sendiri
   SMC-BYR-xxxx, dihubungkan satu kode SMC-GAB-xxxx; kelas tiap baris
   divalidasi harus kelas terdaftar murid itu; pilihan "Bayar dobel
-  (2 bulan)?" dan kelebihan bayar otomatis memotong tagihan bulan
-  berikutnya)
+  (2 bulan)?" (di form tunggal maupun gabungan) dan kelebihan bayar
+  otomatis memotong tagihan bulan berikutnya)
 - Tanggal Merah (entri manual + panel sinkronisasi libur nasional
   Indonesia dari internet — kalender publik Google "Hari libur di
   Indonesia" dicoba dulu, lalu dayoffapi dan api-harilibur, termasuk
@@ -239,6 +239,9 @@ GitHub dan diverifikasi di Railway:
 10. **Diskon di form Bayar** — pilihan Normal/Diskon, nominal otomatis
     (Regular Rp200.000, Biola/HP dalam kota Rp254.545, HP luar kota
     Rp363.636), bisa diubah manual.
+11. **Bayar dobel di form tunggal** — pilihan "Bayar dobel (2 bulan)?"
+    juga ada di form Catat Pembayaran tunggal (sebelumnya hanya di form
+    gabungan); dua kwitansi terpisah, bulan depan ikut lunas.
 
 Fase 2 (kesenjangan menengah) dan Fase 3 (tampilan/kecil) menyusul
 setelah Fase 1 terverifikasi di Railway.

@@ -649,43 +649,7 @@
       "payDate": "2026-12-09"
     }
   ],
-  "sessions": [
-    {
-      "token": "2ee0d314d792871c599c019ce8564eee",
-      "username": "Admin",
-      "expires": 1799449913246
-    },
-    {
-      "token": "1bd64ab39e03a9f9f6b9e39044e6981c",
-      "username": "Admin",
-      "expires": 1799449976358
-    },
-    {
-      "token": "ff4f582d360435cc9565e01f8ea9b73b",
-      "username": "Admin",
-      "expires": 1799450013522
-    },
-    {
-      "token": "14749ecf70ef3397a4c24dae792575fe",
-      "username": "Admin",
-      "expires": 1799450063218
-    },
-    {
-      "token": "f88d5e0afb5451515658dd3174a22ac5",
-      "username": "Admin",
-      "expires": 1799450084579
-    },
-    {
-      "token": "e044fde871fbee2b88729385fea29137",
-      "username": "Admin",
-      "expires": 1799450193371
-    },
-    {
-      "token": "3a7960accdbe7efdacb84a5a5ffb40f5",
-      "username": "Admin",
-      "expires": 1799450208263
-    }
-  ],
+  "sessions": [],
   "resetStates": {},
   "holidays": [
     {
