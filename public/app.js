@@ -120,6 +120,7 @@ function renderSidebar() {
 function closeDrawer() { $('#sidebar').classList.remove('open'); $('#overlay').classList.remove('show'); }
 function go(page) {
   S.page = page;
+  document.body.classList.remove('print-slip');
   closeDrawer();
   renderSidebar();
   const fn = { beranda: renderBeranda, murid: renderMurid, guru: renderGuru, kelas: renderKelas, jadwal: renderJadwal, bayar: renderBayar, broadcast: renderBroadcast, absensi: renderAbsensi, penggajian: renderPenggajian, keuangan: renderKeuangan, pengaturan: renderPengaturan }[page];
@@ -187,7 +188,7 @@ async function renderBeranda() {
       <div class="card"><div class="muted">Pemasukan ${S.month}</div><div class="big">${rp(j.incomeTotal)}</div></div>
       <div class="card"><div class="muted">Pengeluaran ${S.month}</div><div class="big">${rp(j.expenseTotal)}</div></div>
       <div class="card"><div class="muted">Saldo kas</div><div class="big">${rp(j.balance)}</div><div class="muted">Tunai ${rp(j.tunai)} · Rekening ${rp(j.rekening)}</div></div>
-      <div class="card"><div class="muted">Tunggakan</div><div class="big">${rp(j.arrearsTotal)}</div><div class="muted">${j.arrearsCount} tagihan belum dibayar</div></div>
+      <div class="card"><div class="muted">Tunggakan</div><div class="big">${rp(j.arrearsTotal)}</div><div class="muted">${j.arrearsCount} tagihan menunggak</div></div>
       <div class="card"><div class="muted">Gaji harus dibayar</div><div class="big">${rp(j.payrollRemaining)}</div><div class="muted">dari total ${rp(j.payrollDue)}</div></div>
     </div>
     <div class="card"><b>Cara mencoba demo ini:</b>
@@ -246,6 +247,8 @@ async function renderMurid() {
     await loadRefs();
     load();
   };
+  // Cache tunggakan bulan berjalan selama halaman Murid ini tampil.
+  let billArrears = null;
   const load = async () => {
     if (S.muridTab === 'tindak') {
       const j = await api('/api/students/followup');
@@ -254,6 +257,7 @@ async function renderMurid() {
         ${j.items.map(it => `<div class="kv" style="display:block;padding:10px 0">
           <div><b>${esc(it.student.name)}</b> (${it.student.nim}) — ${it.reasons.map(esc).join('; ')}</div>
           <div class="muted">Sisa tagihan: ${rp(it.remaining)}</div>
+          ${it.arrearsMonths ? `<div class="muted"><span class="badge red">${esc(arrearsText(it))}</span></div>` : ''}
           <div style="margin-top:6px">
             ${!it.student.active ? `<button class="btn ghost small" data-act="${it.student.id}">Aktifkan Kembali</button>` : ''}
             <button class="btn ghost small" data-wa="${it.student.id}">Hubungi via WhatsApp</button>
@@ -274,16 +278,29 @@ async function renderMurid() {
     }
     const j = await api(`/api/students?q=${encodeURIComponent($('#mq').value)}&class=${encodeURIComponent($('#mclass').value)}`);
     if (!j.ok) return;
+    // Tunggakan bulan berjalan (sekali per tampilan halaman) untuk badge murid.
+    if (!billArrears) {
+      billArrears = {};
+      const bj = await api(`/api/billing?month=${S.month}`);
+      if (bj.ok) bj.rows.forEach(r => {
+        if (r.arrearsMonths > 0) {
+          const cur = billArrears[r.studentId];
+          if (!cur || r.arrearsMonths > cur.months) billArrears[r.studentId] = { months: r.arrearsMonths, first: r.firstArrearsMonth };
+        }
+      });
+    }
     let list = j.students;
     if (S.muridTab === 'aktif') list = list.filter(s => s.active);
-    $('#studentList').innerHTML = list.length ? list.map(s => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-      <div><b>${esc(s.name)}</b> <span class="muted">${s.nim}</span> ${s.active ? '<span class="badge">Aktif</span>' : '<span class="badge grey">Nonaktif</span>'}<br>
+    $('#studentList').innerHTML = list.length ? list.map(s => {
+      const a = billArrears[s.id];
+      return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <div><b>${esc(s.name)}</b> <span class="muted">${s.nim}</span> ${s.active ? '<span class="badge">Aktif</span>' : '<span class="badge grey">Nonaktif</span>'}${a ? ` <span class="badge red">${esc(arrearsText(a))}</span>` : ''}<br>
       <span class="muted">${esc(s.phone || '-')}</span><br>
       ${s.enrollments.map(e => `<span class="chip">${e.class} · ${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '?')} · ${TYPES[e.type]}</span>`).join('')}</div>
       <div style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap">
         <button class="btn ghost small" data-edit="${s.id}">Ubah</button>
         <button class="btn danger small" data-del="${s.id}">Hapus</button>
-      </div></div></div>`).join('') : '<div class="card">Tidak ada murid yang cocok.</div>';
+      </div></div></div>`; }).join('') : '<div class="card">Tidak ada murid yang cocok.</div>';
     document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => studentForm(b.dataset.edit));
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       if (!confirm('Hapus murid ini?')) return;
@@ -365,7 +382,7 @@ function renderGuru() {
     $('#guruList').innerHTML = list.length ? list.map(t => {
       const n = S.students.filter(s => s.enrollments.some(e => e.teacherId === t.id)).length;
       return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <div><b>${esc(t.name)}</b> <span class="muted">${t.nig}</span><br>
+        <div><b>${esc(t.name)}</b> <span class="muted">${t.nig}</span>${t.isOwner ? ' <span class="badge amber">Juga owner</span>' : ''}<br>
         <span class="muted">${t.classes.join(', ')}</span><br>
         <span class="muted">${esc(t.phone || '-')} · ${n} murid</span></div>
         <div style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap">
@@ -478,12 +495,18 @@ function renderKelas() {
   $('#kBack').onclick = () => { S.kelasClass = null; S.kelasTeacher = null; renderKelas(); };
   $('#kq2').oninput = e => { S.kelasQ = e.target.value; renderKelas(); };
   document.querySelectorAll('[data-teacher]').forEach(b => b.onclick = () => { S.kelasTeacher = S.kelasTeacher === b.dataset.teacher ? null : b.dataset.teacher; renderKelas(); });
-  document.querySelectorAll('[data-profile]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-profile]').forEach(b => b.onclick = async () => {
     const s = S.students.find(x => x.id === b.dataset.profile);
+    let meetHtml = '';
+    const mj = await api(`/api/meetings?month=${S.month}&studentId=${s.id}`);
+    if (mj.ok && mj.rows && mj.rows.length) {
+      meetHtml = `<h4 style="margin-top:12px">Sisa Pertemuan (${S.month})</h4>` + mj.rows.map(r => `<div class="kv"><span>${r.class} · ${TYPES[r.type] || r.type}</span><b>Sisa ${r.remaining} dari ${r.quota} (terpakai ${r.used})</b></div>`).join('');
+    }
     $('#profileBox').innerHTML = `<div class="card"><h3>${esc(s.name)} (${s.nim})</h3>
       <div class="kv"><span>No HP</span><b>${esc(s.phone || '-')}</b></div>
       <div class="kv"><span>Status</span><b>${s.active ? 'Aktif' : 'Nonaktif'}</b></div>
       ${s.enrollments.map(e => `<div class="kv"><span>${e.class}</span><b>${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '')} · ${TYPES[e.type]}</b></div>`).join('')}
+      ${meetHtml}
       <div style="margin-top:10px"><a class="btn ghost small" target="_blank" href="${waLink(s.phone, `Halo ${s.name}, ini dari Synonym Music Course.`)}">Hubungi via WhatsApp</a></div>
     </div>`;
     $('#profileBox').scrollIntoView({ behavior: 'smooth' });
@@ -500,17 +523,36 @@ async function renderJadwal() {
         <div><label style="margin-top:0">Cari NIM / nama / no HP</label><input id="schQ" placeholder="mis. Alya, SMC-0001, 0812…"></div>
       </div>
       <div id="schList"><div class="skel">Memuat jadwal…</div></div>
+      <div id="moveBox"></div>
+    </div>
+    <div class="card"><h3>Buat Jadwal Harian</h3>
+      <p class="muted">Jadwal satu kali (bukan template mingguan). Guru terisi otomatis dari pendaftaran murid itu.</p>
+      <div class="row">
+        <div><label>Tanggal</label><input type="date" id="manDate" value="${S.date}"></div>
+        <div><label>Murid</label><select id="manStudent">${S.students.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)} (${s.nim})</option>`).join('')}</select></div>
+        <div><label>Kelas</label><select id="manClass"></select></div>
+        <div><label>Guru</label><select id="manTeacher" disabled></select></div>
+        <div><label>Jam</label><input id="manTime" type="time" value="15:00"></div>
+        <div><label>Sesi (45 menit)</label><select id="manSessions"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
+        <div><label>Jam selesai</label><input id="manEnd" readonly value=""></div>
+        <div><label>Ruangan</label><select id="manRoom">${(S.settings ? S.settings.rooms : []).map(r => `<option>${r}</option>`).join('')}</select></div>
+      </div>
+      <div style="margin-top:12px"><button class="btn" id="manSave">Simpan Jadwal Harian</button></div>
+      <div id="manErr"></div>
     </div>
     <div class="card"><h3>Template Mingguan</h3>
       <div class="row"><div><label style="margin-top:0">Cari NIM / nama / no HP</label><input id="tplQ" placeholder="mis. Alya, SMC-0001, 0812…"></div></div>
       <div id="tplList"><div class="skel">Memuat template…</div></div>
       <h3 style="margin-top:16px">Tambah Template</h3>
+      <p class="muted">Guru terisi otomatis dari pendaftaran murid itu.</p>
       <div class="row">
         <div><label>Hari</label><select id="tplDay">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select></div>
         <div><label>Murid</label><select id="tplStudent">${S.students.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
-        <div><label>Kelas</label><select id="tplClass">${CLASSES.map(c => `<option>${c}</option>`).join('')}</select></div>
-        <div><label>Guru</label><select id="tplTeacher">${S.teachers.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
+        <div><label>Kelas</label><select id="tplClass"></select></div>
+        <div><label>Guru</label><select id="tplTeacher" disabled></select></div>
         <div><label>Jam</label><input id="tplTime" type="time" value="15:00"></div>
+        <div><label>Sesi (45 menit)</label><select id="tplSessions"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
+        <div><label>Jam selesai</label><input id="tplEnd" readonly value=""></div>
         <div><label>Ruangan</label><select id="tplRoom">${(S.settings ? S.settings.rooms : []).map(r => `<option>${r}</option>`).join('')}</select></div>
       </div>
       <div style="margin-top:12px"><button class="btn" id="tplSave">Simpan Template</button></div>
@@ -545,13 +587,51 @@ async function renderJadwal() {
     let html = '';
     if (j.holiday) html += `<div class="okmsg" style="margin-top:10px">📅 ${esc(j.holiday.date)} — ${esc(j.holiday.name)} (Tanggal Merah: jadwal tetap tampil, absensi tercatat Libur/hadir).</div>`;
     html += slots.length ? `<table style="margin-top:10px">
-      <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Guru</th><th>Ruangan</th><th>Absensi</th></tr>
+      <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Guru</th><th>Ruangan</th><th>Absensi</th><th></th></tr>
       ${slots.map(s => {
         const a = j.attendance.find(x => x.slotKey === s.key);
-        return `<tr><td>${s.time}</td><td>${esc(s.studentName)}<br><span class="muted">${s.studentNim}</span></td><td>${s.class}</td><td>${esc(s.teacherName)}</td><td>${s.room}</td><td>${a ? `<span class="badge">${a.status}</span>` : '<span class="muted">Belum diabsen</span>'}</td></tr>`;
+        return `<tr><td>${s.time}</td><td>${esc(s.studentName)}<br><span class="muted">${s.studentNim}</span></td><td>${s.class}</td><td>${esc(s.teacherName)}</td><td>${s.room}</td><td>${a ? `<span class="badge">${a.status}</span>` : '<span class="muted">Belum diabsen</span>'}</td><td><button class="btn ghost small" data-move="${s.key}" data-time="${s.time}" data-room="${esc(s.room)}" data-name="${esc(s.studentName)}" data-class="${s.class}">Pindah</button></td></tr>`;
       }).join('')}</table>` : `<p class="muted" style="margin-top:10px">${q ? `Tidak ada jadwal yang cocok dengan “${esc(q)}” pada tanggal ini.` : 'Tidak ada jadwal pada tanggal ini.'}</p>`;
     if (q && slots.length) html += `<p class="muted" style="margin-top:6px">${slots.length} jadwal cocok.</p>`;
     $('#schList').innerHTML = html;
+    document.querySelectorAll('[data-move]').forEach(b => b.onclick = () => openMoveForm(b.dataset.move, b.dataset.time, b.dataset.room, b.dataset.name, b.dataset.class));
+  };
+  // ---- Pindah Jadwal ----
+  const openMoveForm = (slotKey, time, room, studentName, cls) => {
+    const box = $('#moveBox');
+    box.innerHTML = `<div class="card" style="background:#f8fafc;margin-top:12px"><h3>Pindah Jadwal — ${esc(studentName)} · ${cls}</h3>
+      <p class="muted">Pertemuan asal dicatat Izin/Sakit (sesuai alasan) tanpa mengurangi sisa pertemuan; jadwal pengganti langsung dibuat.</p>
+      <div class="row">
+        <div><label>Tanggal baru</label><input type="date" id="mvDate" value="${S.date}"></div>
+        <div><label>Jam baru</label><input type="time" id="mvTime" value="${time}"></div>
+        <div><label>Ruangan baru</label><select id="mvRoom">${(S.settings ? S.settings.rooms : []).map(r => `<option ${r === room ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+        <div><label>Alasan</label><select id="mvReason"><option value="libur">Tanggal merah</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="guru">Guru berhalangan</option></select></div>
+      </div>
+      <div id="mvAvail" style="margin-top:10px"><p class="muted">Memuat ketersediaan ruangan…</p></div>
+      <div style="margin-top:12px" class="row"><button class="btn" id="mvSave">Simpan Pindahan</button><button class="btn ghost" id="mvCancel">Batal</button></div>
+      <div id="mvErr"></div>
+    </div>`;
+    const loadAvail = async () => {
+      const date = $('#mvDate').value;
+      if (!date) return;
+      const j = await api(`/api/rooms/availability?date=${date}`);
+      if (!j.ok) { $('#mvAvail').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+      $('#mvAvail').innerHTML = `<h4>Ketersediaan ruangan ${date} (08:00–21:00)</h4>` + j.rooms.map(r => `<div class="kv" style="display:block">
+        <b>${esc(r.room)}</b><br>
+        <span class="muted">Terisi: ${r.occupied.length ? r.occupied.map(o => `${o.start}–${o.end} · ${esc(o.studentName)} (${o.class})`).join('; ') : '—'}</span><br>
+        <span>Jam kosong: ${r.free.length ? r.free.map(f => `${f.start}–${f.end}`).join(', ') : '—'}</span>
+      </div>`).join('');
+    };
+    $('#mvDate').onchange = loadAvail;
+    $('#mvCancel').onclick = () => { box.innerHTML = ''; };
+    $('#mvSave').onclick = async () => {
+      const j = await api('/api/slots/move', 'POST', { slotKey, newDate: $('#mvDate').value, newTime: $('#mvTime').value, newRoom: $('#mvRoom').value, reason: $('#mvReason').value });
+      if (!j.ok) return errBox($('#mvErr'), j.error);
+      box.innerHTML = `<div class="okmsg">Jadwal berhasil dipindah ke ${esc($('#mvDate').value)} pukul ${esc($('#mvTime').value)} (${esc($('#mvRoom').value)}).</div>`;
+      loadAll();
+    };
+    loadAvail();
+    box.scrollIntoView({ behavior: 'smooth' });
   };
   const loadTpl = () => {
     const j = JD;
@@ -576,8 +656,51 @@ async function renderJadwal() {
   $('#schDate').onchange = e => { S.date = e.target.value; loadAll(); };
   $('#schQ').oninput = loadSch;
   $('#tplQ').oninput = loadTpl;
+  // ---- Pilihan berurutan: murid → kelas (hanya kelas murid itu) → guru otomatis ----
+  const enrollmentOf = (studentId, cls) => {
+    const st = S.students.find(s => s.id === studentId);
+    return st && st.enrollments.find(e => e.class === cls);
+  };
+  const syncClassTeacher = (studentSel, classSel, teacherSel) => {
+    const st = S.students.find(s => s.id === studentSel.value);
+    const syncTeacher = () => {
+      const enr = st && enrollmentOf(st.id, classSel.value);
+      const t = enr && S.teachers.find(x => x.id === enr.teacherId);
+      teacherSel.innerHTML = t ? `<option value="${t.id}">${esc(t.name)} (${t.nig})</option>` : '<option value="">(tidak ada guru)</option>';
+    };
+    if (!st || !st.enrollments.length) { classSel.innerHTML = ''; teacherSel.innerHTML = ''; return; }
+    const prev = classSel.value;
+    classSel.innerHTML = st.enrollments.map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}</option>`).join('');
+    if ([...classSel.options].some(o => o.value === prev)) classSel.value = prev;
+    classSel.onchange = syncTeacher;
+    syncTeacher();
+  };
+  // ---- Buat Jadwal Harian ----
+  const manStudent = $('#manStudent'), manClass = $('#manClass'), manTeacher = $('#manTeacher');
+  syncClassTeacher(manStudent, manClass, manTeacher);
+  manStudent.onchange = () => syncClassTeacher(manStudent, manClass, manTeacher);
+  const syncManEnd = () => { $('#manEnd').value = endTimeOf($('#manTime').value, $('#manSessions').value); };
+  $('#manTime').onchange = syncManEnd;
+  $('#manSessions').onchange = syncManEnd;
+  syncManEnd();
+  $('#manSave').onclick = async () => {
+    const enr = enrollmentOf(manStudent.value, manClass.value);
+    const j = await api('/api/slots', 'POST', { date: $('#manDate').value, studentId: manStudent.value, class: manClass.value, teacherId: enr ? enr.teacherId : null, time: $('#manTime').value, sessions: Number($('#manSessions').value), room: $('#manRoom').value });
+    if (!j.ok) return errBox($('#manErr'), j.error);
+    okBox($('#manErr'), 'Jadwal harian tersimpan.');
+    loadAll();
+  };
+  // ---- Tambah Template (berurutan + sesi) ----
+  const tplStudent = $('#tplStudent'), tplClass = $('#tplClass'), tplTeacher = $('#tplTeacher');
+  syncClassTeacher(tplStudent, tplClass, tplTeacher);
+  tplStudent.onchange = () => syncClassTeacher(tplStudent, tplClass, tplTeacher);
+  const syncTplEnd = () => { $('#tplEnd').value = endTimeOf($('#tplTime').value, $('#tplSessions').value); };
+  $('#tplTime').onchange = syncTplEnd;
+  $('#tplSessions').onchange = syncTplEnd;
+  syncTplEnd();
   $('#tplSave').onclick = async () => {
-    const j = await api('/api/templates', 'POST', { day: Number($('#tplDay').value), studentId: $('#tplStudent').value, class: $('#tplClass').value, teacherId: $('#tplTeacher').value, time: $('#tplTime').value, sessions: 1, room: $('#tplRoom').value });
+    const enr = enrollmentOf(tplStudent.value, tplClass.value);
+    const j = await api('/api/templates', 'POST', { day: Number($('#tplDay').value), studentId: tplStudent.value, class: tplClass.value, teacherId: enr ? enr.teacherId : null, time: $('#tplTime').value, sessions: Number($('#tplSessions').value), room: $('#tplRoom').value });
     if (!j.ok) return errBox($('#tplErr'), j.error);
     errBox($('#tplErr'), '');
     loadAll();
@@ -603,7 +726,21 @@ async function renderJadwal() {
 async function renderAbsensi() {
   const m = $('#main');
   m.innerHTML = `<h2>Absensi</h2>
-    <div class="card"><div class="row"><div><label style="margin-top:0">Tanggal</label><input type="date" id="attDate" value="${S.date}"></div></div><div id="attList"></div></div>`;
+    <div class="card"><div class="row"><div><label style="margin-top:0">Tanggal</label><input type="date" id="attDate" value="${S.date}"></div></div><div id="attList"></div></div>
+    <div class="card"><h3>Kuota Pertemuan &amp; Pengganti</h3>
+      ${monthPicker()}
+      <div id="quotaBox"><div class="skel">Memuat kuota pertemuan…</div></div>
+    </div>`;
+  const loadQuota = async () => {
+    const j = await api(`/api/meetings?month=${S.month}`);
+    if (!j.ok) { $('#quotaBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+    $('#quotaBox').innerHTML = j.rows.length ? `<table style="margin-top:10px">
+      <tr><th>Murid</th><th>Kelas</th><th>Kuota</th><th>Terpakai</th><th>Sisa</th><th>Pengganti Wajib</th><th>Sudah</th><th>Sisa Pengganti</th></tr>
+      ${j.rows.map(r => `<tr><td><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td>${r.class}<br><span class="muted">${TYPES[r.type] || r.type}</span></td><td>${r.quota}</td><td>${r.used}</td><td><b>${r.remaining}</b></td><td>${r.replacementDue}</td><td>${r.replacementDone}</td><td><b>${r.replacementRemaining}</b></td></tr>`).join('')}
+    </table><p class="muted" style="margin-top:6px">Kuota = 4 pertemuan × jumlah bulan sejak murid terdaftar. Terpakai dihitung dari kehadiran (Hadir/Alpa, berbobot jumlah sesi). Pengganti wajib dari Izin/Sakit + tanggal merah.</p>` : '<p class="muted" style="margin-top:10px">Belum ada data kuota pertemuan pada bulan ini.</p>';
+  };
+  bindMonth(loadQuota);
+  await loadQuota();
   const load = async () => {
     const j = await api(`/api/schedule?date=${S.date}`);
     if (!j.ok) return;
@@ -636,6 +773,24 @@ function tariffOfStudent(studentId, cls) {
   if (!enr || !S.settings) return 0;
   const t = S.settings.tariffs;
   return enr.class === 'Biola' ? t.biola : enr.type === 'home_privat_dalam_kota' ? t.hp_dalam : enr.type === 'home_privat_luar_kota' ? t.hp_luar : t.regular;
+}
+// Tarif setelah diskon (kategori tarif "Diskon" di form pembayaran).
+function discountedTariffOf(studentId, cls) {
+  const t = tariffOfStudent(studentId, cls);
+  const disc = Number(S.settings && S.settings.discountPercent) || 0;
+  return Math.round(t * (1 - disc / 100));
+}
+// Teks tunggakan, mis. "Menunggak 2 bulan sejak 2026-10".
+function arrearsText(r) {
+  if (!r || !r.arrearsMonths) return '';
+  return `Menunggak ${r.arrearsMonths} bulan sejak ${r.firstArrearsMonth || ''}`.trim();
+}
+// Jam selesai = jam mulai + sesi × 45 menit.
+function endTimeOf(time, sessions) {
+  if (!time) return '';
+  const [h, m] = time.split(':').map(Number);
+  const total = (h || 0) * 60 + (m || 0) + (Number(sessions) || 1) * 45;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 function viaControls(prefix) {
   return `<label><input type="checkbox" id="${prefix}ViaCheck" style="width:auto"> Bayar lewat guru?</label>
@@ -719,6 +874,7 @@ async function renderBayar() {
       <div class="row">
         <div><label>Murid</label><select id="payStudent">${S.students.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)} (${s.nim})</option>`).join('')}</select></div>
         <div><label>Kelas</label><select id="payClass"></select></div>
+        <div><label>Kategori tarif</label><select id="payCat"><option value="normal">Normal</option><option value="diskon">Diskon</option></select></div>
         <div><label>Nominal (Rp)</label><input id="payAmount" type="number" min="0"></div>
         <div><label>Metode</label><select id="payMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option><option value="qris">QRIS</option></select></div>
         <div><label>Tanggal</label><input id="payDate" type="date" value="${todayStr()}"></div>
@@ -767,9 +923,13 @@ async function renderBayar() {
     classSel.innerHTML = st.enrollments.map(e => `<option value="${e.class}">${e.class} · ${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '')} · ${TYPES[e.type]}</option>`).join('');
     syncAmount();
   };
-  const syncAmount = () => { $('#payAmount').value = tariffOfStudent(studentSel.value, classSel.value) || ''; };
+  const syncAmount = () => {
+    const disc = $('#payCat').value === 'diskon';
+    $('#payAmount').value = (disc ? discountedTariffOf(studentSel.value, classSel.value) : tariffOfStudent(studentSel.value, classSel.value)) || '';
+  };
   studentSel.onchange = syncClass;
   classSel.onchange = syncAmount;
+  $('#payCat').onchange = syncAmount;
   syncClass();
   bindVia('pay');
   bindProof('pay', () => S.payProof, v => { S.payProof = v; });
@@ -790,14 +950,21 @@ async function renderBayar() {
   const grpRowHtml = () => `<div class="row grp-row" style="margin-top:8px">
     <div><label>Murid</label><select class="grp-student">${S.students.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)} (${s.nim})</option>`).join('')}</select></div>
     <div><label>Kelas</label><select class="grp-class"></select></div>
+    <div><label>Kategori tarif</label><select class="grp-cat"><option value="normal">Normal</option><option value="diskon">Diskon</option></select></div>
     <div><label>Nominal (Rp)</label><input class="grp-amount" type="number" min="0"></div>
     <div style="flex:0"><label>&nbsp;</label><button class="btn danger small grp-del" type="button">Hapus</button></div>
   </div>`;
+  const grpAmountFor = row => {
+    const sid = row.querySelector('.grp-student').value;
+    const cls = row.querySelector('.grp-class').value;
+    const disc = row.querySelector('.grp-cat').value === 'diskon';
+    return (disc ? discountedTariffOf(sid, cls) : tariffOfStudent(sid, cls)) || '';
+  };
   const syncGrpRow = row => {
     const st = S.students.find(s => s.id === row.querySelector('.grp-student').value);
     if (!st) return;
     row.querySelector('.grp-class').innerHTML = st.enrollments.map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}</option>`).join('');
-    row.querySelector('.grp-amount').value = tariffOfStudent(st.id, row.querySelector('.grp-class').value) || '';
+    row.querySelector('.grp-amount').value = grpAmountFor(row);
   };
   const addGrpRow = () => {
     const d = document.createElement('div');
@@ -805,7 +972,8 @@ async function renderBayar() {
     const row = d.firstElementChild;
     $('#grpRows').appendChild(row);
     row.querySelector('.grp-student').onchange = () => syncGrpRow(row);
-    row.querySelector('.grp-class').onchange = () => { row.querySelector('.grp-amount').value = tariffOfStudent(row.querySelector('.grp-student').value, row.querySelector('.grp-class').value) || ''; };
+    row.querySelector('.grp-class').onchange = () => { row.querySelector('.grp-amount').value = grpAmountFor(row); };
+    row.querySelector('.grp-cat').onchange = () => { row.querySelector('.grp-amount').value = grpAmountFor(row); };
     row.querySelector('.grp-del').onclick = () => row.remove();
     syncGrpRow(row);
   };
@@ -846,13 +1014,13 @@ async function renderBayar() {
       return true;
     });
     const sort = $('#billSort').value;
-    if (sort === 'sisa') rows.sort((a, b) => b.remaining - a.remaining);
+    if (sort === 'sisa') rows.sort((a, b) => (b.totalDue ?? b.remaining) - (a.totalDue ?? a.remaining));
     else if (sort === 'abjad') rows.sort((a, b) => a.studentName.localeCompare(b.studentName));
     else if (sort === 'nim') rows.sort((a, b) => a.nim.localeCompare(b.nim));
     else if (sort === 'terbaru') rows.sort((a, b) => (b.lastPayDate || '').localeCompare(a.lastPayDate || ''));
     $('#billList').innerHTML = rows.length ? `<table>
-      <tr><th>Murid</th><th>Kelas</th><th>Tagihan</th><th>Sudah Bayar</th><th>Sisa</th><th>Status</th><th></th></tr>
-      ${rows.map(r => `<tr><td><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td>${r.class}<br><span class="muted">${TYPES[r.type]}</span></td><td>${rp(r.tariff)}</td><td>${rp(r.paid)}${r.creditApplied ? `<br><span class="muted">Kelebihan bayar dipakai ${rp(r.creditApplied)}</span>` : ''}</td><td><b>${rp(r.remaining)}</b></td><td>${r.status === 'lunas' ? '<span class="badge">Lunas</span>' : r.status === 'tunggakan' ? '<span class="badge red">Tunggakan</span>' : '<span class="badge amber">Belum Bayar</span>'}</td><td>
+      <tr><th>Murid</th><th>Kelas</th><th>Tagihan</th><th>Sudah Bayar</th><th>Sisa</th><th>Tunggakan</th><th>Status</th><th></th></tr>
+      ${rows.map(r => `<tr><td><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td>${r.class}<br><span class="muted">${TYPES[r.type]}</span></td><td>${rp(r.tariff)}</td><td>${rp(r.paid)}${r.creditApplied ? `<br><span class="muted">Kelebihan bayar dipakai ${rp(r.creditApplied)}</span>` : ''}</td><td><b>${rp(r.remaining)}</b></td><td>${rp(r.arrears || 0)}${r.arrearsMonths ? `<br><span class="badge red">${esc(arrearsText(r))}</span>` : ''}</td><td>${r.status === 'lunas' ? '<span class="badge">Lunas</span>' : r.status === 'tunggakan' ? '<span class="badge red">Tunggakan</span>' : '<span class="badge amber">Belum Bayar</span>'}</td><td>
         ${r.remaining > 0 ? `<button class="btn ghost small" data-billpay="${r.studentId}|${r.class}">Bayar</button> ` : ''}
         ${r.remaining > 0 ? `<a class="btn ghost small" target="_blank" href="${waLink(r.phone, `Halo ${r.studentName}, tagihan les ${r.class} bulan ${S.month} sebesar ${rp(r.remaining)} belum dibayar. Mohon segera dibayarkan. Terima kasih — Synonym Music Course.`)}">Tagih via WhatsApp</a>` : ''}
       </td></tr>`).join('')}
@@ -941,6 +1109,96 @@ async function showPaymentDetail(receipt) {
   drawProof();
   $('#detClose').onclick = () => { box.innerHTML = ''; };
   box.scrollIntoView({ behavior: 'smooth' });
+}
+
+// ---------- Slip Gaji (detail, cetak, PNG, WA) ----------
+async function showSlipDetail(id) {
+  const j = await api(`/api/slips/${id}`);
+  if (!j.ok) { alert(j.error); return; }
+  const { slip, detail: d } = j;
+  const box = $('#slipBox');
+  if (!box) return;
+  const waMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName} menerima ${rp(d.slipAmount)}. Sisa gaji ${rp(d.remaining)}. — ${d.schoolName}`;
+  box.innerHTML = `<div class="receipt" id="slipDoc">
+    <div class="center"><img src="logo.svg" alt="Logo sekolah" style="height:64px"><h2 style="margin-top:6px">${esc(d.schoolName)}</h2><p class="muted">${esc(d.schoolAddress || '')}</p></div>
+    <h2 style="margin-top:10px">Slip Gaji</h2>
+    <div class="kv"><span>No. Slip</span><b>${slip.slipNo}</b></div>
+    <div class="kv"><span>Periode</span><b>${d.period}</b></div>
+    <div class="kv"><span>Penerima</span><b>${esc(d.teacherName)}${d.nig ? ` (${d.nig})` : ''}</b></div>
+    <div class="kv"><span>Metode</span><b>${slip.method}</b></div>
+    <div class="kv"><span>Tanggal bayar</span><b>${slip.payDate}</b></div>
+    <h4 style="margin-top:12px">Rincian per murid</h4>
+    ${d.students && d.students.length ? d.students.map(s => `<div class="kv"><span>${esc(s.studentName)} · ${s.class} · ${TYPES[s.type] || s.type}</span><b>${rp(s.teacherAmount)}</b></div><div class="muted" style="font-size:12px">Tarif ${rp(s.tariff)} · bagian guru ${rp(s.teacherAmount)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${esc(s.shareNote)}` : ''}</div>`).join('') : '<p class="muted">Tidak ada rincian murid (gaji admin).</p>'}
+    <div class="kv" style="margin-top:8px"><span>Dasar tagihan</span><b>${rp(d.basis)}</b></div>
+    <div class="kv"><span>Gaji guru</span><b>${rp(d.salary)}</b></div>
+    <div class="kv"><span>Bagian sekolah</span><b>${rp(d.schoolShare)}</b></div>
+    <h4 style="margin-top:12px">Potongan</h4>
+    <div class="kv"><span>Sudah diterima lewat murid</span><b>− ${rp(d.viaReceived)}</b></div>
+    <div class="kv"><span>Potongan bagian SMC</span><b>− ${rp(d.smcDeduction)}</b></div>
+    <div class="kv"><span>Slip lain bulan yang sama</span><b>− ${rp(d.otherSlipsTotal)}</b></div>
+    <div class="kv total"><span>Total diterima (slip ini)</span><b>${rp(d.slipAmount)}</b></div>
+    <div class="kv"><span>Total diterima (semua slip)</span><b>${rp(d.totalReceived)}</b></div>
+    <div class="kv total"><span>Sisa gaji</span><b>${rp(d.remaining)}</b></div>
+    <div style="text-align:center;margin-top:14px" class="noprint">
+      <button class="btn" id="slipPrint">Cetak / Simpan PDF</button>
+      <button class="btn ghost" id="slipPng">Unduh PNG</button>
+      ${d.teacherPhone ? `<a class="btn ghost" target="_blank" href="${waLink(d.teacherPhone, waMsg)}">Kirim WA</a>` : ''}
+      <button class="btn ghost" id="slipClose">Tutup</button>
+    </div>
+  </div>`;
+  document.body.classList.add('print-slip');
+  $('#slipPrint').onclick = () => window.print();
+  $('#slipPng').onclick = () => drawSlipPNG(d, slip);
+  $('#slipClose').onclick = () => { box.innerHTML = ''; document.body.classList.remove('print-slip'); };
+  box.scrollIntoView({ behavior: 'smooth' });
+}
+// Gambar slip gaji ke canvas putih lalu unduh sebagai PNG.
+function drawSlipPNG(d, slip) {
+  const lines = [];
+  lines.push({ t: d.schoolName, b: true, big: true });
+  if (d.schoolAddress) lines.push({ t: d.schoolAddress });
+  lines.push({ t: '' });
+  lines.push({ t: 'Slip Gaji', b: true, big: true });
+  lines.push({ t: `No. Slip: ${slip.slipNo}` });
+  lines.push({ t: `Periode: ${d.period}` });
+  lines.push({ t: `Penerima: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}` });
+  lines.push({ t: `Metode: ${slip.method} · Tanggal bayar: ${slip.payDate}` });
+  lines.push({ t: '' });
+  lines.push({ t: 'Rincian per murid:', b: true });
+  if (d.students && d.students.length) {
+    d.students.forEach(s => {
+      lines.push({ t: `${s.studentName} · ${s.class} · ${TYPES[s.type] || s.type} — bagian guru ${rp(s.teacherAmount)}` });
+      lines.push({ t: `  Tarif ${rp(s.tariff)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${s.shareNote}` : ''}`, small: true });
+    });
+  } else lines.push({ t: 'Tidak ada rincian murid (gaji admin).' });
+  lines.push({ t: '' });
+  lines.push({ t: `Dasar tagihan: ${rp(d.basis)}` });
+  lines.push({ t: `Gaji guru: ${rp(d.salary)}` });
+  lines.push({ t: `Bagian sekolah: ${rp(d.schoolShare)}` });
+  lines.push({ t: 'Potongan:', b: true });
+  lines.push({ t: `Sudah diterima lewat murid: - ${rp(d.viaReceived)}` });
+  lines.push({ t: `Potongan bagian SMC: - ${rp(d.smcDeduction)}` });
+  lines.push({ t: `Slip lain bulan yang sama: - ${rp(d.otherSlipsTotal)}` });
+  lines.push({ t: `Total diterima (slip ini): ${rp(d.slipAmount)}`, b: true });
+  lines.push({ t: `Total diterima (semua slip): ${rp(d.totalReceived)}` });
+  lines.push({ t: `Sisa gaji: ${rp(d.remaining)}`, b: true });
+  const W = 680, pad = 28, lh = 26;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = pad * 2 + lines.length * lh;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#0f172a';
+  ctx.textBaseline = 'top';
+  lines.forEach((ln, i) => {
+    ctx.font = `${ln.b ? '700' : '400'} ${ln.big ? 20 : ln.small ? 13 : 15}px system-ui, sans-serif`;
+    ctx.fillText(ln.t, pad, pad + i * lh);
+  });
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `slip-${slip.slipNo}.png`;
+  a.click();
 }
 
 // ---------- Broadcast ----------
@@ -1061,6 +1319,7 @@ function payCard(line, part) {
     <div class="row"><div><input type="number" id="pay-${line.teacherId}" value="${line.remaining}" min="0"></div>
     <div><select id="m-${line.teacherId}"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select></div>
     <div><button class="btn small" data-pay="${line.teacherId}">Bayar Gaji</button></div></div>` : '<span class="badge">Lunas</span>'}
+    ${line.paid > 0 ? `<div style="margin-top:8px"><button class="btn ghost small" data-slip-teacher="${line.teacherId}">Lihat Slip Gaji</button></div>` : ''}
   </div>`;
 }
 async function renderPenggajian() {
@@ -1072,10 +1331,133 @@ async function renderPenggajian() {
       <button data-tab="slip" class="${S.paygTab === 'slip' ? 'active' : ''}">Slip Gaji</button>
       <button data-tab="riwayat" class="${S.paygTab === 'riwayat' ? 'active' : ''}">Riwayat</button>
     </div>
-    <div class="card">${monthPicker()}<div id="payrollBox"><div class="skel">Memuat data penggajian…</div></div></div>`;
+    <div class="card">${monthPicker()}<div id="payrollBox"><div class="skel">Memuat data penggajian…</div></div></div>
+    <div id="slipBox"></div>`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.paygTab = b.dataset.tab; renderPenggajian(); });
   const load = async () => {
     const box = $('#payrollBox');
+    // ---- Panel Aturan Gaji (Reguler + Home Privat) ----
+    const loadRulesPanel = async () => {
+      const panel = $('#rulesPanel');
+      if (!panel) return;
+      const rj = await api('/api/rules');
+      if (!rj.ok) { panel.innerHTML = `<div class="err">${esc(rj.error)}</div>`; return; }
+      const t = S.settings && S.settings.tariffs;
+      const ruleTariff = (kind, cls, loc) => {
+        if (!t) return 0;
+        if (kind === 'hp') return loc === 'luar' ? t.hp_luar : t.hp_dalam;
+        return cls === 'Biola' ? t.biola : t.regular;
+      };
+      const fmtPct = n => `${Math.round(n * 100) / 100}%`;
+      const previewText = (kind, cls, loc, mode, value) => {
+        const tariff = ruleTariff(kind, cls, loc);
+        if (!tariff || !value) return 'Isi nilai untuk melihat pratinjau.';
+        let amt, pct;
+        if (mode === 'percent' || mode === 'persen') { pct = Number(value); amt = Math.round(tariff * pct / 100); }
+        else { amt = Number(value); pct = amt / tariff * 100; }
+        return `Tarif ${rp(tariff)} — Guru: ${rp(amt)} (${fmtPct(pct)}) · SMC: ${rp(tariff - amt)} (${fmtPct(100 - pct)})`;
+      };
+      panel.innerHTML = `<div class="card" style="background:#f8fafc"><h3>Aturan Gaji</h3>
+        <h4>Pembagian per Kelas &amp; Guru (Reguler)</h4>
+        ${rj.classRules.length ? `<table class="fit"><tr><th>Kelas</th><th>Guru</th><th>Pembagian</th><th></th></tr>
+          ${rj.classRules.map(r => `<tr><td>${r.class}</td><td>${esc(r.teacherName)} (${r.teacherNig})</td><td>${(r.mode === 'percent' || r.mode === 'persen') ? fmtPct(r.value) : rp(r.value)}</td><td><button class="btn ghost small" data-rule-edit="class|${r.id}">Ubah</button> <button class="btn danger small" data-rule-del="class|${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada aturan khusus reguler — memakai persen guru umum.</p>'}
+        <h4 style="margin-top:14px">Home Privat — Tarif &amp; Pembagian per Guru</h4>
+        ${rj.hpRules.length ? `<table class="fit"><tr><th>Kelas</th><th>Guru</th><th>Lokasi</th><th>Tarif</th><th>Bagian Guru</th><th></th></tr>
+          ${rj.hpRules.map(r => `<tr><td>${r.class}</td><td>${esc(r.teacherName)} (${r.teacherNig})</td><td>${r.location === 'luar' ? 'Luar kota' : 'Dalam kota'}</td><td>${rp(r.tariff)}</td><td>${rp(r.teacherAmount)}</td><td><button class="btn ghost small" data-rule-edit="hp|${r.id}">Ubah</button> <button class="btn danger small" data-rule-del="hp|${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada aturan Home Privat.</p>'}
+        <div id="ruleEditBox"></div>
+        <h4 style="margin-top:14px">Tambah Aturan</h4>
+        <div class="row">
+          <div><label>Jenis aturan</label><select id="ruleKind"><option value="class">Reguler</option><option value="hp">Home Privat</option></select></div>
+          <div><label>Kelas</label><select id="ruleClass">${CLASSES.map(c => `<option>${c}</option>`).join('')}</select></div>
+          <div id="ruleLocBox" style="display:none"><label>Lokasi</label><select id="ruleLoc"><option value="dalam">Dalam kota</option><option value="luar">Luar kota</option></select></div>
+          <div><label>Cara mengisi pembagian guru</label><select id="ruleMode"><option value="rupiah">Rupiah</option><option value="percent">Persen</option></select></div>
+          <div><label>Nilai</label><input type="number" id="ruleValue" min="0" step="any"></div>
+        </div>
+        <label>Guru (boleh lebih dari satu)</label>
+        <div id="ruleTeachers" class="row"></div>
+        <p class="muted" style="margin-top:6px">Pratinjau: <b id="rulePrev"></b></p>
+        <div style="margin-top:10px"><button class="btn small" id="ruleAdd">Tambah Aturan</button></div>
+        <div id="ruleMsg"></div>
+      </div>`;
+      const syncTeachers = () => {
+        const cls = $('#ruleClass').value;
+        const list = S.teachers.filter(x => x.classes.includes(cls));
+        $('#ruleTeachers').innerHTML = list.length ? list.map(x => `<label style="display:flex;align-items:center;gap:6px;margin:4px 0;flex:0 0 auto;min-width:0"><input type="checkbox" class="rule-teacher" value="${x.id}" style="width:auto"> ${esc(x.name)} (${x.nig})</label>`).join('') : '<p class="muted">Tidak ada guru untuk kelas ini.</p>';
+      };
+      const syncPrev = () => { $('#rulePrev').textContent = previewText($('#ruleKind').value, $('#ruleClass').value, $('#ruleLoc').value, $('#ruleMode').value, Number($('#ruleValue').value)); };
+      $('#ruleKind').onchange = () => { $('#ruleLocBox').style.display = $('#ruleKind').value === 'hp' ? 'block' : 'none'; syncPrev(); };
+      $('#ruleClass').onchange = () => { syncTeachers(); syncPrev(); };
+      $('#ruleLoc').onchange = syncPrev;
+      $('#ruleMode').onchange = syncPrev;
+      $('#ruleValue').oninput = syncPrev;
+      syncTeachers(); syncPrev();
+      $('#ruleAdd').onclick = async () => {
+        const teacherIds = [...document.querySelectorAll('.rule-teacher:checked')].map(x => x.value);
+        if (!teacherIds.length) return errBox($('#ruleMsg'), 'Pilih minimal satu guru.');
+        const kind = $('#ruleKind').value;
+        const cls = $('#ruleClass').value;
+        const mode = $('#ruleMode').value;
+        const value = Number($('#ruleValue').value);
+        let j2;
+        if (kind === 'hp') {
+          const tariff = ruleTariff('hp', cls, $('#ruleLoc').value);
+          const teacherAmount = (mode === 'percent' || mode === 'persen') ? Math.round(tariff * value / 100) : value;
+          j2 = await api('/api/rules/hp', 'POST', { class: cls, teacherIds, location: $('#ruleLoc').value, teacherAmount });
+        } else {
+          j2 = await api('/api/rules/class', 'POST', { class: cls, teacherIds, mode, value });
+        }
+        if (!j2.ok) return errBox($('#ruleMsg'), j2.error);
+        load();
+      };
+      const openRuleEdit = (kind, id) => {
+        const ebox = $('#ruleEditBox');
+        if (kind === 'class') {
+          const r = rj.classRules.find(x => String(x.id) === String(id));
+          if (!r) return;
+          ebox.innerHTML = `<div class="card" style="margin-top:12px"><h4>Ubah Aturan — ${r.class} · ${esc(r.teacherName)}</h4>
+            <div class="row">
+              <div><label>Cara mengisi</label><select id="reMode"><option value="rupiah" ${r.mode === 'rupiah' ? 'selected' : ''}>Rupiah</option><option value="percent" ${(r.mode === 'percent' || r.mode === 'persen') ? 'selected' : ''}>Persen</option></select></div>
+              <div><label>Nilai</label><input type="number" id="reValue" min="0" step="any" value="${r.value}"></div>
+            </div>
+            <p class="muted" style="margin-top:6px">Pratinjau: <b id="rePrev"></b></p>
+            <div style="margin-top:10px" class="row"><button class="btn small" id="reSave">Simpan Perubahan</button><button class="btn ghost small" id="reCancel">Batal</button></div>
+            <div id="reMsg"></div></div>`;
+          const syncRe = () => { $('#rePrev').textContent = previewText('class', r.class, null, $('#reMode').value, Number($('#reValue').value)); };
+          $('#reMode').onchange = syncRe; $('#reValue').oninput = syncRe; syncRe();
+          $('#reCancel').onclick = () => { ebox.innerHTML = ''; };
+          $('#reSave').onclick = async () => {
+            const j2 = await api(`/api/rules/class/${r.id}`, 'PUT', { mode: $('#reMode').value, value: Number($('#reValue').value) });
+            if (!j2.ok) return errBox($('#reMsg'), j2.error);
+            load();
+          };
+        } else {
+          const r = rj.hpRules.find(x => String(x.id) === String(id));
+          if (!r) return;
+          ebox.innerHTML = `<div class="card" style="margin-top:12px"><h4>Ubah Aturan — ${r.class} · ${esc(r.teacherName)} · ${r.location === 'luar' ? 'Luar kota' : 'Dalam kota'}</h4>
+            <div class="row"><div><label>Bagian guru (Rp)</label><input type="number" id="reValue" min="0" value="${r.teacherAmount}"></div></div>
+            <p class="muted" style="margin-top:6px">Pratinjau: <b id="rePrev"></b></p>
+            <div style="margin-top:10px" class="row"><button class="btn small" id="reSave">Simpan Perubahan</button><button class="btn ghost small" id="reCancel">Batal</button></div>
+            <div id="reMsg"></div></div>`;
+          const syncRe = () => { const amt = Number($('#reValue').value) || 0; $('#rePrev').textContent = `Tarif ${rp(r.tariff)} — Guru: ${rp(amt)} (${fmtPct(r.tariff ? amt / r.tariff * 100 : 0)}) · SMC: ${rp(r.tariff - amt)} (${fmtPct(r.tariff ? (r.tariff - amt) / r.tariff * 100 : 0)})`; };
+          $('#reValue').oninput = syncRe; syncRe();
+          $('#reCancel').onclick = () => { ebox.innerHTML = ''; };
+          $('#reSave').onclick = async () => {
+            const j2 = await api(`/api/rules/hp/${r.id}`, 'PUT', { teacherAmount: Number($('#reValue').value) });
+            if (!j2.ok) return errBox($('#reMsg'), j2.error);
+            load();
+          };
+        }
+        ebox.scrollIntoView({ behavior: 'smooth' });
+      };
+      panel.querySelectorAll('[data-rule-edit]').forEach(b => b.onclick = () => { const [kind, id] = b.dataset.ruleEdit.split('|'); openRuleEdit(kind, id); });
+      panel.querySelectorAll('[data-rule-del]').forEach(b => b.onclick = async () => {
+        if (!confirm('Hapus aturan ini?')) return;
+        const [kind, id] = b.dataset.ruleDel.split('|');
+        const j2 = await api(kind === 'hp' ? `/api/rules/hp/${id}` : `/api/rules/class/${id}`, 'DELETE');
+        if (!j2.ok) return alert(j2.error);
+        load();
+      });
+    };
     if (S.paygTab === 'slip' || S.paygTab === 'riwayat') {
       const isAll = S.paygTab === 'riwayat';
       const j = await api(isAll ? '/api/slips?all=1' : `/api/slips?month=${S.month}`);
@@ -1090,14 +1472,15 @@ async function renderPenggajian() {
           list.forEach(s => { (groups[s.period] = groups[s.period] || []).push(s); });
           const total = list.reduce((a, s) => a + s.amount, 0);
           $('#slipList').innerHTML = `<p class="muted" style="margin-top:10px">${list.length} slip · Total ${rp(total)}</p>` + Object.keys(groups).sort().reverse().map(per => `<h4 style="margin-top:12px">${per} — ${rp(groups[per].reduce((a, s) => a + s.amount, 0))}</h4><table>
-            <tr><th>No Slip</th><th>Penerima</th><th>Jumlah</th><th>Metode</th><th>Tanggal</th></tr>
-            ${groups[per].map(s => `<tr><td>${s.slipNo}</td><td>${esc(s.recipientName)}</td><td>${rp(s.amount)}</td><td>${s.method}</td><td>${s.payDate}</td></tr>`).join('')}</table>`).join('');
+            <tr><th>No Slip</th><th>Penerima</th><th>Jumlah</th><th>Metode</th><th>Tanggal</th><th></th></tr>
+            ${groups[per].map(s => `<tr><td>${s.slipNo}</td><td>${esc(s.recipientName)}</td><td>${rp(s.amount)}</td><td>${s.method}</td><td>${s.payDate}</td><td><button class="btn ghost small" data-slip="${s.id}">Lihat</button></td></tr>`).join('')}</table>`).join('');
         } else {
           const total = list.reduce((a, s) => a + s.amount, 0);
           $('#slipList').innerHTML = `<p class="muted" style="margin-top:10px">${list.length} slip · Total ${rp(total)}</p><table>
-            <tr><th>No Slip</th><th>Penerima</th><th>Jumlah</th><th>Metode</th><th>Tanggal</th></tr>
-            ${list.map(s => `<tr><td>${s.slipNo}</td><td>${esc(s.recipientName)}</td><td>${rp(s.amount)}</td><td>${s.method}</td><td>${s.payDate}</td></tr>`).join('')}</table>`;
+            <tr><th>No Slip</th><th>Penerima</th><th>Jumlah</th><th>Metode</th><th>Tanggal</th><th></th></tr>
+            ${list.map(s => `<tr><td>${s.slipNo}</td><td>${esc(s.recipientName)}</td><td>${rp(s.amount)}</td><td>${s.method}</td><td>${s.payDate}</td><td><button class="btn ghost small" data-slip="${s.id}">Lihat</button></td></tr>`).join('')}</table>`;
         }
+        document.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => showSlipDetail(b.dataset.slip));
       };
       $('#slipQ').oninput = draw;
       draw();
@@ -1113,6 +1496,7 @@ async function renderPenggajian() {
         <div class="card"><div class="muted">Sisa gaji guru</div><div class="big">${rp(j.totalRemaining)}</div></div>
         <div class="card"><div class="muted">Gaji admin (tetap)</div><div class="big">${rp(j.admin.salary)}</div><div class="muted">Sisa: ${rp(j.admin.remaining)}</div></div>
       </div>
+      <div id="rulesPanel"><div class="skel">Memuat aturan gaji…</div></div>
       ${cards || `<div class="card">Belum ada gaji guru ${part === 'hp' ? 'Home Privat' : 'Reguler'} pada bulan ${S.month} — belum ada murid aktif dengan jenis les ini.</div>`}
       ${part === 'reg' ? `<div class="card"><b>Gaji Admin</b>
         <div class="kv"><span>Gaji per bulan</span><b>${rp(j.admin.salary)}</b></div>
@@ -1123,6 +1507,14 @@ async function renderPenggajian() {
         <div><button class="btn small" data-pay="admin">Bayar Gaji Admin</button></div></div>` : '<span class="badge">Lunas</span>'}
       </div>` : ''}
       <p class="muted">Gaji dihitung dari tagihan murid bulan berjalan, bukan dari uang yang sudah masuk. Pembayaran lewat guru (uang dipegang guru) mengurangi sisa gaji: bagian guru tercatat sudah diterima, bagian SMC menjadi potongan.</p>`;
+    loadRulesPanel();
+    document.querySelectorAll('[data-slip-teacher]').forEach(b => b.onclick = async () => {
+      const j2 = await api(`/api/slips?month=${S.month}`);
+      if (!j2.ok) return alert(j2.error);
+      const slips = j2.slips.filter(s => s.teacherId === b.dataset.slipTeacher);
+      if (!slips.length) return alert('Belum ada slip gaji untuk guru ini pada bulan ini.');
+      showSlipDetail(slips[slips.length - 1].id);
+    });
     document.querySelectorAll('[data-pay]').forEach(b => b.onclick = async () => {
       const id = b.dataset.pay;
       const amount = Number(document.getElementById(`pay-${id}`).value);
@@ -1275,13 +1667,29 @@ async function renderPengaturan() {
       <div style="margin-top:12px"><button class="btn" id="setSave">Simpan Data Sekolah</button></div>
       <div id="setMsg"></div>
     </div>
-    <div class="card"><h3>Tarif (Rp/bulan)</h3>
-      <div class="kv"><span>Regular</span><b>${rp(st.tariffs ? st.tariffs.regular : 0)}</b></div>
-      <div class="kv"><span>Biola</span><b>${rp(st.tariffs ? st.tariffs.biola : 0)}</b></div>
-      <div class="kv"><span>Home Privat dalam kota</span><b>${rp(st.tariffs ? st.tariffs.hp_dalam : 0)}</b></div>
-      <div class="kv"><span>Home Privat luar kota</span><b>${rp(st.tariffs ? st.tariffs.hp_luar : 0)}</b></div>
-      <div class="kv"><span>Persen guru umum</span><b>${st.teacherPercent || 0}%</b></div>
-      <div class="kv"><span>Gaji admin</span><b>${rp(st.adminSalary || 0)}/bulan</b></div>
+    <div class="card"><h3>Owner</h3>
+      <p class="muted">Owner adalah guru yang juga pemilik sekolah; pembagian gajinya memakai persen guru-owner. Owner juga tampil berlabel “Juga owner” di menu Guru.</p>
+      <div id="ownerList"><div class="skel">Memuat daftar owner…</div></div>
+      <div class="row" style="margin-top:10px">
+        <div><label>Tambah owner (pilih guru)</label><select id="ownerPick"></select></div>
+        <div style="flex:0"><label>&nbsp;</label><button class="btn" id="ownerAdd">Tambah Owner</button></div>
+      </div>
+      <div id="ownerMsg"></div>
+    </div>
+    <div class="card"><h3>Tarif &amp; Pembagian Gaji</h3>
+      <div class="row">
+        <div><label>Regular (Rp/bulan)</label><input type="number" id="prRegular" min="0" value="${st.tariffs ? st.tariffs.regular : ''}"></div>
+        <div><label>Biola (Rp/bulan)</label><input type="number" id="prBiola" min="0" value="${st.tariffs ? st.tariffs.biola : ''}"></div>
+        <div><label>Home Privat dalam kota (Rp/bulan)</label><input type="number" id="prHpDalam" min="0" value="${st.tariffs ? st.tariffs.hp_dalam : ''}"></div>
+        <div><label>Home Privat luar kota (Rp/bulan)</label><input type="number" id="prHpLuar" min="0" value="${st.tariffs ? st.tariffs.hp_luar : ''}"></div>
+        <div><label>Diskon (%)</label><input type="number" id="prDisc" min="0" max="100" step="any" value="${st.discountPercent ?? ''}"></div>
+        <div><label>Persen guru umum (%)</label><input type="number" id="prTeacherPct" min="0" max="100" step="any" value="${st.teacherPercent ?? ''}"></div>
+        <div><label>Persen guru-owner (%)</label><input type="number" id="prOwnerPct" min="0" max="100" step="any" value="${st.ownerPercent ?? ''}"></div>
+        <div><label>Gaji admin (Rp/bulan)</label><input type="number" id="prAdmin" min="0" value="${st.adminSalary ?? ''}"></div>
+      </div>
+      <p class="muted">Diskon dipakai untuk kategori tarif Diskon di form pembayaran: tarif diskon = tarif × (1 − diskon%).</p>
+      <div style="margin-top:12px"><button class="btn" id="prSave">Simpan Tarif &amp; Pembagian</button></div>
+      <div id="prMsg"></div>
     </div>
     <div class="card"><h3>Pertanyaan Keamanan (untuk Lupa Password)</h3>
       <p class="muted">Kode reset hanya tampil di layar setelah pertanyaan ini dijawab benar. Kode tidak pernah dikirim lewat tautan WhatsApp/email.</p>
@@ -1290,6 +1698,14 @@ async function renderPengaturan() {
       <label>Jawaban (disimpan ter-hash)</label><input id="sqA" value="biru">
       <div style="margin-top:12px"><button class="btn" id="sqSave">Simpan Pertanyaan Keamanan</button></div>
       <div id="sqMsg"></div>
+    </div>
+    <div class="card"><h3>Ganti Password</h3>
+      <p class="muted">Mengganti password akan mencabut semua sesi — Anda akan kembali ke halaman masuk.</p>
+      <label>Password saat ini</label><input id="cpCur" type="password" autocomplete="current-password">
+      <label>Password baru (minimal 6 karakter)</label><input id="cpNew" type="password" autocomplete="new-password">
+      <label>Ulangi password baru</label><input id="cpNew2" type="password" autocomplete="new-password">
+      <div style="margin-top:12px"><button class="btn" id="cpSave">Ganti Password</button></div>
+      <div id="cpMsg"></div>
     </div>
     <div class="card"><h3>Data Demo</h3>
       <p class="muted">Kembalikan semua data ke data contoh awal (murid, pembayaran, jadwal, dan lain-lain akan dihapus lalu diisi ulang contoh).</p>
@@ -1301,6 +1717,57 @@ async function renderPengaturan() {
     okBox($('#setMsg'), 'Data sekolah disimpan.');
     await loadRefs();
     renderSidebar();
+  };
+  // ---- Owner ----
+  const loadOwners = async () => {
+    const j = await api('/api/owners');
+    if (!j.ok) { $('#ownerList').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+    const ownedIds = new Set(j.owners.map(o => o.teacherId));
+    $('#ownerList').innerHTML = j.owners.length ? j.owners.map(o => `<div class="kv"><span><b>${esc(o.teacherName)}</b> (${o.nig}) — ${esc((o.classes || []).join(', '))} <span class="badge amber">Juga mengajar</span></span><button class="btn danger small" data-owner-del="${o.id}">Hapus</button></div>`).join('') : '<p class="muted">Belum ada owner.</p>';
+    const candidates = S.teachers.filter(t => !ownedIds.has(t.id));
+    $('#ownerPick').innerHTML = candidates.length ? candidates.map(t => `<option value="${t.id}">${esc(t.name)} (${t.nig})</option>`).join('') : '<option value="">(semua guru sudah jadi owner)</option>';
+    document.querySelectorAll('[data-owner-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('Hapus owner ini? Guru tetap ada, hanya status owner-nya yang dicabut.')) return;
+      const r = await api(`/api/owners/${b.dataset.ownerDel}`, 'DELETE');
+      if (!r.ok) return errBox($('#ownerMsg'), r.error);
+      await loadRefs();
+      loadOwners();
+    });
+  };
+  $('#ownerAdd').onclick = async () => {
+    const teacherId = $('#ownerPick').value;
+    if (!teacherId) return errBox($('#ownerMsg'), 'Pilih guru dulu.');
+    const j = await api('/api/owners', 'POST', { teacherId });
+    if (!j.ok) return errBox($('#ownerMsg'), j.error);
+    errBox($('#ownerMsg'), '');
+    await loadRefs();
+    loadOwners();
+  };
+  loadOwners();
+  // ---- Tarif & Pembagian Gaji ----
+  $('#prSave').onclick = async () => {
+    const j = await api('/api/settings/pricing', 'POST', {
+      tariffs: { regular: Number($('#prRegular').value), biola: Number($('#prBiola').value), hp_dalam: Number($('#prHpDalam').value), hp_luar: Number($('#prHpLuar').value) },
+      discountPercent: Number($('#prDisc').value),
+      teacherPercent: Number($('#prTeacherPct').value),
+      ownerPercent: Number($('#prOwnerPct').value),
+      adminSalary: Number($('#prAdmin').value),
+    });
+    if (!j.ok) return errBox($('#prMsg'), j.error);
+    okBox($('#prMsg'), 'Tarif & pembagian gaji disimpan.');
+    await loadRefs();
+  };
+  // ---- Ganti Password ----
+  $('#cpSave').onclick = async () => {
+    const cur = $('#cpCur').value;
+    const nw = $('#cpNew').value;
+    const nw2 = $('#cpNew2').value;
+    if (nw.length < 6) return errBox($('#cpMsg'), 'Password baru minimal 6 karakter.');
+    if (nw !== nw2) return errBox($('#cpMsg'), 'Password baru dan ulangannya tidak sama.');
+    const j = await api('/api/change-password', 'POST', { currentPassword: cur, newPassword: nw });
+    if (!j.ok) return errBox($('#cpMsg'), j.error);
+    okBox($('#cpMsg'), (j.message || 'Password berhasil diganti.') + ' Anda akan kembali ke halaman masuk…');
+    setTimeout(showLogin, 1500);
   };
   $('#sqSave').onclick = async () => {
     const j = await api('/api/settings/security-question', 'POST', { currentPassword: $('#sqPass').value, question: $('#sqQ').value, answer: $('#sqA').value });

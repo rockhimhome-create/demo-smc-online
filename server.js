@@ -71,18 +71,18 @@ function seed() {
     { id: 'T06', nig: 'SMC-G006', name: 'Rudi Santoso', classes: ['Bass'], phone: '081200010006', status: 'aktif' },
   ];
   const students = [
-    { id: 'S01', nim: 'SMC-0001', name: 'Alya Rahma', phone: '081200020001', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'reguler' }] },
-    { id: 'S02', nim: 'SMC-0002', name: 'Galih Pratama', phone: '081200020002', active: true, enrollments: [{ class: 'Gitar', teacherId: 'T03', type: 'reguler' }] },
-    { id: 'S03', nim: 'SMC-0003', name: 'Citra Kirana', phone: '081200020003', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler' }] },
-    { id: 'S04', nim: 'SMC-0004', name: 'Rendra Wijaya', phone: '081200020004', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler' }] },
-    { id: 'S05', nim: 'SMC-0005', name: 'Tiara Anggraini', phone: '081200020005', active: true, enrollments: [{ class: 'Vokal', teacherId: 'T04', type: 'reguler' }] },
-    { id: 'S06', nim: 'SMC-0006', name: 'Arka Nugraha', phone: '081200020006', active: true, enrollments: [{ class: 'Bass', teacherId: 'T06', type: 'reguler' }] },
-    { id: 'S07', nim: 'SMC-0007', name: 'Kirana Putri', phone: '081200020007', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'home_privat_dalam_kota' }] },
-    { id: 'S08', nim: 'SMC-0008', name: 'Bagas Prasetyo', phone: '081200020008', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'home_privat_luar_kota' }] },
-    { id: 'S09', nim: 'SMC-0009', name: 'Nadia Safitri', phone: '081200020009', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'reguler' }, { class: 'Gitar', teacherId: 'T03', type: 'reguler' }] },
-    { id: 'S10', nim: 'SMC-0010', name: 'Fajar Ramadhan', phone: '081200020010', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler' }, { class: 'Vokal', teacherId: 'T04', type: 'reguler' }] },
-    { id: 'S11', nim: 'SMC-0011', name: 'Sinta Maharani', phone: '081200020011', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler' }, { class: 'Piano', teacherId: 'T01', type: 'reguler' }] },
-    { id: 'S12', nim: 'SMC-0012', name: 'Dimas Anggara', phone: '081200020012', active: false, enrollments: [{ class: 'Gitar', teacherId: 'T03', type: 'reguler' }] },
+    { id: 'S01', nim: 'SMC-0001', name: 'Alya Rahma', phone: '081200020001', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'reguler', since: '2026-12' }] },
+    { id: 'S02', nim: 'SMC-0002', name: 'Galih Pratama', phone: '081200020002', active: true, enrollments: [{ class: 'Gitar', teacherId: 'T03', type: 'reguler', since: '2026-12' }] },
+    { id: 'S03', nim: 'SMC-0003', name: 'Citra Kirana', phone: '081200020003', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }] },
+    { id: 'S04', nim: 'SMC-0004', name: 'Rendra Wijaya', phone: '081200020004', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler', since: '2026-12' }] },
+    { id: 'S05', nim: 'SMC-0005', name: 'Tiara Anggraini', phone: '081200020005', active: true, enrollments: [{ class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
+    { id: 'S06', nim: 'SMC-0006', name: 'Arka Nugraha', phone: '081200020006', active: true, enrollments: [{ class: 'Bass', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
+    { id: 'S07', nim: 'SMC-0007', name: 'Kirana Putri', phone: '081200020007', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'home_privat_dalam_kota', since: '2026-12' }] },
+    { id: 'S08', nim: 'SMC-0008', name: 'Bagas Prasetyo', phone: '081200020008', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'home_privat_luar_kota', since: '2026-12' }] },
+    { id: 'S09', nim: 'SMC-0009', name: 'Nadia Safitri', phone: '081200020009', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'reguler', since: '2026-12' }, { class: 'Gitar', teacherId: 'T03', type: 'reguler', since: '2026-12' }] },
+    { id: 'S10', nim: 'SMC-0010', name: 'Fajar Ramadhan', phone: '081200020010', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler', since: '2026-12' }, { class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
+    { id: 'S11', nim: 'SMC-0011', name: 'Sinta Maharani', phone: '081200020011', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }, { class: 'Piano', teacherId: 'T01', type: 'reguler', since: '2026-12' }] },
+    { id: 'S12', nim: 'SMC-0012', name: 'Dimas Anggara', phone: '081200020012', active: false, enrollments: [{ class: 'Gitar', teacherId: 'T03', type: 'reguler', since: '2026-12' }] },
   ];
   return {
     settings: {
@@ -92,13 +92,26 @@ function seed() {
       whatsapp: '081200000000',
       tariffs: { regular: 275000, biola: 350000, hp_dalam: 350000, hp_luar: 500000 },
       teacherPercent: 50,
+      ownerPercent: 90.09,
+      discountPercent: 27.27272727,
       adminSalary: 2000000,
       rooms: ['Ruangan A', 'Ruangan B', 'Ruangan C', 'Ruangan D', 'Ruangan E', 'Ruangan F'],
     },
-    classRules: [{ class: 'Biola', teacherId: 'T05', mode: 'percent', value: 75 }],
+    classRules: [
+      { id: 'CR1', class: 'Biola', teacherId: 'T05', mode: 'percent', value: 75 },
+      // Guru-owner (aturan Rupiah Rp250.000/murid, seperti aturan owner di aplikasi asli).
+      { id: 'CR2', class: 'Piano', teacherId: 'T01', mode: 'rupiah', value: 250000 },
+      { id: 'CR3', class: 'Gitar', teacherId: 'T03', mode: 'rupiah', value: 250000 },
+    ],
+    // Owner contoh (fiktif): Rina Hartati (Piano) dan Agus Salim (Gitar).
+    // Dipilih dari guru contoh yang sudah ada di seed; bukan nama asli SMC.
+    owners: [
+      { id: 'OW1', teacherId: 'T01' },
+      { id: 'OW2', teacherId: 'T03' },
+    ],
     hpRules: [
-      { class: 'Piano', teacherId: 'T01', location: 'dalam', teacherAmount: 175000, tariff: 350000 },
-      { class: 'Piano', teacherId: 'T01', location: 'luar', teacherAmount: 300000, tariff: 500000 },
+      { id: 'HR1', class: 'Piano', teacherId: 'T01', location: 'dalam', teacherAmount: 175000, tariff: 350000 },
+      { id: 'HR2', class: 'Piano', teacherId: 'T01', location: 'luar', teacherAmount: 300000, tariff: 500000 },
     ],
     users: [{
       username: 'Admin', name: 'Admin Demo',
@@ -143,6 +156,9 @@ function seed() {
     manualSlots: [
       { id: 'M1', date: '2026-12-09', studentId: 'S09', class: 'Gitar', teacherId: 'T03', time: '18:00', sessions: 1, room: 'Ruangan A' },
     ],
+    // Jadwal template yang dipindah/dihapus untuk tanggal tertentu
+    // ({key: 'tpl-TPL1-2026-12-16', action: 'moved'|'deleted'}).
+    slotOverrides: [],
     attendance: [
       { date: '2026-12-07', slotKey: 'tpl-TPL1-2026-12-07', studentId: 'S01', status: 'Hadir' },
       { date: '2026-12-07', slotKey: 'tpl-TPL10-2026-12-07', studentId: 'S07', status: 'Hadir' },
@@ -195,7 +211,7 @@ function seed() {
     finance: { openingCash: 1000000, openingBank: 500000 },
     bankFee: { mode: 'rupiah', value: 10000, effectiveFrom: '2026-12' },
     bankFeeCharges: {},
-    counters: { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 6 },
+    counters: { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 6, owner: 2 },
   };
 }
 
@@ -205,16 +221,37 @@ function loadDb() {
     const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     // Migrasi data lama: lengkapi koleksi baru bila belum ada.
     d.sessions = d.sessions || [];
+    d.slotOverrides = d.slotOverrides || [];
     d.holidays = d.holidays || [
       { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto' },
       { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto' },
     ];
     d.broadcasts = d.broadcasts || [];
     d.credits = d.credits || [];
+    d.classRules = d.classRules || [];
+    d.hpRules = d.hpRules || [];
+    // Aturan lama tanpa id: beri id supaya bisa diubah/dihapus.
+    d.classRules.forEach((r, i) => { if (!r.id) r.id = 'CR' + (i + 1); });
+    d.hpRules.forEach((r, i) => { if (!r.id) r.id = 'HR' + (i + 1); });
     d.finance = d.finance || { openingCash: 0, openingBank: 0 };
     d.bankFee = d.bankFee || { mode: 'rupiah', value: 0, effectiveFrom: null };
     d.bankFeeCharges = d.bankFeeCharges || {};
-    d.counters = { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 6, ...(d.counters || {}) };
+    // Owner + persen owner + diskon (baru): lengkapi bila data lama belum punya.
+    d.owners = d.owners || [];
+    d.settings = d.settings || {};
+    if (d.settings.ownerPercent == null) d.settings.ownerPercent = 90.09;
+    if (d.settings.discountPercent == null) d.settings.discountPercent = 27.27272727;
+    // Pendaftaran lama tanpa bulan daftar: pakai periode pembayaran pertama
+    // murid+kelas itu, atau bulan berjalan bila belum pernah bayar.
+    for (const s of (d.students || [])) {
+      for (const e of (s.enrollments || [])) {
+        if (!e.since) {
+          const pers = (d.payments || []).filter(x => x.studentId === s.id && x.class === e.class).map(x => x.period).filter(Boolean).sort();
+          e.since = pers.length ? pers[0] : MONTH_NOW();
+        }
+      }
+    }
+    d.counters = { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 6, owner: 2, ...(d.counters || {}) };
     return d;
   } catch {
     const db = seed();
@@ -261,24 +298,54 @@ function tariffFor(enr) {
   if (enr.type === 'home_privat_luar_kota') return t.hp_luar;
   return t.regular;
 }
+function isOwner(teacherId) {
+  return (db.owners || []).some(o => o.teacherId === teacherId);
+}
+// Tampilan guru untuk API (selalu sertakan status owner).
+function teacherView(t) {
+  return { ...t, isOwner: isOwner(t.id) };
+}
+function ownersView() {
+  return (db.owners || []).map(o => {
+    const t = db.teachers.find(x => x.id === o.teacherId) || {};
+    return { id: o.id, teacherId: o.teacherId, teacherName: t.name || '(guru dihapus)', nig: t.nig || '', classes: t.classes || [] };
+  });
+}
+// Urutan aturan (seperti aplikasi asli): Home Privat memakai aturan HP dulu;
+// Reguler memakai aturan kelas dulu; bila tidak ada aturan, guru-owner memakai
+// persen owner, guru biasa memakai persen umum.
 function teacherShare(enr) {
   const tariff = tariffFor(enr);
-  const rule = db.classRules.find(r => r.class === enr.class && r.teacherId === enr.teacherId);
-  if (rule) {
-    if (rule.mode === 'percent') return { amount: Math.round(tariff * rule.value / 100), note: `${rule.value}% (aturan kelas)` };
-    return { amount: rule.value, note: `Rp${rule.value.toLocaleString('id-ID')} (aturan kelas)` };
-  }
-  if (enr.type === 'home_privat_dalam_kota' || enr.type === 'home_privat_luar_kota') {
+  const isHp = enr.type === 'home_privat_dalam_kota' || enr.type === 'home_privat_luar_kota';
+  if (isHp) {
     const loc = enr.type === 'home_privat_dalam_kota' ? 'dalam' : 'luar';
     const hr = db.hpRules.find(r => r.class === enr.class && r.teacherId === enr.teacherId && r.location === loc);
     if (hr) return { amount: hr.teacherAmount, note: `Home Privat ${loc} kota (aturan)` };
+  } else {
+    const rule = db.classRules.find(r => r.class === enr.class && r.teacherId === enr.teacherId);
+    if (rule) {
+      if (rule.mode === 'percent') return { amount: Math.round(tariff * rule.value / 100), note: `${rule.value}% (aturan kelas)` };
+      return { amount: rule.value, note: `Rp${rule.value.toLocaleString('id-ID')} (aturan kelas)` };
+    }
+  }
+  if (isOwner(enr.teacherId)) {
+    const pct = Number(db.settings.ownerPercent) || 0;
+    return { amount: Math.round(tariff * pct / 100), note: `${pct}% (owner)` };
   }
   return { amount: Math.round(tariff * db.settings.teacherPercent / 100), note: `${db.settings.teacherPercent}% (umum)` };
+}
+// Tarif setelah diskon (persen diskon dari Pengaturan).
+function discountedTariffFor(enr) {
+  const tariff = tariffFor(enr);
+  const disc = Number(db.settings.discountPercent) || 0;
+  return Math.max(0, Math.round(tariff * (1 - disc / 100)));
 }
 function billsForMonth(month) {
   const bills = [];
   for (const st of db.students.filter(s => s.active)) {
     for (const enr of st.enrollments) {
+      // Murid hanya ditagih sejak bulan ia terdaftar di kelas itu.
+      if (enr.since && enr.since > month) continue;
       const tariff = tariffFor(enr);
       const share = teacherShare(enr);
       bills.push({ studentId: st.id, studentName: st.name, nim: st.nim, phone: st.phone, class: enr.class, teacherId: enr.teacherId, type: enr.type, hp: enr.type.startsWith('home_privat'), tariff, teacherAmount: share.amount, schoolAmount: tariff - share.amount, shareNote: share.note, month });
@@ -290,6 +357,202 @@ function billsForMonth(month) {
 function creditAvailable(studentId, cls, beforePeriod) {
   const list = db.credits.filter(c => c.studentId === studentId && c.class === cls && !c.used && (!beforePeriod || c.fromPeriod < beforePeriod));
   return { total: list.reduce((a, c) => a + c.amount, 0), list };
+}
+// ---------- buku besar tagihan (tunggakan menumpuk) ----------
+// Tagihan satu murid+kelas per bulan sejak terdaftar sampai upToMonth.
+// Kredit (kelebihan bayar) menutup tagihan bulan berikutnya secara otomatis,
+// sama seperti yang dilakukan makePayment saat pembayaran dicatat: kredit
+// yang sudah dipakai lewat pembayaran bulan itu (usedFor) dihitung, ditambah
+// kredit yang masih tersedia dari bulan-bulan sebelumnya.
+function ledgerFor(studentId, cls, upToMonth) {
+  const empty = { months: [], arrears: 0, arrearsMonths: 0, firstArrearsMonth: null, totalRemaining: 0, availableCredit: 0 };
+  const st = db.students.find(s => s.id === studentId);
+  if (!st) return empty;
+  const enr = st.enrollments.find(e => e.class === cls);
+  if (!enr) return empty;
+  const since = enr.since || upToMonth;
+  const tariff = tariffFor(enr);
+  const months = [];
+  // Kredit yang masih tersedia, dari yang paling lama.
+  const pool = db.credits
+    .filter(c => c.studentId === studentId && c.class === cls && !c.used)
+    .sort((a, b) => String(a.fromPeriod).localeCompare(String(b.fromPeriod)))
+    .map(c => ({ ...c, left: c.amount }));
+  for (const m of monthRange(since, upToMonth)) {
+    const paid = db.payments.filter(x => x.studentId === studentId && x.class === cls && x.period === m).reduce((a, x) => a + x.amount, 0);
+    // Kredit yang sudah dipakai lewat pembayaran bulan ini.
+    const usedForThis = db.credits.filter(c => c.studentId === studentId && c.class === cls && c.usedFor === m).reduce((a, c) => a + c.amount, 0);
+    let creditApplied = usedForThis;
+    let need = Math.max(0, tariff - paid - creditApplied);
+    for (const c of pool) {
+      if (need <= 0) break;
+      if (String(c.fromPeriod) >= m) continue; // kredit baru bisa dipakai mulai bulan berikutnya
+      const take = Math.min(c.left, need);
+      c.left -= take;
+      creditApplied += take;
+      need -= take;
+    }
+    const remaining = Math.max(0, tariff - paid - creditApplied);
+    months.push({ month: m, tariff, paid, creditApplied, remaining });
+  }
+  const pastDue = months.filter(x => x.month < upToMonth && x.remaining > 0);
+  const withRemaining = months.filter(x => x.remaining > 0);
+  return {
+    months,
+    arrears: pastDue.reduce((a, x) => a + x.remaining, 0),
+    arrearsMonths: pastDue.length,
+    firstArrearsMonth: pastDue.length ? pastDue[0].month : null,
+    totalRemaining: months.reduce((a, x) => a + x.remaining, 0),
+    availableCredit: pool.reduce((a, c) => a + c.left, 0),
+    monthsWithDebt: withRemaining.length,
+    firstDebtMonth: withRemaining.length ? withRemaining[0].month : null,
+  };
+}
+// ---------- kuota pertemuan ----------
+// Cari jadwal dari slotKey 'tpl-<id>-<date>' / 'man-<id>'.
+function slotByKey(key) {
+  if (!key) return null;
+  if (key.startsWith('tpl-')) {
+    const m = key.match(/^tpl-([A-Za-z0-9]+)-(\d{4}-\d{2}-\d{2})$/);
+    if (!m) return null;
+    const t = db.templates.find(x => x.id === m[1]);
+    if (!t) return null;
+    return { ...t, date: m[2], kind: 'template', replacement: false };
+  }
+  if (key.startsWith('man-')) {
+    const s = db.manualSlots.find(x => x.id === key.slice(4));
+    if (!s) return null;
+    return { ...s, kind: 'manual', replacement: !!s.replacementFor };
+  }
+  return null;
+}
+// Kuota pertemuan satu murid+kelas sampai akhir bulan upToMonth.
+// Kuota 4 pertemuan/bulan sejak terdaftar, sisa terbawa (terakumulasi).
+// Hadir/Alpa menghabiskan pertemuan (berbobot jumlah sesi); Izin/Sakit/Libur
+// tidak menghabiskan, tapi menimbulkan kewajiban pertemuan pengganti.
+// Pertemuan pengganti (slot dengan replacementFor) tidak menghabiskan kuota.
+function meetingsFor(studentId, cls, upToMonth) {
+  const st = db.students.find(s => s.id === studentId);
+  if (!st) return null;
+  const enr = st.enrollments.find(e => e.class === cls);
+  if (!enr) return null;
+  const since = enr.since || upToMonth;
+  const months = monthRange(since, upToMonth);
+  const quota = 4 * months.length;
+  let used = 0, izin = 0, sakit = 0, libur = 0;
+  const liburByWeekday = {}; // "bulan|hari-minggu" -> jumlah tanggal merah
+  for (const a of db.attendance.filter(x => x.studentId === studentId)) {
+    const slot = slotByKey(a.slotKey);
+    if (!slot || slot.class !== cls) continue;
+    if (slot.date.slice(0, 7) < since || slot.date.slice(0, 7) > upToMonth) continue;
+    if (slot.replacement) continue; // pertemuan pengganti tidak menghabiskan kuota
+    const sessions = Number(slot.sessions) || 1;
+    if (a.status === 'Hadir' || a.status === 'Alpa') used += sessions;
+    else if (a.status === 'Izin') izin += 1;
+    else if (a.status === 'Sakit') sakit += 1;
+    else if (a.status === 'Libur') {
+      libur += 1;
+      const wd = new Date(slot.date + 'T00:00:00').getDay();
+      const k = slot.date.slice(0, 7) + '|' + wd;
+      liburByWeekday[k] = (liburByWeekday[k] || 0) + 1;
+    }
+  }
+  // 2 tanggal merah di hari yang sama dalam sebulan -> 1 pertemuan pengganti.
+  let redObligation = 0;
+  for (const k of Object.keys(liburByWeekday)) redObligation += Math.floor(liburByWeekday[k] / 2);
+  const replacementDue = izin + sakit + redObligation;
+  const replacementDone = db.manualSlots.filter(x => x.studentId === studentId && x.class === cls && x.replacementFor && x.date.slice(0, 7) >= since && x.date.slice(0, 7) <= upToMonth).length;
+  return {
+    studentId, studentName: st.name, nim: st.nim, class: cls, type: enr.type,
+    teacherId: enr.teacherId, teacherName: (db.teachers.find(t => t.id === enr.teacherId) || {}).name || '',
+    since, quota, used, remaining: quota - used,
+    replacementDue, replacementDone, replacementRemaining: Math.max(0, replacementDue - replacementDone),
+    izin, sakit, libur, redObligation,
+  };
+}
+// ---------- jadwal: bentrok & ketersediaan ruangan ----------
+const toMinutes = t => { const [h, m] = String(t || '00:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const toTime = mins => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+const endTimeOf = (time, sessions) => toTime(toMinutes(time) + (Number(sessions) || 1) * 45);
+// Semua jadwal yang terjadi pada tanggal tertentu (template hari itu + slot manual).
+// Jadwal template yang sudah dipindah/dihapus untuk tanggal itu tidak ditampilkan
+// (dicatat di db.slotOverrides).
+function slotsOnDate(date) {
+  const day = new Date(date + 'T00:00:00').getDay();
+  const out = [];
+  for (const t of db.templates.filter(x => x.day === day)) {
+    const key = `tpl-${t.id}-${date}`;
+    if ((db.slotOverrides || []).some(o => o.key === key)) continue;
+    const st = db.students.find(s => s.id === t.studentId);
+    const te = db.teachers.find(x => x.id === t.teacherId);
+    out.push({ key, templateId: t.id, slotId: null, date, studentId: t.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: t.class, teacherId: t.teacherId, teacherName: te ? te.name : '', time: t.time, sessions: t.sessions, room: t.room });
+  }
+  for (const s of db.manualSlots.filter(x => x.date === date)) {
+    const st = db.students.find(x => x.id === s.studentId);
+    const te = db.teachers.find(x => x.id === s.teacherId);
+    out.push({ key: `man-${s.id}`, templateId: null, slotId: s.id, date, studentId: s.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: s.class, teacherId: s.teacherId, teacherName: te ? te.name : '', time: s.time, sessions: s.sessions, room: s.room, replacementFor: s.replacementFor || null });
+  }
+  return out.sort((a, b) => a.time.localeCompare(b.time));
+}
+// Bentrok antar template di hari yang sama (mingguan).
+function findTemplateConflict({ day, time, sessions, room, teacherId, studentId, excludeId }) {
+  const start = toMinutes(time);
+  const end = start + (Number(sessions) || 1) * 45;
+  for (const t of db.templates.filter(x => x.day === day)) {
+    if (excludeId && t.id === excludeId) continue;
+    const cs = toMinutes(t.time);
+    const ce = cs + (Number(t.sessions) || 1) * 45;
+    if (!(start < ce && cs < end)) continue;
+    const label = `${t.time} · ${((db.students.find(s => s.id === t.studentId) || {}).name || '')} · ${t.class} · ${t.room}`;
+    const span = `${toTime(Math.max(start, cs))}–${toTime(Math.min(end, ce))}`;
+    if (t.room === room) return { kind: 'room', message: `Ruangan ${room} sudah dipakai ${label} (bentrok ${span}).` };
+    if (t.teacherId === teacherId) return { kind: 'teacher', message: `Guru sudah mengajar ${label} (bentrok ${span}).` };
+    if (t.studentId === studentId) return { kind: 'student', message: `Murid sudah punya jadwal ${label} (bentrok ${span}).` };
+  }
+  return null;
+}
+// Cari bentrok: ruangan, guru, atau murid yang bertumpuk jamnya.
+// exclude: {templateId} atau {slotId} yang dikecualikan (saat pindah/ubah).
+function findConflict({ date, time, sessions, room, teacherId, studentId, exclude }) {
+  const start = toMinutes(time);
+  const end = start + (Number(sessions) || 1) * 45;
+  const day = new Date(date + 'T00:00:00').getDay();
+  const candidates = [];
+  for (const t of db.templates.filter(x => x.day === day)) {
+    if (exclude && exclude.templateId === t.id) continue;
+    candidates.push({ time: t.time, sessions: t.sessions, room: t.room, teacherId: t.teacherId, studentId: t.studentId, studentName: (db.students.find(s => s.id === t.studentId) || {}).name || '(murid dihapus)', class: t.class });
+  }
+  for (const s of db.manualSlots.filter(x => x.date === date)) {
+    if (exclude && exclude.slotId === s.id) continue;
+    candidates.push({ time: s.time, sessions: s.sessions, room: s.room, teacherId: s.teacherId, studentId: s.studentId, studentName: (db.students.find(x => x.id === s.studentId) || {}).name || '(murid dihapus)', class: s.class });
+  }
+  for (const c of candidates) {
+    const cs = toMinutes(c.time);
+    const ce = cs + (Number(c.sessions) || 1) * 45;
+    if (!(start < ce && cs < end)) continue; // yang tepat bersambung boleh
+    const label = `${c.time} · ${c.studentName} · ${c.class} · ${c.room}`;
+    const span = `${toTime(Math.max(start, cs))}–${toTime(Math.min(end, ce))}`;
+    if (c.room === room) return { kind: 'room', message: `Ruangan ${room} sudah dipakai ${label} (bentrok ${span}).` };
+    if (c.teacherId === teacherId) return { kind: 'teacher', message: `Guru sudah mengajar ${label} (bentrok ${span}).` };
+    if (c.studentId === studentId) return { kind: 'student', message: `Murid sudah punya jadwal ${label} (bentrok ${span}).` };
+  }
+  return null;
+}
+// Ketersediaan ruangan per tanggal (jam operasional 08:00–21:00).
+function roomAvailability(date) {
+  const slots = slotsOnDate(date);
+  return (db.settings.rooms || []).map(room => {
+    const occupied = slots.filter(s => s.room === room).map(s => ({ start: s.time, end: endTimeOf(s.time, s.sessions), studentName: s.studentName, class: s.class })).sort((a, b) => a.start.localeCompare(b.start));
+    const free = [];
+    let cursor = 8 * 60;
+    for (const o of occupied) {
+      const os = toMinutes(o.start);
+      if (os > cursor) free.push({ start: toTime(cursor), end: toTime(os) });
+      cursor = Math.max(cursor, toMinutes(o.end));
+    }
+    if (cursor < 21 * 60) free.push({ start: toTime(cursor), end: '21:00' });
+    return { room, occupied, free };
+  });
 }
 function walletOf(method) { return method === 'tunai' ? 'tunai' : 'rekening'; }
 function monthRange(from, to) {
@@ -303,7 +566,7 @@ function monthRange(from, to) {
   return out;
 }
 function earliestMonth() {
-  const months = [...db.payments.map(p => p.period), ...db.expenses.map(e => (e.date || '').slice(0, 7)), ...db.slips.map(s => s.period)].filter(Boolean);
+  const months = [...db.payments.map(p => p.period), ...db.expenses.map(e => (e.date || '').slice(0, 7)), ...db.slips.map(s => s.period), ...db.students.flatMap(s => (s.enrollments || []).map(e => e.since))].filter(Boolean);
   return months.length ? months.sort()[0] : MONTH_NOW();
 }
 // Arus kas satu bulan (tanpa saldo awal & tanpa biaya admin bank).
@@ -371,8 +634,14 @@ function financeForMonth(month) {
   const feeThisMonth = bal.feeByMonth[month] || 0;
   const adminPaid = f.admTunai + f.admRek;
   const bills = billsForMonth(month);
-  const paidKeys = new Set(pays.map(p => `${p.studentId}|${p.class}`));
-  const arrears = bills.filter(b => !paidKeys.has(`${b.studentId}|${b.class}`));
+  // Tunggakan = kekurangan bulan-bulan SEBELUM bulan ini, dari buku besar
+  // (menumpuk sejak murid terdaftar). Tagihan bulan berjalan yang belum
+  // dibayar bukan tunggakan — statusnya "belum bayar" (lihat /api/billing).
+  const arrears = [];
+  for (const b of bills) {
+    const led = ledgerFor(b.studentId, b.class, month);
+    if (led.arrears > 0) arrears.push({ studentId: b.studentId, studentName: b.studentName, nim: b.nim, class: b.class, tariff: b.tariff, arrears: led.arrears, arrearsMonths: led.arrearsMonths, firstArrearsMonth: led.firstArrearsMonth });
+  }
   const expensesOut = [...exps];
   if (feeThisMonth > 0) {
     expensesOut.push({ id: 'BANKFEE-' + month, category: 'Biaya Admin Bank', description: 'Biaya admin bank otomatis (' + month + ')', amount: feeThisMonth, method: 'rekening', date: month + '-01', auto: true });
@@ -397,9 +666,9 @@ function financeForMonth(month) {
       base: bal.rekening + feeThisMonth,
     },
     payments: pays, expenses: expensesOut,
-    arrearsTotal: arrears.reduce((a, b) => a + b.tariff, 0),
+    arrearsTotal: arrears.reduce((a, b) => a + b.arrears, 0),
     arrearsCount: arrears.length,
-    arrears: arrears.map(b => ({ studentId: b.studentId, studentName: b.studentName, nim: b.nim, class: b.class, tariff: b.tariff })),
+    arrears,
   };
 }
 function payrollForMonth(month) {
@@ -445,19 +714,24 @@ function payrollForMonth(month) {
   };
 }
 // Tagihan per murid+kelas untuk satu bulan (dipakai halaman Bayar).
+// Tiap baris memuat tagihan bulan itu + tunggakan bulan-bulan sebelumnya
+// (dari buku besar) + total yang harus dibayar.
 function billingForMonth(month) {
   const bills = billsForMonth(month);
   const now = MONTH_NOW();
   return bills.map(b => {
+    const led = ledgerFor(b.studentId, b.class, month);
+    const cur = led.months.find(x => x.month === month) || { paid: 0, creditApplied: 0, remaining: b.tariff };
     const pays = db.payments.filter(p => p.studentId === b.studentId && p.class === b.class && p.period === month);
-    const paid = pays.reduce((a, p) => a + p.amount, 0);
-    const cred = creditAvailable(b.studentId, b.class, month);
-    const creditApplied = Math.min(cred.total, Math.max(0, b.tariff - paid));
-    const remaining = Math.max(0, b.tariff - paid - creditApplied);
     const lastPay = pays.sort((a, z) => z.date.localeCompare(a.date))[0];
-    const status = remaining === 0 ? 'lunas' : (month < now ? 'tunggakan' : 'belum');
+    const status = cur.remaining === 0 ? 'lunas' : (month < now ? 'tunggakan' : 'belum');
     return {
-      ...b, paid, creditApplied, remaining, status,
+      ...b,
+      tariffDiscount: discountedTariffFor({ class: b.class, type: b.type }),
+      paid: cur.paid, creditApplied: cur.creditApplied, remaining: cur.remaining, status,
+      arrears: led.arrears, arrearsMonths: led.arrearsMonths, firstArrearsMonth: led.firstArrearsMonth,
+      totalDue: led.arrears + cur.remaining,
+      availableCredit: led.availableCredit,
       lastPayDate: lastPay ? lastPay.date : null,
       viaTeacher: pays.some(p => p.viaTeacherId),
     };
@@ -609,8 +883,8 @@ async function handleApi(req, res, url) {
     return send(res, 200, {
       ok: true, month,
       user: { username: user.username, name: user.name, hasSecurityQuestion: !!user.securityQuestion },
-      students: db.students, teachers: db.teachers,
-      settings: db.settings, classRules: db.classRules, hpRules: db.hpRules,
+      students: db.students, teachers: db.teachers.map(teacherView),
+      settings: db.settings, classRules: db.classRules, hpRules: db.hpRules, owners: ownersView(),
       dashboard: {
         month,
         studentsActive: db.students.filter(x => x.active).length,
@@ -625,7 +899,7 @@ async function handleApi(req, res, url) {
       },
     });
   }
-  if (p === '/api/teachers' && req.method === 'GET') return send(res, 200, { ok: true, teachers: db.teachers });
+  if (p === '/api/teachers' && req.method === 'GET') return send(res, 200, { ok: true, teachers: db.teachers.map(teacherView) });
   if (p === '/api/teachers' && req.method === 'POST') {
     const name = (body.name || '').trim();
     if (!name) return send(res, 400, { ok: false, error: 'Nama guru wajib diisi.' });
@@ -647,7 +921,7 @@ async function handleApi(req, res, url) {
       const students = db.students
         .filter(s => s.enrollments.some(e => e.teacherId === t.id))
         .map(s => ({ id: s.id, nim: s.nim, name: s.name, phone: s.phone, active: s.active, classes: s.enrollments.filter(e => e.teacherId === t.id).map(e => ({ class: e.class, type: e.type })) }));
-      return send(res, 200, { ok: true, teacher: t, students });
+      return send(res, 200, { ok: true, teacher: teacherView(t), students });
     }
     if (req.method === 'PUT') {
       const name = (body.name || '').trim();
@@ -691,7 +965,7 @@ async function handleApi(req, res, url) {
       return send(res, 200, { ok: true, removedStudents: taught, cleanedEnrollments });
     }
   }
-  if (p === '/api/settings' && req.method === 'GET') return send(res, 200, { ok: true, settings: db.settings, classRules: db.classRules, hpRules: db.hpRules });
+  if (p === '/api/settings' && req.method === 'GET') return send(res, 200, { ok: true, settings: db.settings, classRules: db.classRules, hpRules: db.hpRules, owners: ownersView() });
   if (p === '/api/settings' && req.method === 'POST') {
     const name = (body.schoolName || '').trim();
     if (!name) return send(res, 400, { ok: false, error: 'Nama sekolah wajib diisi.' });
@@ -699,6 +973,147 @@ async function handleApi(req, res, url) {
     if (body.address !== undefined) db.settings.address = String(body.address).trim();
     if (body.email !== undefined) db.settings.email = String(body.email).trim();
     if (body.whatsapp !== undefined) db.settings.whatsapp = String(body.whatsapp).trim();
+    saveDb(db);
+    return send(res, 200, { ok: true, settings: db.settings });
+  }
+  // ----- owner (tautan manual guru-owner) -----
+  if (p === '/api/owners' && req.method === 'GET') return send(res, 200, { ok: true, owners: ownersView() });
+  if (p === '/api/owners' && req.method === 'POST') {
+    const t = db.teachers.find(x => x.id === body.teacherId);
+    if (!t) return send(res, 400, { ok: false, error: 'Guru tidak ditemukan.' });
+    if (isOwner(t.id)) return send(res, 400, { ok: false, error: `${t.name} sudah tercatat sebagai owner.` });
+    db.counters.owner = (db.counters.owner || 0) + 1;
+    const o = { id: 'OW' + db.counters.owner, teacherId: t.id };
+    db.owners.push(o);
+    saveDb(db);
+    return send(res, 200, { ok: true, owner: ownersView().find(x => x.id === o.id) });
+  }
+  const ownerMatch = p.match(/^\/api\/owners\/([A-Za-z0-9]+)$/);
+  if (ownerMatch && req.method === 'DELETE') {
+    if (!db.owners.some(o => o.id === ownerMatch[1])) return send(res, 404, { ok: false, error: 'Owner tidak ditemukan.' });
+    db.owners = db.owners.filter(o => o.id !== ownerMatch[1]);
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
+  // ----- aturan gaji -----
+  function validateClassRuleInput(body, existingId) {
+    const cls = body.class;
+    if (!CLASSES.includes(cls)) return { error: 'Kelas tidak dikenal.' };
+    const teacherIds = Array.isArray(body.teacherIds) ? body.teacherIds : (body.teacherId ? [body.teacherId] : []);
+    if (!teacherIds.length) return { error: 'Pilih minimal satu guru.' };
+    const teachers = [];
+    for (const tid of teacherIds) {
+      const t = db.teachers.find(x => x.id === tid);
+      if (!t) return { error: 'Guru tidak ditemukan.' };
+      if (!t.classes.includes(cls)) return { error: `Guru ${t.name} tidak mengajar kelas ${cls}.` };
+      if (db.classRules.some(r => r.class === cls && r.teacherId === tid && r.id !== existingId)) return { error: `Aturan untuk ${t.name} di kelas ${cls} sudah ada.` };
+      teachers.push(t);
+    }
+    const mode = body.mode === 'rupiah' ? 'rupiah' : 'percent';
+    const value = Number(body.value);
+    if (isNaN(value) || value <= 0) return { error: 'Nilai pembagian harus lebih dari 0.' };
+    if (mode === 'percent' && value > 100) return { error: 'Persen tidak boleh lebih dari 100%.' };
+    if (mode === 'rupiah') {
+      const tariff = cls === 'Biola' ? db.settings.tariffs.biola : db.settings.tariffs.regular;
+      if (value > tariff) return { error: `Nominal melebihi tarif kelas ${cls} (${RUPIAH(tariff)}).` };
+    }
+    return { cls, teachers, mode, value };
+  }
+  function validateHpRuleInput(body, existingId) {
+    const cls = body.class;
+    if (!CLASSES.includes(cls)) return { error: 'Kelas tidak dikenal.' };
+    const teacherIds = Array.isArray(body.teacherIds) ? body.teacherIds : (body.teacherId ? [body.teacherId] : []);
+    if (!teacherIds.length) return { error: 'Pilih minimal satu guru.' };
+    const location = body.location === 'luar' ? 'luar' : 'dalam';
+    const teachers = [];
+    for (const tid of teacherIds) {
+      const t = db.teachers.find(x => x.id === tid);
+      if (!t) return { error: 'Guru tidak ditemukan.' };
+      if (!t.classes.includes(cls)) return { error: `Guru ${t.name} tidak mengajar kelas ${cls}.` };
+      if (db.hpRules.some(x => x.class === cls && x.teacherId === tid && x.location === location && x.id !== existingId)) return { error: `Aturan Home Privat ${location} kota untuk ${t.name} di kelas ${cls} sudah ada.` };
+      teachers.push(t);
+    }
+    const amount = Number(body.teacherAmount);
+    if (isNaN(amount) || amount <= 0) return { error: 'Bagian guru harus lebih dari 0.' };
+    const tariff = location === 'dalam' ? db.settings.tariffs.hp_dalam : db.settings.tariffs.hp_luar;
+    if (amount > tariff) return { error: `Bagian guru melebihi tarif Home Privat ${location} kota (${RUPIAH(tariff)}).` };
+    return { cls, teachers, location, teacherAmount: amount, tariff };
+  }
+  if (p === '/api/rules' && req.method === 'GET') {
+    const withTeacher = (rules) => rules.map(r => ({ ...r, teacherName: (db.teachers.find(t => t.id === r.teacherId) || {}).name || '(guru dihapus)', teacherNig: (db.teachers.find(t => t.id === r.teacherId) || {}).nig || '' }));
+    return send(res, 200, { ok: true, classRules: withTeacher(db.classRules), hpRules: withTeacher(db.hpRules) });
+  }
+  if (p === '/api/rules/class' && req.method === 'POST') {
+    const v = validateClassRuleInput(body, null);
+    if (v.error) return send(res, 400, { ok: false, error: v.error });
+    const created = v.teachers.map(t => ({ id: newId(), class: v.cls, teacherId: t.id, mode: v.mode, value: v.value }));
+    db.classRules.push(...created);
+    saveDb(db);
+    return send(res, 200, { ok: true, rules: created });
+  }
+  const ruleMatch = p.match(/^\/api\/rules\/class\/([A-Za-z0-9]+)$/);
+  if (ruleMatch) {
+    const r = db.classRules.find(x => x.id === ruleMatch[1]);
+    if (!r) return send(res, 404, { ok: false, error: 'Aturan tidak ditemukan.' });
+    if (req.method === 'PUT') {
+      const v = validateClassRuleInput({ class: r.class, teacherIds: [r.teacherId], mode: body.mode, value: body.value }, r.id);
+      if (v.error) return send(res, 400, { ok: false, error: v.error });
+      r.mode = v.mode; r.value = v.value;
+      saveDb(db);
+      return send(res, 200, { ok: true, rule: r });
+    }
+    if (req.method === 'DELETE') {
+      db.classRules = db.classRules.filter(x => x.id !== r.id);
+      saveDb(db);
+      return send(res, 200, { ok: true });
+    }
+  }
+  if (p === '/api/rules/hp' && req.method === 'POST') {
+    const v = validateHpRuleInput(body, null);
+    if (v.error) return send(res, 400, { ok: false, error: v.error });
+    const created = v.teachers.map(t => ({ id: newId(), class: v.cls, teacherId: t.id, location: v.location, teacherAmount: v.teacherAmount, tariff: v.tariff }));
+    db.hpRules.push(...created);
+    saveDb(db);
+    return send(res, 200, { ok: true, rules: created });
+  }
+  const hpRuleMatch = p.match(/^\/api\/rules\/hp\/([A-Za-z0-9]+)$/);
+  if (hpRuleMatch) {
+    const r = db.hpRules.find(x => x.id === hpRuleMatch[1]);
+    if (!r) return send(res, 404, { ok: false, error: 'Aturan tidak ditemukan.' });
+    if (req.method === 'PUT') {
+      const v = validateHpRuleInput({ class: r.class, teacherIds: [r.teacherId], location: r.location, teacherAmount: body.teacherAmount }, r.id);
+      if (v.error) return send(res, 400, { ok: false, error: v.error });
+      r.teacherAmount = v.teacherAmount; r.tariff = v.tariff;
+      saveDb(db);
+      return send(res, 200, { ok: true, rule: r });
+    }
+    if (req.method === 'DELETE') {
+      db.hpRules = db.hpRules.filter(x => x.id !== r.id);
+      saveDb(db);
+      return send(res, 200, { ok: true });
+    }
+  }
+  // ----- tarif & pembagian (Pengaturan) -----
+  if (p === '/api/settings/pricing' && req.method === 'POST') {
+    const t = body.tariffs || {};
+    const tariffs = {
+      regular: Number(t.regular), biola: Number(t.biola),
+      hp_dalam: Number(t.hp_dalam), hp_luar: Number(t.hp_luar),
+    };
+    if (Object.values(tariffs).some(v => isNaN(v) || v <= 0)) return send(res, 400, { ok: false, error: 'Semua tarif harus lebih dari 0.' });
+    const discountPercent = Number(body.discountPercent);
+    const teacherPercent = Number(body.teacherPercent);
+    const ownerPercent = Number(body.ownerPercent);
+    const adminSalary = Number(body.adminSalary);
+    if (isNaN(discountPercent) || discountPercent < 0 || discountPercent >= 100) return send(res, 400, { ok: false, error: 'Diskon harus 0–100%.' });
+    if (isNaN(teacherPercent) || teacherPercent < 0 || teacherPercent > 100) return send(res, 400, { ok: false, error: 'Persen guru harus 0–100%.' });
+    if (isNaN(ownerPercent) || ownerPercent < 0 || ownerPercent > 100) return send(res, 400, { ok: false, error: 'Persen owner harus 0–100%.' });
+    if (isNaN(adminSalary) || adminSalary < 0) return send(res, 400, { ok: false, error: 'Gaji admin harus 0 atau lebih.' });
+    db.settings.tariffs = tariffs;
+    db.settings.discountPercent = discountPercent;
+    db.settings.teacherPercent = teacherPercent;
+    db.settings.ownerPercent = ownerPercent;
+    db.settings.adminSalary = Math.round(adminSalary);
     saveDb(db);
     return send(res, 200, { ok: true, settings: db.settings });
   }
@@ -723,7 +1138,7 @@ async function handleApi(req, res, url) {
     const st = {
       id: newId(), nim: 'SMC-' + String(db.counters.student).padStart(4, '0'),
       name, phone: (body.phone || '').trim(), active: body.active !== false,
-      enrollments: body.enrollments.map(e => ({ class: e.class, teacherId: e.teacherId, type: e.type || 'reguler' })),
+      enrollments: body.enrollments.map(e => ({ class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', since: MONTH_NOW() })),
     };
     db.students.push(st);
     saveDb(db);
@@ -830,7 +1245,7 @@ async function handleApi(req, res, url) {
         const teacher = db.teachers.find(t => t.nig.toLowerCase() === tKey.toLowerCase() || t.name.toLowerCase() === tKey.toLowerCase());
         if (!teacher) { bad = `Guru "${tKey || '(kosong)'}" untuk kelas ${cls} tidak ditemukan (isi NIG atau nama).`; break; }
         if (!teacher.classes.includes(cls)) { bad = `Guru ${teacher.name} tidak mengajar kelas ${cls}.`; break; }
-        enrollments.push({ class: cls, teacherId: teacher.id, type: typeMap[typeCells[k]] || 'reguler' });
+        enrollments.push({ class: cls, teacherId: teacher.id, type: typeMap[typeCells[k]] || 'reguler', since: MONTH_NOW() });
       }
       if (bad) { errors.push({ row: lineNo, message: bad }); continue; }
       db.counters.student += 1;
@@ -854,13 +1269,15 @@ async function handleApi(req, res, url) {
       if (!st.active) reasons.push('Murid nonaktif');
       const everAttended = db.attendance.some(a => a.studentId === st.id && a.status === 'Hadir');
       const everPaid = db.payments.some(x => x.studentId === st.id);
+      const bills = billingForMonth(now).filter(b => b.studentId === st.id);
       if (!everAttended && !everPaid && st.active) {
-        const bills = billingForMonth(now).filter(b => b.studentId === st.id);
-        if (bills.some(b => b.remaining > 0)) reasons.push('Belum pernah hadir dan belum bayar lebih dari 1 bulan');
+        // Belum bayar lebih dari 1 bulan = ada tunggakan dari bulan lewat.
+        if (bills.some(b => b.arrears > 0)) reasons.push('Belum pernah hadir dan belum bayar lebih dari 1 bulan');
       }
       if (!reasons.length) continue;
-      const bills = billingForMonth(now).filter(b => b.studentId === st.id);
-      out.push({ student: st, reasons, remaining: bills.reduce((a, b) => a + b.remaining, 0) });
+      const arrearsMonths = Math.max(0, ...bills.map(b => b.arrearsMonths));
+      const firstArrearsMonth = bills.map(b => b.firstArrearsMonth).filter(Boolean).sort()[0] || null;
+      out.push({ student: st, reasons, remaining: bills.reduce((a, b) => a + b.totalDue, 0), arrearsMonths, firstArrearsMonth });
     }
     return send(res, 200, { ok: true, items: out });
   }
@@ -873,7 +1290,10 @@ async function handleApi(req, res, url) {
       st.phone = (body.phone || '').trim();
       if (typeof body.active === 'boolean') st.active = body.active;
       if (body.enrollments && body.enrollments.length) {
-        st.enrollments = body.enrollments.map(e => ({ class: e.class, teacherId: e.teacherId, type: e.type || 'reguler' }));
+        st.enrollments = body.enrollments.map(e => {
+          const old = st.enrollments.find(x => x.class === e.class);
+          return { class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', since: (old && old.since) || MONTH_NOW() };
+        });
       }
       saveDb(db);
       return send(res, 200, { ok: true, student: st });
@@ -901,7 +1321,19 @@ async function handleApi(req, res, url) {
     const cred = creditAvailable(studentId, cls, per);
     const paidThisPeriod = db.payments.filter(x => x.studentId === studentId && x.class === cls && x.period === per).reduce((a, x) => a + x.amount, 0);
     const remaining = Math.max(0, tariff - paidThisPeriod - cred.total);
-    for (const c of cred.list) { c.used = true; c.usedFor = per; }
+    // Kredit dipakai menutup tagihan; bila kredit melebihi tagihan, sisanya
+    // TETAP tersimpan (kredit tidak boleh hangus karena dipakai sebagian).
+    let need = Math.max(0, tariff - paidThisPeriod);
+    for (const c of cred.list) {
+      if (need <= 0) break;
+      const take = Math.min(c.amount, need);
+      if (take >= c.amount) { c.used = true; c.usedFor = per; }
+      else {
+        c.amount -= take;
+        db.credits.push({ id: newId(), studentId, class: cls, amount: take, fromPeriod: c.fromPeriod, used: true, usedFor: per });
+      }
+      need -= take;
+    }
     const excess = amount - remaining;
     if (excess > 0) db.credits.push({ id: newId(), studentId, class: cls, amount: excess, fromPeriod: per, used: false, usedFor: null });
     let viaTeacherShare = 0, viaSchoolShare = 0;
@@ -1093,8 +1525,22 @@ async function handleApi(req, res, url) {
     });
   }
   if (p === '/api/templates' && req.method === 'POST') {
+    const st = db.students.find(s => s.id === body.studentId);
+    if (!st || !st.active) return send(res, 400, { ok: false, error: 'Pilih murid aktif dulu.' });
+    const enr = st.enrollments.find(e => e.class === body.class);
+    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+    if (body.teacherId !== enr.teacherId) return send(res, 400, { ok: false, error: `Guru kelas ${body.class} untuk ${st.name} adalah ${((db.teachers.find(t => t.id === enr.teacherId) || {}).name || '(tidak ada)')}.` });
+    const day = Number(body.day);
+    if (isNaN(day) || day < 0 || day > 6) return send(res, 400, { ok: false, error: 'Hari tidak valid.' });
+    const sessions = Number(body.sessions) || 1;
+    if (sessions < 1 || sessions > 4) return send(res, 400, { ok: false, error: 'Jumlah sesi harus 1–4.' });
+    if (!/^\d{2}:\d{2}$/.test(body.time || '')) return send(res, 400, { ok: false, error: 'Jam tidak valid (HH:MM).' });
+    const room = body.room || 'Ruangan A';
+    if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
+    const conflict = findTemplateConflict({ day, time: body.time, sessions, room, teacherId: enr.teacherId, studentId: st.id });
+    if (conflict) return send(res, 400, { ok: false, error: conflict.message });
     db.counters.template += 1;
-    const t = { id: 'TPL' + db.counters.template, day: Number(body.day), studentId: body.studentId, class: body.class, teacherId: body.teacherId, time: body.time, sessions: Number(body.sessions) || 1, room: body.room || 'Ruangan A' };
+    const t = { id: 'TPL' + db.counters.template, day, studentId: st.id, class: enr.class, teacherId: enr.teacherId, time: body.time, sessions, room };
     db.templates.push(t);
     saveDb(db);
     return send(res, 200, { ok: true, template: t });
@@ -1108,38 +1554,14 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/schedule' && req.method === 'GET') {
     const date = url.searchParams.get('date') || TODAY();
-    const day = new Date(date + 'T00:00:00').getDay();
-    const slots = [];
-    for (const t of db.templates.filter(x => x.day === day)) {
-      const st = db.students.find(s => s.id === t.studentId);
-      const te = db.teachers.find(x => x.id === t.teacherId);
-      slots.push({ key: `tpl-${t.id}-${date}`, templateId: t.id, date, studentId: t.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: t.class, teacherName: te ? te.name : '', time: t.time, sessions: t.sessions, room: t.room });
-    }
-    for (const m of db.manualSlots.filter(x => x.date === date)) {
-      const st = db.students.find(s => s.id === m.studentId);
-      const te = db.teachers.find(x => x.id === m.teacherId);
-      slots.push({ key: `man-${m.id}`, templateId: null, date, studentId: m.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: m.class, teacherName: te ? te.name : '', time: m.time, sessions: m.sessions, room: m.room });
-    }
-    slots.sort((a, b) => a.time.localeCompare(b.time));
+    const slots = slotsOnDate(date);
     const att = db.attendance.filter(a => a.date === date);
     return send(res, 200, { ok: true, date, slots, attendance: att, holiday: db.holidays.find(h => h.date === date) || null });
   }
   // Jadwal lengkap dalam satu permintaan (jadwal harian + template + tanggal merah).
   if (p === '/api/jadwal-data' && req.method === 'GET') {
     const date = url.searchParams.get('date') || TODAY();
-    const day = new Date(date + 'T00:00:00').getDay();
-    const slots = [];
-    for (const t of db.templates.filter(x => x.day === day)) {
-      const st = db.students.find(s => s.id === t.studentId);
-      const te = db.teachers.find(x => x.id === t.teacherId);
-      slots.push({ key: `tpl-${t.id}-${date}`, templateId: t.id, date, studentId: t.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: t.class, teacherName: te ? te.name : '', time: t.time, sessions: t.sessions, room: t.room });
-    }
-    for (const m of db.manualSlots.filter(x => x.date === date)) {
-      const st = db.students.find(s => s.id === m.studentId);
-      const te = db.teachers.find(x => x.id === m.teacherId);
-      slots.push({ key: `man-${m.id}`, templateId: null, date, studentId: m.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: m.class, teacherName: te ? te.name : '', time: m.time, sessions: m.sessions, room: m.room });
-    }
-    slots.sort((a, b) => a.time.localeCompare(b.time));
+    const slots = slotsOnDate(date);
     const templates = db.templates.map(t => {
       const s = db.students.find(x => x.id === t.studentId) || {};
       return { ...t, studentName: s.name || '(murid dihapus)', studentNim: s.nim || '', studentPhone: s.phone || '', teacherName: (db.teachers.find(x => x.id === t.teacherId) || {}).name || '' };
@@ -1153,11 +1575,64 @@ async function handleApi(req, res, url) {
     });
   }
   if (p === '/api/slots' && req.method === 'POST') {
+    const date = body.date || TODAY();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
+    const st = db.students.find(s => s.id === body.studentId);
+    if (!st || !st.active) return send(res, 400, { ok: false, error: 'Pilih murid aktif dulu.' });
+    const enr = st.enrollments.find(e => e.class === body.class);
+    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+    if (body.teacherId !== enr.teacherId) return send(res, 400, { ok: false, error: `Guru kelas ${body.class} untuk ${st.name} adalah ${((db.teachers.find(t => t.id === enr.teacherId) || {}).name || '(tidak ada)')}.` });
+    const sessions = Number(body.sessions) || 1;
+    if (sessions < 1 || sessions > 4) return send(res, 400, { ok: false, error: 'Jumlah sesi harus 1–4.' });
+    if (!/^\d{2}:\d{2}$/.test(body.time || '')) return send(res, 400, { ok: false, error: 'Jam tidak valid (HH:MM).' });
+    const room = body.room || 'Ruangan A';
+    if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
+    const conflict = findConflict({ date, time: body.time, sessions, room, teacherId: enr.teacherId, studentId: st.id });
+    if (conflict) return send(res, 400, { ok: false, error: conflict.message });
     db.counters.slot += 1;
-    const m = { id: 'M' + db.counters.slot, date: body.date || TODAY(), studentId: body.studentId, class: body.class, teacherId: body.teacherId, time: body.time, sessions: Number(body.sessions) || 1, room: body.room || 'Ruangan A' };
+    const m = { id: 'M' + db.counters.slot, date, studentId: st.id, class: enr.class, teacherId: enr.teacherId, time: body.time, sessions, room };
     db.manualSlots.push(m);
     saveDb(db);
     return send(res, 200, { ok: true, slot: m });
+  }
+  // Pindah Jadwal: pertemuan asal dicatat izin/sakit (tanpa mengurangi sisa
+  // pertemuan), jadwal pengganti langsung dibuat.
+  if (p === '/api/slots/move' && req.method === 'POST') {
+    const slotKey = String(body.slotKey || '');
+    const origin = slotByKey(slotKey);
+    if (!origin) return send(res, 400, { ok: false, error: 'Jadwal asal tidak ditemukan.' });
+    const reason = body.reason || 'izin';
+    if (!['libur', 'izin', 'sakit', 'guru'].includes(reason)) return send(res, 400, { ok: false, error: 'Alasan tidak valid.' });
+    const newDate = body.newDate || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) return send(res, 400, { ok: false, error: 'Tanggal baru tidak valid.' });
+    if (!/^\d{2}:\d{2}$/.test(body.newTime || '')) return send(res, 400, { ok: false, error: 'Jam baru tidak valid (HH:MM).' });
+    const room = body.newRoom || origin.room;
+    if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
+    const exclude = origin.kind === 'template' ? { templateId: origin.id } : { slotId: origin.id };
+    const conflict = findConflict({ date: newDate, time: body.newTime, sessions: origin.sessions, room, teacherId: origin.teacherId, studentId: origin.studentId, exclude });
+    if (conflict) return send(res, 400, { ok: false, error: conflict.message });
+    const originStatus = reason === 'libur' ? 'Libur' : reason === 'sakit' ? 'Sakit' : 'Izin';
+    db.attendance = db.attendance.filter(a => !(a.date === origin.date && a.slotKey === slotKey));
+    db.attendance.push({ date: origin.date, slotKey, studentId: origin.studentId, status: originStatus });
+    // Bila tanggal baru jatuh di hari yang sama dengan template asal, kemunculan
+    // template di tanggal baru itu disembunyikan supaya jadwal tidak dobel.
+    if (origin.kind === 'template' && newDate !== origin.date) {
+      const wd = new Date(newDate + 'T00:00:00').getDay();
+      if (wd === origin.day) {
+        const newKey = `tpl-${origin.id}-${newDate}`;
+        if (!db.slotOverrides.some(o => o.key === newKey)) db.slotOverrides.push({ key: newKey, action: 'moved' });
+      }
+    }
+    db.counters.slot += 1;
+    const m = { id: 'M' + db.counters.slot, date: newDate, studentId: origin.studentId, class: origin.class, teacherId: origin.teacherId, time: body.newTime, sessions: origin.sessions, room, replacementFor: slotKey, reason };
+    db.manualSlots.push(m);
+    saveDb(db);
+    return send(res, 200, { ok: true, slot: m, originStatus });
+  }
+  if (p === '/api/rooms/availability' && req.method === 'GET') {
+    const date = url.searchParams.get('date') || TODAY();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
+    return send(res, 200, { ok: true, date, rooms: roomAvailability(date) });
   }
   if (p === '/api/attendance' && req.method === 'POST') {
     const { date, slotKey, studentId, status } = body;
@@ -1166,6 +1641,19 @@ async function handleApi(req, res, url) {
     db.attendance.push({ date, slotKey, studentId, status });
     saveDb(db);
     return send(res, 200, { ok: true });
+  }
+  // ----- kuota pertemuan -----
+  if (p === '/api/meetings' && req.method === 'GET') {
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    const studentId = url.searchParams.get('studentId') || '';
+    const rows = [];
+    for (const st of db.students.filter(s => s.active && (!studentId || s.id === studentId))) {
+      for (const enr of st.enrollments) {
+        const m = meetingsFor(st.id, enr.class, month);
+        if (m) rows.push(m);
+      }
+    }
+    return send(res, 200, { ok: true, month, rows });
   }
 
   // ----- tanggal merah -----
@@ -1306,6 +1794,42 @@ async function handleApi(req, res, url) {
     const month = url.searchParams.get('month') || MONTH_NOW();
     return send(res, 200, { ok: true, slips: db.slips.filter(s => s.period === month) });
   }
+  // Detail slip gaji (untuk dokumen slip: rincian per murid + potongan).
+  const slipMatch = p.match(/^\/api\/slips\/([A-Za-z0-9-]+)$/);
+  if (slipMatch && req.method === 'GET') {
+    const slip = db.slips.find(s => s.id === slipMatch[1] || s.slipNo === slipMatch[1]);
+    if (!slip) return send(res, 404, { ok: false, error: 'Slip tidak ditemukan.' });
+    const pay = payrollForMonth(slip.period);
+    const base = {
+      period: slip.period, schoolName: db.settings.schoolName, schoolAddress: db.settings.address,
+      slipAmount: slip.amount,
+    };
+    if (slip.recipientKind === 'admin') {
+      const otherSlipsTotal = db.slips.filter(s => s.period === slip.period && s.recipientKind === 'admin' && s.id !== slip.id).reduce((a, s) => a + s.amount, 0);
+      const detail = {
+        ...base, kind: 'admin', teacherName: 'Admin', teacherPhone: '', nig: '',
+        students: [], basis: 0, salary: pay.admin.salary, schoolShare: 0,
+        viaReceived: 0, smcDeduction: 0, otherSlipsTotal,
+        receivedBefore: otherSlipsTotal, totalReceived: pay.admin.paid, remaining: pay.admin.remaining,
+      };
+      return send(res, 200, { ok: true, slip, detail });
+    }
+    const line = pay.lines.find(l => l.teacherId === slip.teacherId);
+    if (!line) return send(res, 404, { ok: false, error: 'Rincian gaji tidak ditemukan untuk periode ini.' });
+    const teacher = db.teachers.find(t => t.id === slip.teacherId) || {};
+    const students = [...line.reg.students, ...line.hp.students].map(s => ({
+      studentName: s.studentName, class: s.class, type: s.type,
+      tariff: s.tariff, teacherAmount: s.teacherAmount, schoolAmount: s.schoolAmount, shareNote: s.shareNote,
+    }));
+    const otherSlipsTotal = db.slips.filter(s => s.period === slip.period && s.teacherId === slip.teacherId && s.id !== slip.id).reduce((a, s) => a + s.amount, 0);
+    const detail = {
+      ...base, kind: 'guru', teacherName: line.teacherName, teacherPhone: teacher.phone || '', nig: line.nig,
+      students, basis: line.basis, salary: line.salary, schoolShare: line.schoolShare,
+      viaReceived: line.viaReceived, smcDeduction: line.smcDeduction, otherSlipsTotal,
+      receivedBefore: line.viaReceived + otherSlipsTotal, totalReceived: line.viaReceived + line.paid, remaining: line.remaining,
+    };
+    return send(res, 200, { ok: true, slip, detail });
+  }
   if (p === '/api/payroll/pay' && req.method === 'POST') {
     const month = body.month || MONTH_NOW();
     const amount = Number(body.amount);
@@ -1331,6 +1855,17 @@ async function handleApi(req, res, url) {
     user.securityAnswerHash = hashSecret(body.answer.trim().toLowerCase());
     saveDb(db);
     return send(res, 200, { ok: true, message: 'Pertanyaan keamanan disimpan.' });
+  }
+  // Ganti password: wajib password lama, mencabut semua sesi.
+  if (p === '/api/change-password' && req.method === 'POST') {
+    const user = db.users.find(u => u.username === sess.username);
+    if (!user) return send(res, 401, { ok: false, error: 'Sesi tidak valid.' });
+    if (!checkSecret(body.currentPassword || '', user.passwordHash)) return send(res, 401, { ok: false, error: 'Password saat ini salah.' });
+    if (!body.newPassword || body.newPassword.length < 6) return send(res, 400, { ok: false, error: 'Password baru minimal 6 karakter.' });
+    user.passwordHash = hashSecret(body.newPassword);
+    db.sessions = [];
+    saveDb(db);
+    return send(res, 200, { ok: true, message: 'Password berhasil diubah. Semua sesi sudah dicabut — silakan masuk lagi.' });
   }
   if (p === '/api/reset-demo' && req.method === 'POST') {
     db = seed();

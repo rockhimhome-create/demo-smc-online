@@ -4,14 +4,13 @@ Demo online dari aplikasi admin Synonym Music Course supaya staf SMC bisa
 mencobanya dari HP masing-masing. **Bukan aplikasi asli dan bukan data asli.**
 Aplikasi asli tetap di Muse dan tidak diubah sama sekali.
 
-## Alamat publik (saat ini)
+## Alamat publik (tetap)
 
-Lihat file `tunnel-url.txt` untuk alamat yang sedang aktif — alamat ini
-**sementara dan bisa berubah** (tier gratis localhost.run merotasi domain
-secara berkala). Saat penulisan README ini:
+- https://demo-smc-online-production.up.railway.app — alamat tetap di
+  Railway (paket Trial gratis; login demo Admin/demo123). Dipasang
+  2026-12-09 15:20 WIB, terverifikasi HTTP 200 dan login berhasil.
 
-- https://c04107f7d61b5a.app.lhr.life (alamat saat README ini diperbarui,
-  2026-12-09 sore; cek `tunnel-url.txt` — alamat bisa sudah berganti lagi)
+Alamat cadangan localhost.run (app.lhr.life) **dihapus 2026-12-10 atas permintaan Oim** — demo publik kini hanya di Railway.
 
 ## Login demo (boleh dibagikan)
 
@@ -48,17 +47,45 @@ tetap tampil di bawah sidebar supaya jelas ini data contoh.
   yang diajar guru itu di kelas itu → lembar profil murid)
 - Bayar (catat pembayaran, kwitansi SMC-BYR-xxxx, cetak/PDF; pencarian
   nama/NIM/kelas + chip filter Semua/Sudah Bayar/Belum Bayar/Tunggakan +
-  urutan Sisa Tagihan Terbesar/Abjad/Nomor NIM/Transaksi Terbaru)
+  urutan Sisa Tagihan Terbesar/Abjad/Nomor NIM/Transaksi Terbaru;
+  **pilihan tarif Normal/Diskon** di form tunggal dan gabungan — nominal
+  terisi otomatis sesuai diskon (Regular Rp200.000, Biola Rp254.545,
+  HP luar kota Rp363.636) tapi tetap bisa diubah manual; **tunggakan
+  menumpuk** — kekurangan bulan lewat terbawa dan terus menumpuk, kartu
+  murid menunggak bertuliskan "Menunggak N bulan sejak <bulan pertama
+  utang>", kelebihan bayar jadi kredit bulan depan dan bulan itu tetap
+  Lunas)
 - Jadwal (template mingguan + jadwal harian per tanggal; pencarian
   lewat NIM, nama, atau no HP — no HP dicocokkan dari angkanya saja,
-  08…/+62…/berspasi tetap ketemu — di Harian dan Template Mingguan)
+  08…/+62…/berspasi tetap ketemu — di Harian dan Template Mingguan;
+  **Buat Jadwal Harian** — form murid → kelas → guru berurutan, sesi
+  1–4 dengan jam selesai otomatis (1 sesi 45 menit), server menolak
+  jadwal yang ruangan/guru/muridnya bertumpuk jamnya (yang tepat
+  bersambung boleh); **Pindah Jadwal** — tanggal/jam/ruangan/alasan
+  baru, pertemuan asal dicatat Izin/Sakit tanpa mengurangi sisa
+  pertemuan, jadwal pengganti langsung dibuat, tampil ketersediaan
+  ruangan 08:00–21:00)
 - Absensi (Hadir/Izin/Sakit/Alpa/Libur per jadwal; tanggal merah tetap
-  tercatat hadir)
+  tercatat hadir; **Kuota Pertemuan & Pengganti** — sisa pertemuan per
+  kelas (1 bulan bayar = 4 pertemuan, terbawa dan terakumulasi), absensi
+  berbobot jumlah sesi, Alpa tetap menghabiskan pertemuan, 2 tanggal
+  merah di hari yang sama dalam sebulan → 1 kewajiban pertemuan
+  pengganti, juga untuk Izin/Sakit/guru berhalangan; detail murid
+  menampilkan sisa pertemuan per kelas)
 - Penggajian (gaji per guru dari tagihan bulan berjalan, aturan kelas &
   Home Privat, slip gaji SMC-GJI-xxxx, gaji admin Rp2.000.000/bulan;
   empat tab Reguler / Home Privat / Slip Gaji / Riwayat; kartu gaji
   model struk; pencarian di tab Slip Gaji dan Riwayat lewat nama
-  penerima atau nomor slip)
+  penerima atau nomor slip; **dokumen slip gaji** — ketuk "Lihat Slip
+  Gaji" di kartu guru yang sudah dibayar atau "Lihat" di tab Slip Gaji:
+  rincian per murid + bagian guru, potongan (sudah diterima lewat
+  murid, potongan bagian SMC, slip lain bulan yang sama), total
+  diterima, sisa gaji; bisa Cetak/Simpan PDF, Unduh PNG, dan kirim ke
+  WA guru; **Aturan Gaji** — tambah/ubah/hapus aturan Reguler per
+  kelas+guru dan Home Privat per kelas+guru+lokasi, mode Rupiah atau
+  Persen dari tarif dengan pratinjau rupiah/persen, tambah bisa pilih
+  banyak guru sekaligus, server menolak nominal melebihi tarif/duplikat/
+  guru bukan pengajar kelas itu)
 - Keuangan (pemasukan/pengeluaran, dua dompet Kas Tunai & Rekening,
   Pindah Dana, tunggakan, catatan uang yang dipegang guru; **Saldo Awal**
   — tombol di bagian Saldo per Dompet, isi/ubah saldo awal Kas Tunai dan
@@ -106,7 +133,13 @@ tetap tampil di bawah sidebar supaya jelas ini data contoh.
   nama, kolom Jenis per kelas ikut terbawa; baris salah dilaporkan per
   nomor baris tanpa menghentikan baris lain; download Excel/CSV lengkap
   dan bisa diimpor kembali)
-- Pengaturan (data sekolah & tarif, pertanyaan keamanan, reset data demo)
+- Pengaturan (data sekolah & tarif, pertanyaan keamanan, reset data demo;
+  **Owner** — tautkan guru sebagai owner secara manual, kartu guru
+  berlabel "Juga owner", kartu owner "Juga mengajar", persen owner
+  90,09% bila tanpa aturan khusus; **Tarif bisa diubah** — tarif
+  Regular/Biola/Home Privat, diskon, persen guru umum, persen owner,
+  gaji admin; **Ganti Password** — wajib password saat ini, semua sesi
+  dicabut setelah berhasil)
 
 Tarif contoh mengikuti tarif asli: Regular Rp275.000, Biola Rp350.000,
 Home Privat dalam kota Rp350.000, luar kota Rp500.000.
@@ -155,9 +188,60 @@ pemasukan Rp2.700.000 (tunai Rp1.450.000, transfer Rp1.250.000; bayar
 lewat guru Rp275.000 tidak masuk kas), pengeluaran Rp235.000 (termasuk
 biaya admin bank Rp10.000), saldo awal tunai Rp1.000.000 / rekening
 Rp500.000, saldo akhir tunai Rp2.225.000 / rekening Rp1.740.000 /
-total Rp3.965.000, tunggakan Rp1.325.000 (4 tagihan), total gaji guru
-Rp2.375.000 (sisa Rp1.825.000), gaji admin Rp2.000.000 (sisa
-Rp2.000.000). Semua nama/nomor fiktif.
+total Rp3.965.000, **tunggakan Rp0** — 4 tagihan Desember yang belum
+dibayar (Rp1.325.000: Bagas HP luar kota Rp500.000, Nadia Gitar,
+Fajar Vokal, Sinta Piano masing-masing Rp275.000) adalah tagihan bulan
+berjalan ("Belum Bayar"), bukan tunggakan; tunggakan baru muncul bila
+tagihan bulan lewat belum lunas. Total gaji guru Rp2.937.500 (sisa
+Rp2.387.500), gaji admin Rp2.000.000 (sisa Rp2.000.000), total gaji
+Rp4.937.500 (sisa Rp4.387.500). Semua nama/nomor fiktif.
+
+**Owner contoh (fiktif, dipilih dari guru contoh yang sudah ada):**
+Rina Hartati (Piano, SMC-G001) dan Agus Salim (Gitar, SMC-G003).
+Keduanya memakai aturan Rupiah Rp250.000 per murid per kelasnya
+(seperti aturan owner di aplikasi asli), sehingga persen owner 90,09%
+baru terasa bila aturan itu dihapus. Gaji Desember: Rina Rp1.225.000
+(basis Rp1.675.000), Eko Rp275.000, Agus Rp500.000, Wulan Rp275.000,
+Yusuf Rp525.000, Rudi Rp137.500.
+
+## Perbaikan 2026-12-10 (Fase 1 — samakan cara kerja dengan aplikasi asli)
+
+Target Oim: demo harus sama persis dengan aplikasi asli dalam sistem,
+cara kerja, dan tombol fitur (tampilan boleh sedikit berbeda). 10 butir
+kritis diperbaiki, diuji lokal dengan suite API (bagian A 99 cek +
+bagian B tunggakan 14 cek = **113 lolos, 0 gagal**), lalu di-push ke
+GitHub dan diverifikasi di Railway:
+
+1. **Tunggakan menumpuk** — buku besar per murid per kelas sejak bulan
+   terdaftar; kekurangan bulan lewat menumpuk, label "Menunggak N bulan
+   sejak …" di kartu murid dan tabel Bayar, kelebihan bayar jadi kredit
+   bulan depan (dipakai sebagian pun sisanya tidak hilang).
+2. **Kuota pertemuan** — sisa pertemuan per kelas di detail murid dan
+   laporan Kuota Pertemuan & Pengganti; rollover terakumulasi, absensi
+   berbobot sesi, Alpa menghabiskan pertemuan, pengganti untuk
+   Izin/Sakit/tanggal merah (2 tanggal merah di hari yang sama dalam
+   sebulan → 1 kewajiban).
+3. **Pindah Jadwal** — form + endpoint + ketersediaan ruangan
+   08:00–21:00; pertemuan asal dicatat Izin/Sakit, pengganti langsung
+   dibuat, jadwal template yang dipindah tidak dobel di tanggal baru.
+4. **Owner** — koleksi owners, tautan manual guru-owner, persen owner
+   90,09%, label "Juga owner"/"Juga mengajar", seksi Owner di Pengaturan.
+5. **Aturan gaji** — CRUD Reguler per kelas+guru dan Home Privat per
+   kelas+guru+lokasi, mode Rupiah/Persen + pratinjau, validasi server.
+6. **Tarif bisa diubah** — tarif, diskon, persen guru, persen owner,
+   gaji admin + validasi server.
+7. **Ganti Password** — wajib password lama, mencabut semua sesi.
+8. **Dokumen slip gaji** — detail slip bisa dibuka, Cetak/PDF asli,
+   Unduh PNG, kirim WA; tombol "Lihat Slip Gaji" di kartu guru yang
+   sudah dibayar.
+9. **Jadwal harian di UI** — alur murid → kelas → guru, validasi bentrok
+   server (ruangan/guru/murid), sesi 1–4 + jam selesai otomatis.
+10. **Diskon di form Bayar** — pilihan Normal/Diskon, nominal otomatis
+    (Regular Rp200.000, Biola/HP dalam kota Rp254.545, HP luar kota
+    Rp363.636), bisa diubah manual.
+
+Fase 2 (kesenjangan menengah) dan Fase 3 (tampilan/kecil) menyusul
+setelah Fase 1 terverifikasi di Railway.
 
 ## Yang disederhanakan / belum ada (vs aplikasi asli)
 
@@ -179,24 +263,33 @@ Rp2.000.000). Semua nama/nomor fiktif.
   proxy egress VM ini (kredensial proxy proses itu sendiri teruji
   masih valid via curl) — curl dipilih sebagai jalan keluar yang
   terbukti bekerja, bukan karena API liburnya bermasalah.
-- Tunnel publik: `localhost.run` tier gratis, user `nokey` (tanpa akun),
-  lewat SSH `-R 80:localhost:8091` yang menembus proxy egress VM
-  via `bin/ssh_proxy.py` (CONNECT + auth dari env).
+- Hosting utama: Railway (Trial gratis, deploy otomatis dari repo
+  GitHub rockhimhome-create/demo-smc-online; alamat tetap
+  .up.railway.app; project "alluring-surprise", service
+  "demo-smc-online"). Tunnel cadangan localhost.run (tier gratis,
+  user `nokey`, SSH `-R 80:localhost:8091` via `bin/ssh_proxy.py`)
+  **dihapus 2026-12-10 atas permintaan Oim** — skripnya masih ada di
+  `bin/run_tunnel.sh` tapi tidak lagi dijalankan atau diawasi.
   Cloudflare quick tunnel & localtunnel & tunnelmole **tidak bisa**
   dipakai di VM ini (proxy egress memblokir api.trycloudflare.com;
   klien localtunnel/tunnelmole tidak memakai proxy).
 - Supervisor (proses latar):
   - `bin/run_app.sh` — menjalankan ulang `node server.js` bila mati.
-  - `bin/run_tunnel.sh` — menjalankan ulang tunnel bila mati, dan
-    menulis URL aktif ke `tunnel-url.txt`.
-  - `bin/watchdog.sh` — memastikan kedua supervisor di atas berjalan;
+  - `bin/watchdog.sh` — memastikan supervisor aplikasi berjalan;
     jalankan manual bila VM/service restart:
     `bash ~/workspace/demo-smc-online/bin/watchdog.sh`
+  - (`bin/run_tunnel.sh` sudah tidak dipakai sejak tunnel cadangan
+    dihapus 2026-12-10.)
 
 ## Batasan yang perlu diketahui
 
-- Alamat publik sementara & bisa berubah; tier gratis juga memberi
-  jeda (~0,8 detik) dan tidak ada jaminan uptime.
+- Alamat Railway tetap, tapi paket Trial gratis habis setelah 30 hari
+  atau kredit $5 terpakai (sekitar 2027-01-08) — setelah itu pindah ke
+  paket Free dan redeploy bila perlu (pengingat dibuat 2027-01-06).
+  Paket gratis Railway tidur setelah 5–10 menit tanpa kunjungan dan
+  bangun lagi saat dibuka (penjaga otomatis mengecek tiap 5 menit
+  supaya tetap bangun). Tidak ada lagi alamat cadangan sejak
+  2026-12-10.
 - Bila VM/service restart, proses latar ikut mati — jalankan
   `bin/watchdog.sh` untuk menyalakan lagi.
 - Jangan masukkan data asli SMC ke demo ini.
@@ -204,6 +297,6 @@ Rp2.000.000). Semua nama/nomor fiktif.
 ## Mematikan demo
 
 ```bash
-pkill -f "bin/run_app.sh"; pkill -f "bin/run_tunnel.sh"
-# lalu bunuh sisa proses node server.js / ssh localhost.run bila ada
+pkill -f "bin/run_app.sh"
+# lalu bunuh sisa proses node server.js bila ada
 ```

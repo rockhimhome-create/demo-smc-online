@@ -11,6 +11,8 @@
       "hp_luar": 500000
     },
     "teacherPercent": 50,
+    "ownerPercent": 90.09,
+    "discountPercent": 27.27272727,
     "adminSalary": 2000000,
     "rooms": [
       "Ruangan A",
@@ -23,14 +25,40 @@
   },
   "classRules": [
     {
+      "id": "CR1",
       "class": "Biola",
       "teacherId": "T05",
       "mode": "percent",
       "value": 75
+    },
+    {
+      "id": "CR2",
+      "class": "Piano",
+      "teacherId": "T01",
+      "mode": "rupiah",
+      "value": 250000
+    },
+    {
+      "id": "CR3",
+      "class": "Gitar",
+      "teacherId": "T03",
+      "mode": "rupiah",
+      "value": 250000
+    }
+  ],
+  "owners": [
+    {
+      "id": "OW1",
+      "teacherId": "T01"
+    },
+    {
+      "id": "OW2",
+      "teacherId": "T03"
     }
   ],
   "hpRules": [
     {
+      "id": "HR1",
       "class": "Piano",
       "teacherId": "T01",
       "location": "dalam",
@@ -38,6 +66,7 @@
       "tariff": 350000
     },
     {
+      "id": "HR2",
       "class": "Piano",
       "teacherId": "T01",
       "location": "luar",
@@ -49,9 +78,9 @@
     {
       "username": "Admin",
       "name": "Admin Demo",
-      "passwordHash": "scrypt:10ecadc29d741d0f8cf6b3ce82e2ee80:f7a975bcc8ef17400373309fb9541e226f6040a3bacfc3d2b957d05bba6bb237caf70d9fecd7ce84b51253ed0a8974bddccbfc43d4fc7f5bb5c0b5e6eb8a91d1",
+      "passwordHash": "scrypt:e0a33b23b748bcfb669fa988cdeb91a3:9083ed5983f9011d6237aa21cc59ea70694a2fa010493f2c733cdc38552b6330208663df0d74736f6c4c8dc71d1a07993df0e65b86855bdb97a7efd60aebc4f7",
       "securityQuestion": "Apa warna favorit admin demo?",
-      "securityAnswerHash": "scrypt:ed8efa0181c6fa2fcfa339fb87407f80:6eb0125127bc650434321b5a71e073ffd78ce6b18cc21b655feb935fc592e53f5e5823d55774af55bfa7b8317847c4483f6facb93ee694b2d879c067158cb79a"
+      "securityAnswerHash": "scrypt:4b489fa2e8c705d337761b6b21e4896c:2e5055d0fcc47ec4477f1b2e76a634291ef4f7ad0c6c3b66fbb6fb70c7465a17ea69792e91112c61810eb50583d6e0c7f69497d8bc138d0d6345ee2cafea2337"
     }
   ],
   "teachers": [
@@ -127,7 +156,8 @@
         {
           "class": "Piano",
           "teacherId": "T01",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     },
@@ -141,7 +171,8 @@
         {
           "class": "Gitar",
           "teacherId": "T03",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     },
@@ -155,7 +186,8 @@
         {
           "class": "Biola",
           "teacherId": "T05",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     },
@@ -169,7 +201,8 @@
         {
           "class": "Drum",
           "teacherId": "T02",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     },
@@ -183,7 +216,8 @@
         {
           "class": "Vokal",
           "teacherId": "T04",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     },
@@ -197,7 +231,8 @@
         {
           "class": "Bass",
           "teacherId": "T06",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     },
@@ -211,7 +246,8 @@
         {
           "class": "Piano",
           "teacherId": "T01",
-          "type": "home_privat_dalam_kota"
+          "type": "home_privat_dalam_kota",
+          "since": "2026-12"
         }
       ]
     },
@@ -225,7 +261,8 @@
         {
           "class": "Piano",
           "teacherId": "T01",
-          "type": "home_privat_luar_kota"
+          "type": "home_privat_luar_kota",
+          "since": "2026-12"
         }
       ]
     },
@@ -239,12 +276,14 @@
         {
           "class": "Piano",
           "teacherId": "T01",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         },
         {
           "class": "Gitar",
           "teacherId": "T03",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     },
@@ -258,12 +297,14 @@
         {
           "class": "Drum",
           "teacherId": "T02",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         },
         {
           "class": "Vokal",
           "teacherId": "T04",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     },
@@ -277,12 +318,14 @@
         {
           "class": "Biola",
           "teacherId": "T05",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         },
         {
           "class": "Piano",
           "teacherId": "T01",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     },
@@ -296,7 +339,8 @@
         {
           "class": "Gitar",
           "teacherId": "T03",
-          "type": "reguler"
+          "type": "reguler",
+          "since": "2026-12"
         }
       ]
     }
@@ -560,6 +604,7 @@
       "room": "Ruangan A"
     }
   ],
+  "slotOverrides": [],
   "attendance": [
     {
       "date": "2026-12-07",
@@ -606,24 +651,39 @@
   ],
   "sessions": [
     {
-      "token": "6d48260278e222f2a8c6c97d38b64967",
+      "token": "2ee0d314d792871c599c019ce8564eee",
       "username": "Admin",
-      "expires": 1799388586166
+      "expires": 1799449913246
     },
     {
-      "token": "7036267e4b25d53524ef04369f024a65",
+      "token": "1bd64ab39e03a9f9f6b9e39044e6981c",
       "username": "Admin",
-      "expires": 1799390543367
+      "expires": 1799449976358
     },
     {
-      "token": "5824b00c2620ccedacbffd4f60370ed7",
+      "token": "ff4f582d360435cc9565e01f8ea9b73b",
       "username": "Admin",
-      "expires": 1799390796656
+      "expires": 1799450013522
     },
     {
-      "token": "146e4bb2fe3ba15ca590018ec481b4ea",
+      "token": "14749ecf70ef3397a4c24dae792575fe",
       "username": "Admin",
-      "expires": 1799392173318
+      "expires": 1799450063218
+    },
+    {
+      "token": "f88d5e0afb5451515658dd3174a22ac5",
+      "username": "Admin",
+      "expires": 1799450084579
+    },
+    {
+      "token": "e044fde871fbee2b88729385fea29137",
+      "username": "Admin",
+      "expires": 1799450193371
+    },
+    {
+      "token": "3a7960accdbe7efdacb84a5a5ffb40f5",
+      "username": "Admin",
+      "expires": 1799450208263
     }
   ],
   "resetStates": {},
@@ -857,6 +917,7 @@
     "group": 0,
     "broadcast": 1,
     "holiday": 25,
-    "teacher": 6
+    "teacher": 6,
+    "owner": 2
   }
 }

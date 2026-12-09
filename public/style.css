@@ -122,4 +122,8 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
   .demobar,.topbar,.sidebar,.overlay,.noprint{display:none!important}
   .layout{display:block}
   .main{max-width:100%;padding:0}
+  /* Saat slip gaji terbuka: hanya #slipDoc yang tercetak. */
+  body.print-slip *{visibility:hidden}
+  body.print-slip #slipDoc,body.print-slip #slipDoc *{visibility:visible}
+  body.print-slip #slipDoc{position:absolute;left:0;top:0;width:100%;max-width:none;margin:0;border:0}
 }
