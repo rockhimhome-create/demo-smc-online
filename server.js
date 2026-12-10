@@ -1328,22 +1328,29 @@ function syncOwnerLink(teacherId, wantOwner) {
     return send(res, 200, { ok: true, student: st });
   }
   // Template & ekspor (harus sebelum /api/students/:id).
-  // Format 16 kolom persis seperti aplikasi asli (file contoh-data-murid):
+  // Format 22 kolom persis seperti aplikasi asli:
   // NIM, Nama, No HP, Orang Tua, Alamat, Tanggal Lahir, Tanggal Bergabung,
   // Status, Kelas, Guru Drum, Guru Vokal, Guru Biola, Guru Gitar, Guru
-  // Piano, Guru Bass, Catatan.
-  const STUDENT_EXPORT_HEADERS = ['NIM', 'Nama', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), 'Catatan'];
+  // Piano, Guru Bass, Jenis Drum, Jenis Vokal, Jenis Biola, Jenis Gitar,
+  // Jenis Piano, Jenis Bass, Catatan.
+  const STUDENT_EXPORT_HEADERS = ['NIM', 'Nama', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), ...CLASSES.map(c => 'Jenis ' + c), 'Catatan'];
   function studentExportRow(s) {
     const teacherFor = cls => {
       const e = s.enrollments.find(x => x.class === cls);
       if (!e) return '';
       return (db.teachers.find(t => t.id === e.teacherId) || {}).name || '';
     };
+    const typeFor = cls => {
+      const e = s.enrollments.find(x => x.class === cls);
+      if (!e) return '';
+      return e.type === 'home_privat_dalam_kota' ? 'Home Privat Dalam Kota' : e.type === 'home_privat_luar_kota' ? 'Home Privat Luar Kota' : 'Reguler';
+    };
     return [
       s.nim, s.name, s.phone || '', s.parent || '', s.address || '',
       s.birthDate || '', s.joinDate || '', s.active ? 'Aktif' : 'Nonaktif',
       s.enrollments.map(e => e.class).join(', '),
       ...CLASSES.map(teacherFor),
+      ...CLASSES.map(typeFor),
       s.notes || '',
     ];
   }
@@ -1363,8 +1370,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(petunjuk), 'Petunjuk');
     const rows = [
       STUDENT_EXPORT_HEADERS,
-      ['(kosong — NIM otomatis)', 'Contoh Murid', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'SMC-G001', '', ''],
-      ['(kosong — NIM otomatis)', 'Contoh Murid Dua', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'SMC-G003', 'SMC-G001', '', ''],
+      ['(kosong — NIM otomatis)', 'Contoh Murid', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'SMC-G001', '', '', '', '', '', 'Reguler', '', ''],
+      ['(kosong — NIM otomatis)', 'Contoh Murid Dua', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'SMC-G003', 'SMC-G001', '', '', '', '', 'Reguler', 'Reguler', '', ''],
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Murid');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
@@ -1421,7 +1428,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     const iClass = ci('kelas'), iStatus = ci('status');
     const iParent = ci('orang tua'), iAddress = ci('alamat'), iNotes = ci('catatan') >= 0 ? ci('catatan') : ci('keterangan');
     const iBirth = ci('tanggal lahir'), iJoin = ci('tanggal bergabung');
-    // Guru & Jenis per kelas (format 16 kolom aplikasi asli: "Guru Drum",
+    // Guru & Jenis per kelas (format 22 kolom aplikasi asli: "Guru Drum",
     // "Jenis Piano", dst.); fallback kolom tunggal lama "Guru"/"Jenis".
     const iTeacherByClass = {}, iTypeByClass = {};
     for (const c of CLASSES) {
