@@ -24,7 +24,7 @@ const matchPerson = (q, name, nim, phone) => {
   return (name || '').toLowerCase().includes(qq) || (nim || '').toLowerCase().includes(qq) || (qd.length >= 3 && normDigits(phone).includes(qd));
 };
 
-const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', tarifTab: 'reguler', finKind: 'all' };
+const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', tarifTab: 'reguler', finKind: 'all', finTab: 'ringkasan' };
 const BILL_SORTS = [['sisa', 'Sisa Tagihan Terbesar'], ['abjad', 'Abjad'], ['nim', 'Nomor NIM'], ['terbaru', 'Transaksi Terbaru']];
 
 async function api(path, method, body) {
@@ -1819,7 +1819,7 @@ async function showReceipt(receipt) {
     ${pair ? `<div class="kv"><span>Pembayaran dobel</span><b>Bulan depan: ${pair.receipt} (${pair.period}) — ${rp(pair.amount)}</b></div>` : ''}
     <div class="kv total"><span>Jumlah</span><b>${rp(p.amount)}</b></div>
     ${group && group.length > 1 ? `<h4 style="margin-top:14px">Semua baris gabungan (${p.groupCode})</h4>
-    ${group.map(g => `<div class="kv"><span>${esc(g.studentName)} (${g.studentNim}) · ${g.class} · ${esc(g.teacherName)}</span><b>${rp(g.amount)}</b></div><div class="muted" style="font-size:12px">Kwitansi ${g.receipt} · ${g.date}${g.receipt === p.receipt ? ' · (kwitansi ini)' : ''}</div>`).join('')}
+    ${group.map(g => `<div class="grp-row"><div class="grp-name">${esc(g.studentName)} (${g.studentNim}) · ${g.class}</div><div class="grp-sub"><span class="muted">${esc(g.teacherName)}</span><b>${rp(g.amount)}</b></div><div class="muted" style="font-size:12px">Kwitansi ${g.receipt} · ${g.date}${g.receipt === p.receipt ? ' · (kwitansi ini)' : ''}</div></div>`).join('')}
     <div class="kv total"><span>Total gabungan</span><b>${rp(groupTotal)}</b></div>` : ''}
     <div style="text-align:center;margin-top:14px" class="noprint"><button class="btn" id="receiptPrint">Cetak / Simpan PDF</button> <button class="btn ghost" id="receiptPng">Unduh PNG</button>${waPhone ? ` <a class="btn ghost" id="receiptWa" target="_blank" href="${waLink(waPhone, waMsg)}">Bagikan ke WA</a>` : ''}${pair ? ` <button class="btn ghost" id="receiptPair">Kwitansi Bulan Depan (${pair.period})</button>` : ''}${group && group.length > 1 ? group.filter(g => g.receipt !== p.receipt).map(g => ` <button class="btn ghost" data-grpreceipt="${g.receipt}">Kwitansi ${esc(g.studentName)}</button>`).join('') : ''} <button class="btn ghost" id="receiptClose">Tutup</button></div>
   </div>`;
@@ -1856,7 +1856,16 @@ function drawReceiptPNG(p, s, t, school, group) {
   if (group && group.length > 1) {
     lines.push({ t: '' });
     lines.push({ t: 'Semua baris gabungan:', b: true });
-    group.forEach(g => lines.push({ t: `${g.studentName} (${g.studentNim}) · ${g.class} — ${rp(g.amount)} (${g.receipt})` }));
+    // Baris panjang dipecah jadi dua baris supaya tidak luber dari canvas
+    // (lebar pakai 680px, ~74 karakter muat per baris pada 15px).
+    group.forEach(g => {
+      const one = `${g.studentName} (${g.studentNim}) · ${g.class} — ${rp(g.amount)} (${g.receipt})`;
+      if (one.length <= 74) lines.push({ t: one });
+      else {
+        lines.push({ t: `${g.studentName} (${g.studentNim}) · ${g.class}` });
+        lines.push({ t: `— ${rp(g.amount)} (${g.receipt})` });
+      }
+    });
     lines.push({ t: `Total gabungan: ${rp(group.reduce((a, g) => a + g.amount, 0))}`, b: true });
   }
   lines.push({ t: '' });
@@ -1952,7 +1961,7 @@ async function showPaymentDetail(receipt) {
     <div class="kv"><span>Periode</span><b>${p.period}</b></div>
     ${p.groupCode ? `<div class="kv"><span>Kode gabungan</span><b>${p.groupCode}</b></div>` : ''}
     ${group && group.length > 1 ? `<h4 style="margin-top:14px">Semua baris gabungan (${p.groupCode})</h4>
-    ${group.map(g => `<div class="kv"><span>${esc(g.studentName)} (${g.studentNim}) · ${g.class}</span><b>${rp(g.amount)}</b></div><div class="muted" style="font-size:12px">Kwitansi ${g.receipt} · ${g.date}${g.receipt === p.receipt ? ' · (pembayaran ini)' : ''}</div>`).join('')}
+    ${group.map(g => `<div class="grp-row"><div class="grp-name">${esc(g.studentName)} (${g.studentNim}) · ${g.class}</div><div class="grp-sub"><span class="muted">${esc(g.teacherName)}</span><b>${rp(g.amount)}</b></div><div class="muted" style="font-size:12px">Kwitansi ${g.receipt} · ${g.date}${g.receipt === p.receipt ? ' · (pembayaran ini)' : ''}</div></div>`).join('')}
     <div class="kv"><span>Total gabungan</span><b>${rp(group.reduce((a, g) => a + g.amount, 0))}</b></div>` : ''}
     ${p.viaTeacherId ? `<div class="kv"><span>Dibayar lewat guru</span><b>${esc(vt ? vt.name : '')}</b></div>
     <div class="kv"><span>Uang masuk ke</span><b>${p.viaDestination === 'guru' ? 'Guru (tidak masuk kas)' : 'Admin (masuk kas)'}</b></div>
@@ -2390,35 +2399,28 @@ async function renderPenggajian() {
     <div class="tabs">
       <button data-tab="reguler" class="${S.paygTab === 'reguler' ? 'active' : ''}">Reguler</button>
       <button data-tab="hp" class="${S.paygTab === 'hp' ? 'active' : ''}">Home Privat</button>
-      <button data-tab="slip" class="${S.paygTab === 'slip' ? 'active' : ''}">Slip Gaji</button>
       <button data-tab="riwayat" class="${S.paygTab === 'riwayat' ? 'active' : ''}">Riwayat</button>
     </div>
     <div class="card">${monthPicker()}<div id="payrollBox"><div class="skel">Memuat data penggajian…</div></div></div>`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.paygTab = b.dataset.tab; renderPenggajian(); });
   const load = async () => {
     const box = $('#payrollBox');
-    if (S.paygTab === 'slip' || S.paygTab === 'riwayat') {
-      const isAll = S.paygTab === 'riwayat';
-      const j = await api(isAll ? '/api/slips?all=1' : `/api/slips?month=${S.month}`);
+    if (S.paygTab === 'riwayat') {
+      // Tab Slip Gaji dihapus (Oim, 2026-12-10): slip gaji dilihat lewat
+      // Riwayat — semua slip dari semua bulan, dikelompokkan per periode.
+      const j = await api('/api/slips?all=1');
       if (!j.ok) return;
       box.innerHTML = `<div class="row" style="margin-top:12px"><div><label style="margin-top:0">Cari nama penerima / nomor slip</label><input id="slipQ" placeholder="mis. Danu, SMC-GJI-0003"></div></div><div id="slipList"></div>`;
       const draw = () => {
         const q = $('#slipQ').value.trim().toLowerCase();
         const list = j.slips.filter(s => !q || s.recipientName.toLowerCase().includes(q) || s.slipNo.toLowerCase().includes(q));
         if (!list.length) { $('#slipList').innerHTML = '<p class="muted" style="margin-top:10px">Tidak ada slip yang cocok.</p>'; return; }
-        if (isAll) {
-          const groups = {};
-          list.forEach(s => { (groups[s.period] = groups[s.period] || []).push(s); });
-          const total = list.reduce((a, s) => a + s.amount, 0);
-          $('#slipList').innerHTML = `<p class="muted" style="margin-top:10px">${list.length} slip · Total ${rp(total)}</p>` + Object.keys(groups).sort().reverse().map(per => `<h4 style="margin-top:12px">${per} — ${rp(groups[per].reduce((a, s) => a + s.amount, 0))}</h4><table>
+        const groups = {};
+        list.forEach(s => { (groups[s.period] = groups[s.period] || []).push(s); });
+        const total = list.reduce((a, s) => a + s.amount, 0);
+        $('#slipList').innerHTML = `<p class="muted" style="margin-top:10px">${list.length} slip · Total ${rp(total)}</p>` + Object.keys(groups).sort().reverse().map(per => `<h4 style="margin-top:12px">${per} — ${rp(groups[per].reduce((a, s) => a + s.amount, 0))}</h4><table>
             <tr><th>No Slip</th><th>Penerima</th><th>Jumlah</th><th>Metode</th><th>Tanggal</th><th></th></tr>
             ${groups[per].map(s => `<tr><td>${s.slipNo}</td><td>${esc(s.recipientName)}</td><td>${rp(s.amount)}</td><td>${s.method}</td><td>${s.payDate}</td><td><button class="btn ghost small" data-slip="${s.id}">Lihat</button></td></tr>`).join('')}</table>`).join('');
-        } else {
-          const total = list.reduce((a, s) => a + s.amount, 0);
-          $('#slipList').innerHTML = `<p class="muted" style="margin-top:10px">${list.length} slip · Total ${rp(total)}</p><table>
-            <tr><th>No Slip</th><th>Penerima</th><th>Jumlah</th><th>Metode</th><th>Tanggal</th><th></th></tr>
-            ${list.map(s => `<tr><td>${s.slipNo}</td><td>${esc(s.recipientName)}</td><td>${rp(s.amount)}</td><td>${s.method}</td><td>${s.payDate}</td><td><button class="btn ghost small" data-slip="${s.id}">Lihat</button></td></tr>`).join('')}</table>`;
-        }
         document.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => showSlipDetail(b.dataset.slip));
       };
       $('#slipQ').oninput = draw;
@@ -2496,16 +2498,25 @@ async function renderPenggajian() {
 // ---------- Keuangan ----------
 async function renderKeuangan() {
   const m = $('#main');
-  m.innerHTML = `<h2>Keuangan</h2><div class="card">${monthPicker()}<div id="finBox"><div class="skel">Memuat data keuangan…</div></div></div>`;
+  if (!S.finTab) S.finTab = 'ringkasan';
+  m.innerHTML = `<h2>Keuangan</h2>
+    <div class="tabs">
+      <button data-fintab="ringkasan" class="${S.finTab === 'ringkasan' ? 'active' : ''}">Ringkasan</button>
+      <button data-fintab="io" class="${S.finTab === 'io' ? 'active' : ''}">Pemasukan &amp; Pengeluaran</button>
+      <button data-fintab="laporan" class="${S.finTab === 'laporan' ? 'active' : ''}">Laporan Bulanan</button>
+    </div>
+    <div class="card">${monthPicker()}<div id="finBox"><div class="skel">Memuat data keuangan…</div></div></div>`;
+  document.querySelectorAll('[data-fintab]').forEach(b => b.onclick = () => { S.finTab = b.dataset.fintab; renderKeuangan(); });
   const load = async () => {
     const j = await api(`/api/finance?month=${S.month}`);
     if (!j.ok) { $('#finBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
     const fee = j.bankFee || { mode: 'rupiah', value: 0, amount: 0, base: 0, effectiveFrom: null };
-    // Tab Pemasukan & Pengeluaran: 'income' | 'expense' | 'all' (bawaan 'all').
+    // Filter Pemasukan & Pengeluaran: 'income' | 'expense' | 'all' (bawaan 'all').
     const finKind = S.finKind || 'all';
     const showIncome = finKind === 'income' || finKind === 'all';
     const showExpense = finKind === 'expense' || finKind === 'all';
-    $('#finBox').innerHTML = `
+    // --- Tab Ringkasan: saldo dompet + uang dipegang guru + pindah dana ---
+    const ringkasanHtml = `
       <div class="card" style="margin-top:12px"><h3>Saldo per Dompet</h3>
         <div class="row" style="margin:8px 0">
           <button class="btn ghost small" id="obBtn">Saldo Awal</button>
@@ -2531,7 +2542,13 @@ async function renderKeuangan() {
         ${fee.value ? `<p class="muted">Biaya Admin Bank aktif: ${fee.mode === 'persen' ? fee.value + '% dari saldo Rekening akhir bulan' : rp(fee.value) + ' per bulan'} (berlaku sejak ${fee.effectiveFrom}). Potongan bulan ini: ${rp(fee.amount)}.</p>` : '<p class="muted">Biaya Admin Bank belum diisi (nilai 0 = tidak ada potongan).</p>'}
       </div>
       ${j.viaTeacherTotal ? `<div class="card"><b>Uang dipegang guru (tidak masuk kas)</b><p class="muted">${j.viaTeacherCount} pembayaran lewat guru, total ${rp(j.viaTeacherTotal)}. Uang dipegang guru; bagian guru tercatat sudah diterima dan bagian SMC menjadi potongan gaji di Penggajian.</p></div>` : ''}
-      <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Pemasukan &amp; Pengeluaran (${S.month})</h3><button class="btn" id="exAddBtn">+ Tambah Pengeluaran</button></div>
+      <div class="card"><h3>Pindah Dana</h3>
+        <div style="margin-bottom:10px"><button class="btn ghost" id="trAddBtn">+ Pindah Dana</button></div>
+        <div id="trList" style="margin-top:10px"></div>
+      </div>`;
+    // --- Tab Pemasukan & Pengeluaran: halaman penuh ---
+    const ioHtml = `
+      <div class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Pemasukan &amp; Pengeluaran (${S.month})</h3><button class="btn" id="exAddBtn">+ Tambah Pengeluaran</button></div>
         <p class="muted">Kategori Biaya Admin Bank dan Gaji Guru tidak bisa dibuat manual — Biaya Admin Bank tercatat otomatis dari pengaturan, gaji guru dari menu Penggajian.</p>
         <div class="tabs" id="finKindTabs" style="margin-top:10px">
           <button data-kind="income" class="${finKind === 'income' ? 'active' : ''}">Pemasukan</button>
@@ -2548,12 +2565,10 @@ async function renderKeuangan() {
         ${showExpense ? `<h4 style="margin-top:16px">Pengeluaran (${S.month}) — ${rp(j.expenseTotal)}</h4>
         ${j.expenses.length ? `<table><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${j.expenses.map(e => `<tr><td>${e.date || ''}</td><td>${esc(e.category)}</td><td>${expandableText(e.description)}</td><td>${rp(e.amount)}</td><td>${e.method}</td><td>${e.auto ? '<span class="muted">Otomatis</span>' : `<button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran.</p>'}
         ${j.adminPaid ? `<p class="muted" style="margin-top:8px">Termasuk gaji admin yang sudah dibayar: ${rp(j.adminPaid)}</p>` : ''}` : ''}
-      </div>
-      <div class="card"><h3>Pindah Dana</h3>
-        <div style="margin-bottom:10px"><button class="btn ghost" id="trAddBtn">+ Pindah Dana</button></div>
-        <div id="trList" style="margin-top:10px"></div>
-      </div>
-      <div class="card"><h3>Laporan Bulanan (${S.month})</h3>
+      </div>`;
+    // --- Tab Laporan Bulanan ---
+    const laporanHtml = `
+      <div class="card" style="margin-top:12px"><h3>Laporan Bulanan (${S.month})</h3>
         <div class="grid g3">
           <div class="card"><div class="muted">Pemasukan</div><div class="big">${rp(j.incomeTotal)}</div></div>
           <div class="card"><div class="muted">Pengeluaran</div><div class="big">${rp(j.expenseTotal)}</div></div>
@@ -2567,54 +2582,8 @@ async function renderKeuangan() {
         <h4 style="margin-top:14px">Kelebihan bayar / kredit murid — ${rp(j.creditTotal || 0)}</h4>
         ${(j.credits || []).length ? j.credits.map(c => `<div class="kv"><span>${esc(c.studentName)} (${c.nim}) · ${c.class}</span><b>${rp(c.amount)}</b></div>`).join('') : '<p class="muted">Tidak ada kelebihan bayar.</p>'}
       </div>`;
+    $('#finBox').innerHTML = S.finTab === 'io' ? ioHtml : S.finTab === 'laporan' ? laporanHtml : ringkasanHtml;
     refreshExpandableText();
-    // ---- Filter Pemasukan / Pengeluaran / Semua + unduh laporan ----
-    document.querySelectorAll('#finKindTabs button').forEach(b => b.onclick = () => { S.finKind = b.dataset.kind; load(); });
-    $('#finDlXlsx').onclick = () => downloadFile(`/api/finance/report?month=${S.month}&kind=${finKind}&format=xlsx`, `laporan-keuangan-${S.month}-${finKind}.xlsx`);
-    $('#finDlCsv').onclick = () => downloadFile(`/api/finance/report?month=${S.month}&kind=${finKind}&format=csv`, `laporan-keuangan-${S.month}-${finKind}.csv`);
-    // ---- Saldo Awal (popup) ----
-    $('#obBtn').onclick = () => {
-      openModal(`<h3>Saldo Awal</h3>
-        <p class="muted">Saldo kas dan rekening yang sudah ada sebelum memakai aplikasi. Saldo awal BUKAN pemasukan/pengeluaran — hanya menambah saldo dompet.</p>
-        <div class="row"><div><label>Kas Tunai (Rp)</label><input type="number" id="obCash" min="0" value="${j.openingCash}"></div>
-        <div><label>Rekening (Rp)</label><input type="number" id="obBank" min="0" value="${j.openingBank}"></div></div>
-        <div style="margin-top:14px" class="row"><button class="btn" id="obSave">Simpan Saldo Awal</button><button class="btn ghost" id="obCancel">Batal</button></div>
-        <div id="obMsg"></div>`);
-      $('#obCancel').onclick = () => closeModal();
-      $('#obSave').onclick = async () => {
-        const r = await api('/api/opening-balance', 'POST', { openingCash: Number($('#obCash').value), openingBank: Number($('#obBank').value) });
-        if (!r.ok) return errBox($('#obMsg'), r.error);
-        closeModal();
-        load();
-      };
-    };
-    // ---- Biaya Admin Bank (popup) ----
-    $('#bfBtn').onclick = () => {
-      const preview = () => {
-        const mode = $('#bfMode').value;
-        const v = Number($('#bfVal').value) || 0;
-        $('#bfPrev').textContent = mode === 'persen'
-          ? `${v}% dari saldo Rekening akhir bulan (≈ ${rp(fee.base)} × ${v}% = ${rp(Math.round(fee.base * v / 100))} per bulan)`
-          : `${rp(v)} per bulan`;
-      };
-      openModal(`<h3>Biaya Admin Bank</h3>
-        <p class="muted">Potongan admin bank bulanan di Rekening. Tercatat otomatis satu kali per bulan sebagai pengeluaran dari Rekening (kategori Biaya Admin Bank). Nilai 0 = tidak ada potongan. Berlaku mulai bulan saat disimpan.</p>
-        <div class="row"><div><label>Mode</label><select id="bfMode"><option value="rupiah" ${fee.mode === 'rupiah' ? 'selected' : ''}>Rupiah (tetap Rp/bulan)</option><option value="persen" ${fee.mode === 'persen' ? 'selected' : ''}>Persen (dari saldo Rekening)</option></select></div>
-        <div><label>Nilai</label><input type="number" id="bfVal" min="0" value="${fee.value}"></div></div>
-        <p class="muted" style="margin-top:6px">Pratinjau: <b id="bfPrev"></b></p>
-        <div style="margin-top:14px" class="row"><button class="btn" id="bfSave">Simpan Biaya Admin Bank</button><button class="btn ghost" id="bfCancel">Batal</button></div>
-        <div id="bfMsg"></div>`);
-      $('#bfMode').onchange = preview;
-      $('#bfVal').oninput = preview;
-      preview();
-      $('#bfCancel').onclick = () => closeModal();
-      $('#bfSave').onclick = async () => {
-        const r = await api('/api/bank-fee', 'POST', { mode: $('#bfMode').value, value: Number($('#bfVal').value) });
-        if (!r.ok) return errBox($('#bfMsg'), r.error);
-        closeModal();
-        load();
-      };
-    };
     // ---- Tambah Pengeluaran (popup) ----
     const openExpenseModal = e => {
       openModal(`<h3>${e ? 'Ubah Pengeluaran' : 'Tambah Pengeluaran'}</h3>
@@ -2637,7 +2606,6 @@ async function renderKeuangan() {
         load();
       };
     };
-    $('#exAddBtn').onclick = () => openExpenseModal(null);
     // ---- Pindah Dana (popup tambah/ubah) ----
     const openTransferModal = t => {
       openModal(`<h3>${t ? 'Ubah Pindah Dana' : 'Pindah Dana'}</h3>
@@ -2659,29 +2627,81 @@ async function renderKeuangan() {
         load();
       };
     };
-    $('#trAddBtn').onclick = () => openTransferModal(null);
-    // ---- Daftar Pindah Dana bulan ini ----
-    const tr = await api(`/api/transfers?month=${S.month}`);
-    const trList = (tr.ok ? tr.transfers : []);
-    const walletName = w => w === 'tunai' ? 'Kas Tunai' : 'Rekening';
-    $('#trList').innerHTML = trList.length ? `<table><tr><th>Tanggal</th><th>Dari → Ke</th><th>Nominal</th><th></th></tr>${trList.map(t => `<tr><td>${t.date}</td><td>${walletName(t.from)} → ${walletName(t.to)}</td><td>${rp(t.amount)}</td><td><button class="btn ghost small" data-tredit="${t.id}">Ubah</button> <button class="btn danger small" data-trdel="${t.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pindah dana bulan ini.</p>';
-    document.querySelectorAll('[data-tredit]').forEach(b => b.onclick = () => {
-      const t = trList.find(x => x.id === b.dataset.tredit);
-      if (!t) return;
-      openTransferModal(t);
-    });
-    document.querySelectorAll('[data-trdel]').forEach(b => b.onclick = async () => {
-      if (!confirm('Hapus pindah dana ini? Saldo dompet akan kembali seperti sebelum perpindahan.')) return;
-      await api(`/api/transfers/${b.dataset.trdel}`, 'DELETE');
-      load();
-    });
-    // ---- Ubah / hapus pengeluaran ----
-    document.querySelectorAll('[data-expedit]').forEach(b => b.onclick = () => {
-      const e = j.expenses.find(x => x.id === b.dataset.expedit);
-      if (!e) return;
-      openExpenseModal(e);
-    });
-    document.querySelectorAll('[data-exp]').forEach(b => b.onclick = async () => { if (!confirm('Hapus pengeluaran ini?')) return; await api(`/api/expenses/${b.dataset.exp}`, 'DELETE'); load(); });
+    if (S.finTab === 'io') {
+      // ---- Filter Pemasukan / Pengeluaran / Semua + unduh laporan ----
+      document.querySelectorAll('#finKindTabs button').forEach(b => b.onclick = () => { S.finKind = b.dataset.kind; load(); });
+      $('#finDlXlsx').onclick = () => downloadFile(`/api/finance/report?month=${S.month}&kind=${finKind}&format=xlsx`, `laporan-keuangan-${S.month}-${finKind}.xlsx`);
+      $('#finDlCsv').onclick = () => downloadFile(`/api/finance/report?month=${S.month}&kind=${finKind}&format=csv`, `laporan-keuangan-${S.month}-${finKind}.csv`);
+      $('#exAddBtn').onclick = () => openExpenseModal(null);
+      // ---- Ubah / hapus pengeluaran ----
+      document.querySelectorAll('[data-expedit]').forEach(b => b.onclick = () => {
+        const e = j.expenses.find(x => x.id === b.dataset.expedit);
+        if (!e) return;
+        openExpenseModal(e);
+      });
+      document.querySelectorAll('[data-exp]').forEach(b => b.onclick = async () => { if (!confirm('Hapus pengeluaran ini?')) return; await api(`/api/expenses/${b.dataset.exp}`, 'DELETE'); load(); });
+    }
+    if (S.finTab === 'ringkasan') {
+      // ---- Saldo Awal (popup) ----
+      $('#obBtn').onclick = () => {
+        openModal(`<h3>Saldo Awal</h3>
+          <p class="muted">Saldo kas dan rekening yang sudah ada sebelum memakai aplikasi. Saldo awal BUKAN pemasukan/pengeluaran — hanya menambah saldo dompet.</p>
+          <div class="row"><div><label>Kas Tunai (Rp)</label><input type="number" id="obCash" min="0" value="${j.openingCash}"></div>
+          <div><label>Rekening (Rp)</label><input type="number" id="obBank" min="0" value="${j.openingBank}"></div></div>
+          <div style="margin-top:14px" class="row"><button class="btn" id="obSave">Simpan Saldo Awal</button><button class="btn ghost" id="obCancel">Batal</button></div>
+          <div id="obMsg"></div>`);
+        $('#obCancel').onclick = () => closeModal();
+        $('#obSave').onclick = async () => {
+          const r = await api('/api/opening-balance', 'POST', { openingCash: Number($('#obCash').value), openingBank: Number($('#obBank').value) });
+          if (!r.ok) return errBox($('#obMsg'), r.error);
+          closeModal();
+          load();
+        };
+      };
+      // ---- Biaya Admin Bank (popup) ----
+      $('#bfBtn').onclick = () => {
+        const preview = () => {
+          const mode = $('#bfMode').value;
+          const v = Number($('#bfVal').value) || 0;
+          $('#bfPrev').textContent = mode === 'persen'
+            ? `${v}% dari saldo Rekening akhir bulan (≈ ${rp(fee.base)} × ${v}% = ${rp(Math.round(fee.base * v / 100))} per bulan)`
+            : `${rp(v)} per bulan`;
+        };
+        openModal(`<h3>Biaya Admin Bank</h3>
+          <p class="muted">Potongan admin bank bulanan di Rekening. Tercatat otomatis satu kali per bulan sebagai pengeluaran dari Rekening (kategori Biaya Admin Bank). Nilai 0 = tidak ada potongan. Berlaku mulai bulan saat disimpan.</p>
+          <div class="row"><div><label>Mode</label><select id="bfMode"><option value="rupiah" ${fee.mode === 'rupiah' ? 'selected' : ''}>Rupiah (tetap Rp/bulan)</option><option value="persen" ${fee.mode === 'persen' ? 'selected' : ''}>Persen (dari saldo Rekening)</option></select></div>
+          <div><label>Nilai</label><input type="number" id="bfVal" min="0" value="${fee.value}"></div></div>
+          <p class="muted" style="margin-top:6px">Pratinjau: <b id="bfPrev"></b></p>
+          <div style="margin-top:14px" class="row"><button class="btn" id="bfSave">Simpan Biaya Admin Bank</button><button class="btn ghost" id="bfCancel">Batal</button></div>
+          <div id="bfMsg"></div>`);
+        $('#bfMode').onchange = preview;
+        $('#bfVal').oninput = preview;
+        preview();
+        $('#bfCancel').onclick = () => closeModal();
+        $('#bfSave').onclick = async () => {
+          const r = await api('/api/bank-fee', 'POST', { mode: $('#bfMode').value, value: Number($('#bfVal').value) });
+          if (!r.ok) return errBox($('#bfMsg'), r.error);
+          closeModal();
+          load();
+        };
+      };
+      $('#trAddBtn').onclick = () => openTransferModal(null);
+      // ---- Daftar Pindah Dana bulan ini ----
+      const tr = await api(`/api/transfers?month=${S.month}`);
+      const trList = (tr.ok ? tr.transfers : []);
+      const walletName = w => w === 'tunai' ? 'Kas Tunai' : 'Rekening';
+      $('#trList').innerHTML = trList.length ? `<table><tr><th>Tanggal</th><th>Dari → Ke</th><th>Nominal</th><th></th></tr>${trList.map(t => `<tr><td>${t.date}</td><td>${walletName(t.from)} → ${walletName(t.to)}</td><td>${rp(t.amount)}</td><td><button class="btn ghost small" data-tredit="${t.id}">Ubah</button> <button class="btn danger small" data-trdel="${t.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pindah dana bulan ini.</p>';
+      document.querySelectorAll('[data-tredit]').forEach(b => b.onclick = () => {
+        const t = trList.find(x => x.id === b.dataset.tredit);
+        if (!t) return;
+        openTransferModal(t);
+      });
+      document.querySelectorAll('[data-trdel]').forEach(b => b.onclick = async () => {
+        if (!confirm('Hapus pindah dana ini? Saldo dompet akan kembali seperti sebelum perpindahan.')) return;
+        await api(`/api/transfers/${b.dataset.trdel}`, 'DELETE');
+        load();
+      });
+    }
   };
   bindMonth(load);
   await load();

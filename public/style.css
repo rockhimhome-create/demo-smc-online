@@ -116,6 +116,18 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
 .receipt{max-width:480px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px}
 .receipt h2{text-align:center;font-size:18px}
 .receipt .center{text-align:center}
+.receipt h4{overflow-wrap:anywhere}
+/* Bukti pembayaran di HP: label tidak boleh terjepit (dulu "Murid"/"Kelas"
+   tampil tegak huruf per huruf karena nilai <b> nowrap dan tak mau mengecil).
+   Label menjaga lebar aslinya, nilai membungkus di sisa lebar. */
+.receipt .kv span{flex-shrink:0}
+.receipt .kv b{white-space:normal;overflow-wrap:anywhere;flex:1;min-width:0;text-align:right}
+/* Baris gabungan: baris 1 nama · kelas, baris 2 guru + nominal. */
+.grp-row{padding:8px 0;border-bottom:1px dashed var(--line);overflow-wrap:anywhere}
+.grp-row:last-child{border-bottom:0}
+.grp-name{font-weight:600}
+.grp-sub{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.grp-sub b{white-space:nowrap}
 /* tabs */
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;color:var(--ink)}
