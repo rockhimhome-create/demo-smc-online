@@ -277,4 +277,9 @@ html.dark .lv-howto li{border-color:#0f172a}
   table.rtable td::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
   table.rtable td[data-label=""]::before{display:none}
   table.rtable td .statbtn{margin:2px 4px 2px 0}
+  /* Tabel angka (Kuota & Rekap): isi kartu jadi grid 2 kolom ala kartu statistik,
+     supaya sisi kanan tidak kosong. Sel pertama (Murid) tetap selebar kartu. */
+  table.rtable.nums tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px}
+  table.rtable.nums tr:first-child{display:none}
+  table.rtable.nums tr td:first-child{grid-column:1/-1}
 }

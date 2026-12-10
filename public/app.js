@@ -1540,7 +1540,7 @@ async function renderAbsensiKuota() {
   const loadQuota = async () => {
     const j = await api(`/api/meetings?month=${S.month}`);
     if (!j.ok) { $('#quotaBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
-    $('#quotaBox').innerHTML = j.rows.length ? `<table class="rtable" style="margin-top:10px">
+    $('#quotaBox').innerHTML = j.rows.length ? `<table class="rtable nums" style="margin-top:10px">
       <tr><th>Murid</th><th>Kelas</th><th>Kuota</th><th>Terpakai</th><th>Sisa</th><th>Pengganti Wajib</th><th>Sudah</th><th>Sisa Pengganti</th></tr>
       ${j.rows.map(r => `<tr><td data-label="Murid"><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td data-label="Kelas">${r.class}<br><span class="muted">${TYPES[r.type] || r.type}</span></td><td data-label="Kuota">${r.quota}</td><td data-label="Terpakai">${r.used}</td><td data-label="Sisa"><b>${r.remaining}</b></td><td data-label="Pengganti Wajib">${r.replacementDue}</td><td data-label="Sudah">${r.replacementDone}</td><td data-label="Sisa Pengganti"><b>${r.replacementRemaining}</b></td></tr>`).join('')}
     </table><p class="muted" style="margin-top:6px">Kuota = 4 pertemuan × jumlah bulan sejak murid terdaftar. Terpakai dihitung dari kehadiran (Hadir/Alpa, berbobot jumlah sesi). Pengganti wajib dari Izin/Sakit + tanggal merah.</p>` : '<p class="muted" style="margin-top:10px">Belum ada data kuota pertemuan pada bulan ini.</p>';
@@ -1560,7 +1560,7 @@ async function renderAbsensiRekap() {
   const loadRecap = async () => {
     const j = await api(`/api/attendance/recap?month=${$('#recapMonth').value}`);
     if (!j.ok) { $('#recapBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
-    $('#recapBox').innerHTML = j.rows.length ? `<table class="rtable" style="margin-top:10px">
+    $('#recapBox').innerHTML = j.rows.length ? `<table class="rtable nums" style="margin-top:10px">
       <tr><th>Murid</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alpa</th><th>Libur</th><th>Total</th></tr>
       ${j.rows.map(r => `<tr><td data-label="Murid"><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td data-label="Hadir">${r.hadir}</td><td data-label="Izin">${r.izin}</td><td data-label="Sakit">${r.sakit}</td><td data-label="Alpa">${r.alpa}</td><td data-label="Libur">${r.libur}</td><td data-label="Total"><b>${r.total}</b></td></tr>`).join('')}
     </table><p class="muted" style="margin-top:6px">Dihitung dalam pertemuan: absensi dari jadwal berbobot jumlah sesinya, absensi manual berbobot 1.</p>` : '<p class="muted" style="margin-top:10px">Belum ada absensi pada bulan ini.</p>';
