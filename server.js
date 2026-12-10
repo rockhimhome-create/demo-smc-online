@@ -1878,7 +1878,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       group = db.payments.filter(x => x.groupCode === pay.groupCode && x.period === pay.period).map(x => {
         const gs = db.students.find(v => v.id === x.studentId) || {};
         const gt = db.teachers.find(v => v.id === x.teacherId) || {};
-        return { id: x.id, receipt: x.receipt, studentId: x.studentId, studentName: gs.name || '(murid dihapus)', studentNim: gs.nim || '', class: x.class, teacherName: gt.name || '', amount: x.amount, method: x.method, date: x.date, period: x.period };
+        return { id: x.id, receipt: x.receipt, studentId: x.studentId, studentName: gs.name || '(murid dihapus)', studentNim: gs.nim || '', studentPhone: gs.phone || '', class: x.class, teacherName: gt.name || '', amount: x.amount, method: x.method, date: x.date, period: x.period };
       });
     }
     return send(res, 200, { ok: true, payment: pay, student: st, teacher: t, viaTeacher: vt, school: db.settings, pair, group });
@@ -1945,6 +1945,42 @@ function syncOwnerLink(teacherId, wantOwner) {
   if (p === '/api/finance' && req.method === 'GET') {
     const month = url.searchParams.get('month') || MONTH_NOW();
     return send(res, 200, { ok: true, ...financeForMonth(month) });
+  }
+  // ----- laporan keuangan (unduhan): mengikuti filter & bulan -----
+  // GET /api/finance/report?month=YYYY-MM&kind=income|expense|all&format=xlsx|csv
+  // kind=all -> xlsx berisi dua sheet terpisah (Pemasukan & Pengeluaran);
+  // csv berisi satu daftar dengan kolom Jenis. Isi kolom sama seperti layar:
+  // Tanggal, Keterangan, Kategori (pengeluaran) / Kelas (pemasukan),
+  // Metode/Dompet, Jumlah.
+  if (p === '/api/finance/report' && req.method === 'GET') {
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    const kind = ['income', 'expense', 'all'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'all';
+    const fmt = (url.searchParams.get('format') || 'xlsx').toLowerCase() === 'csv' ? 'csv' : 'xlsx';
+    const fin = financeForMonth(month);
+    const wallet = m => m === 'tunai' ? 'Kas Tunai' : (m === 'transfer' || m === 'rekening') ? 'Rekening' : (m || '');
+    const incomeRows = fin.payments.map(pay => {
+      const st = db.students.find(s => s.id === pay.studentId) || {};
+      const held = pay.viaTeacherId && pay.viaDestination === 'guru';
+      return [pay.date || '', `${st.name || '(murid dihapus)'}${pay.receipt ? ' (' + pay.receipt + ')' : ''}`, pay.class || '', held ? wallet(pay.method) + ' — Dipegang guru' : wallet(pay.method), Number(pay.amount) || 0];
+    });
+    const expenseRows = fin.expenses.map(e => [e.date || '', e.description || '', e.category || '', wallet(e.method), Number(e.amount) || 0]);
+    const headers = ['Tanggal', 'Keterangan', 'Kategori', 'Metode/Dompet', 'Jumlah (Rp)'];
+    const withTotal = rows => [...rows, ['', '', '', 'Total', rows.reduce((a, r) => a + (Number(r[4]) || 0), 0)]];
+    const base = `laporan-keuangan-${month}-${kind}`;
+    if (fmt === 'csv') {
+      const csvRows = [['Tanggal', 'Jenis', 'Keterangan', 'Kategori', 'Metode/Dompet', 'Jumlah (Rp)']];
+      if (kind === 'income' || kind === 'all') for (const r of incomeRows) csvRows.push([r[0], 'Pemasukan', r[1], r[2], r[3], r[4]]);
+      if (kind === 'expense' || kind === 'all') for (const r of expenseRows) csvRows.push([r[0], 'Pengeluaran', r[1], r[2], r[3], r[4]]);
+      const csv = csvRows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${base}.csv"` });
+      return res.end('\ufeff' + csv);
+    }
+    const wb = XLSX.utils.book_new();
+    if (kind === 'income' || kind === 'all') XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...withTotal(incomeRows)]), 'Pemasukan');
+    if (kind === 'expense' || kind === 'all') XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...withTotal(expenseRows)]), 'Pengeluaran');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${base}.xlsx"` });
+    return res.end(buf);
   }
   // ----- saldo awal (bukan pemasukan/pengeluaran) -----
   if (p === '/api/opening-balance' && req.method === 'GET') {

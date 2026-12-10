@@ -24,7 +24,7 @@ const matchPerson = (q, name, nim, phone) => {
   return (name || '').toLowerCase().includes(qq) || (nim || '').toLowerCase().includes(qq) || (qd.length >= 3 && normDigits(phone).includes(qd));
 };
 
-const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa' };
+const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', tarifTab: 'reguler', finKind: 'all' };
 const BILL_SORTS = [['sisa', 'Sisa Tagihan Terbesar'], ['abjad', 'Abjad'], ['nim', 'Nomor NIM'], ['terbaru', 'Transaksi Terbaru']];
 
 async function api(path, method, body) {
@@ -1522,6 +1522,7 @@ async function renderBayar() {
         <div><label>Metode</label><select id="payMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option><option value="qris">QRIS</option></select></div>
         <div><label>Tanggal</label><input id="payDate" type="date" value="${todayStr()}"></div>
       </div>
+      <div id="payClassWarn" style="margin-top:8px"></div>
       <label style="margin-top:10px"><input type="checkbox" id="payGroupCheck" style="width:auto"> Tambah pembayaran gabungan — satu murid 2 kelas, atau kakak/adik sekaligus (tiap baris kwitansi sendiri, satu kode gabungan)</label>
       <div id="payGrpRows" style="display:none"></div>
       <div style="margin-top:8px;display:none" id="payGrpAddWrap"><button class="btn ghost small" id="payGrpAddRow" type="button">+ Tambah Baris</button></div>
@@ -1533,21 +1534,44 @@ async function renderBayar() {
       <div id="payErr"></div>`, { wide: true });
     const studentSel = $('#payStudent'), classSel = $('#payClass');
     bindStudentSearch($('#payStudentQ'), studentSel);
-    const syncClass = () => {
+    // Bulan tagihan = bulan tanggal bayar (periode pembayaran).
+    const payMonth = () => ($('#payDate').value || todayStr()).slice(0, 7);
+    let classSyncToken = 0, lastBillRows = [], lastBillMonth = '';
+    const updateClassWarn = () => {
+      const warnEl = $('#payClassWarn');
+      if (!warnEl) return;
+      const row = billRowFor(lastBillRows, studentSel.value, classSel.value);
+      const msg = lastBillMonth ? paidClassWarning(row, lastBillMonth) : '';
+      warnEl.innerHTML = msg ? `<div class="err">${msg}</div>` : '';
+    };
+    // Dropdown kelas berlabel status tagihan bulan itu ("Piano — Lunas" /
+    // "Gitar — Sisa Rp275.000") dan otomatis memilih kelas pertama yang
+    // masih ada sisa tagihan — bukan kelas pertama begitu saja.
+    const syncClass = async (preferred) => {
       const st = S.students.find(s => s.id === studentSel.value);
       if (!st) return;
-      classSel.innerHTML = st.enrollments.map(e => `<option value="${e.class}">${e.class} · ${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '')} · ${TYPES[e.type]}</option>`).join('');
+      const token = ++classSyncToken;
+      const month = payMonth();
+      const rows = await billingRowsFor(month);
+      if (token !== classSyncToken || studentSel.value !== st.id || !classSel.isConnected) return;
+      lastBillRows = rows; lastBillMonth = month;
+      classSel.innerHTML = st.enrollments.map(e => `<option value="${e.class}">${classOptionLabel(e, billRowFor(rows, st.id, e.class))}</option>`).join('');
+      const pick = (preferred && st.enrollments.some(e => e.class === preferred))
+        ? preferred
+        : (firstUnpaidClass(st, rows) || (st.enrollments[0] || {}).class);
+      if (pick) classSel.value = pick;
       syncAmount();
+      updateClassWarn();
     };
     const syncAmount = () => {
       const disc = $('#payCat').value === 'diskon';
       $('#payAmount').value = (disc ? discountedTariffOf(studentSel.value, classSel.value) : tariffOfStudent(studentSel.value, classSel.value)) || '';
     };
-    studentSel.onchange = syncClass;
-    classSel.onchange = syncAmount;
+    studentSel.onchange = () => syncClass();
+    classSel.onchange = () => { syncAmount(); updateClassWarn(); };
     $('#payCat').onchange = syncAmount;
-    syncClass();
-    if (presetClass) { classSel.value = presetClass; syncAmount(); }
+    $('#payDate').onchange = () => { syncClass(); document.querySelectorAll('#payGrpRows .grp-row').forEach(r => syncGrpRow(r)); };
+    syncClass(presetClass || undefined);
     bindVia('pay');
     bindProof('pay', () => S.payProof, v => { S.payProof = v; });
     // Baris tambahan pembayaran gabungan (tiap baris: Murid + Kelas +
@@ -1558,6 +1582,7 @@ async function renderBayar() {
     <div><label>Kategori tarif</label><select class="grp-cat"><option value="normal">Normal</option><option value="diskon">Diskon</option></select></div>
     <div><label>Nominal (Rp)</label><input class="grp-amount" type="number" min="0"></div>
     <div style="flex:0"><label>&nbsp;</label><button class="btn danger small grp-del" type="button">Hapus</button></div>
+    <div class="grp-warn" style="flex:1 1 100%;min-width:100%"></div>
   </div>`;
     const grpAmountFor = row => {
       const sid = row.querySelector('.grp-student').value;
@@ -1565,11 +1590,28 @@ async function renderBayar() {
       const disc = row.querySelector('.grp-cat').value === 'diskon';
       return (disc ? discountedTariffOf(sid, cls) : tariffOfStudent(sid, cls)) || '';
     };
-    const syncGrpRow = row => {
+    const updateGrpWarn = row => {
+      const warnEl = row.querySelector('.grp-warn');
+      if (!warnEl) return;
+      const rowBill = billRowFor(row._bills || [], row.querySelector('.grp-student').value, row.querySelector('.grp-class').value);
+      const msg = row._billMonth ? paidClassWarning(rowBill, row._billMonth) : '';
+      warnEl.innerHTML = msg ? `<div class="err">${msg}</div>` : '';
+    };
+    const syncGrpRow = async (row, preferred) => {
       const st = S.students.find(s => s.id === row.querySelector('.grp-student').value);
       if (!st) return;
-      row.querySelector('.grp-class').innerHTML = st.enrollments.map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}</option>`).join('');
+      const token = (row._tok = (row._tok || 0) + 1);
+      const month = payMonth();
+      const rows = await billingRowsFor(month);
+      if (row._tok !== token || !row.isConnected) return;
+      row._bills = rows; row._billMonth = month;
+      row.querySelector('.grp-class').innerHTML = st.enrollments.map(e => `<option value="${e.class}">${classOptionLabel(e, billRowFor(rows, st.id, e.class))}</option>`).join('');
+      const pick = (preferred && st.enrollments.some(e => e.class === preferred))
+        ? preferred
+        : (firstUnpaidClass(st, rows) || (st.enrollments[0] || {}).class);
+      if (pick) row.querySelector('.grp-class').value = pick;
       row.querySelector('.grp-amount').value = grpAmountFor(row);
+      updateGrpWarn(row);
     };
     const addGrpRow = () => {
       const d = document.createElement('div');
@@ -1578,7 +1620,7 @@ async function renderBayar() {
       $('#payGrpRows').appendChild(row);
       bindStudentSearch(row.querySelector('.grp-student-q'), row.querySelector('.grp-student'));
       row.querySelector('.grp-student').onchange = () => syncGrpRow(row);
-      row.querySelector('.grp-class').onchange = () => { row.querySelector('.grp-amount').value = grpAmountFor(row); };
+      row.querySelector('.grp-class').onchange = () => { row.querySelector('.grp-amount').value = grpAmountFor(row); updateGrpWarn(row); };
       row.querySelector('.grp-cat').onchange = () => { row.querySelector('.grp-amount').value = grpAmountFor(row); };
       row.querySelector('.grp-del').onclick = () => row.remove();
       syncGrpRow(row);
@@ -1606,6 +1648,7 @@ async function renderBayar() {
         const j = await api('/api/payments/group', 'POST', { lines, method: $('#payMethod').value, date: $('#payDate').value, note: $('#payNote').value, double: $('#payDouble').checked, proof: S.payProof, ...viaPayload('pay') });
         if (!j.ok) return errBox($('#payErr'), j.error);
         S.payProof = null;
+        clearBillCache();
         loadBilling();
         if (j.receipts && j.receipts.length) showReceipt(j.receipts[0]);
         else closeModal();
@@ -1614,6 +1657,7 @@ async function renderBayar() {
       const j = await api('/api/payments', 'POST', { studentId: studentSel.value, class: classSel.value, amount: Number($('#payAmount').value), method: $('#payMethod').value, date: $('#payDate').value, note: $('#payNote').value, double: $('#payDouble').checked, proof: S.payProof, ...viaPayload('pay') });
       if (!j.ok) return errBox($('#payErr'), j.error);
       S.payProof = null;
+      clearBillCache();
       loadBilling();
       showReceipt(j.payment.receipt);
     };
@@ -1688,6 +1732,53 @@ async function renderBayar() {
   // Murid dari tab tindak lanjut (menu Murid) langsung membuka form pembayaran.
   if (payPreset) openPaymentForm(payPreset.id, null);
 }
+// ---------- Status tagihan per murid+kelas (dipakai form pembayaran) ----------
+// Cache per bulan supaya dropdown kelas tidak memanggil /api/billing berulang
+// kali; dibersihkan setiap kali ada pembayaran yang berhasil disimpan.
+let billCache = { month: null, rows: [], pending: null };
+function clearBillCache() { billCache = { month: null, rows: [], pending: null }; }
+async function billingRowsFor(month) {
+  if (billCache.month === month && billCache.rows.length) return billCache.rows;
+  if (billCache.month === month && billCache.pending) return billCache.pending;
+  billCache = { month, rows: [], pending: null };
+  billCache.pending = (async () => {
+    const j = await api(`/api/billing?month=${month}`);
+    billCache.rows = j.ok ? (j.rows || []) : [];
+    billCache.pending = null;
+    return billCache.rows;
+  })();
+  return billCache.pending;
+}
+function billRowFor(rows, studentId, cls) { return (rows || []).find(r => r.studentId === studentId && r.class === cls) || null; }
+function billStatusLabel(row) {
+  if (!row) return '';
+  if (row.remaining <= 0) return 'Lunas';
+  return `Sisa ${rp(row.remaining)}`;
+}
+// Label pilihan kelas di dropdown pembayaran: nama kelas + guru + jenis les +
+// status tagihan bulan itu, supaya kelas yang sudah lunas terlihat jelas.
+function classOptionLabel(e, row) {
+  const teacher = esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '');
+  const label = billStatusLabel(row);
+  return `${e.class} · ${teacher} · ${TYPES[e.type]}${label ? ' — ' + label : ''}`;
+}
+// Kelas pertama yang masih ada sisa tagihan (bukan kelas pertama saja) —
+// dipakai sebagai pilihan otomatis supaya tidak terjebak di kelas yang
+// sudah lunas (mis. murid 2 kelas yang kelas pertamanya sudah dibayar).
+function firstUnpaidClass(st, rows) {
+  const enr = (st.enrollments || []).find(e => {
+    const row = billRowFor(rows, st.id, e.class);
+    return row && row.remaining > 0;
+  });
+  return enr ? enr.class : null;
+}
+// Pesan peringatan bila kelas yang dipilih sudah lunas untuk bulan itu:
+// pembayaran akan menjadi kelebihan bayar (kredit bulan depan), bukan
+// menutup kelas lain di bulan yang sama.
+function paidClassWarning(row, month) {
+  if (!row || row.remaining > 0) return '';
+  return `Kelas ${esc(row.class)} sudah lunas untuk bulan ${month}. Pembayaran ini akan menjadi kelebihan bayar dan mengimbangi tagihan bulan depan, bukan kelas lain di bulan yang sama.`;
+}
 // Bukti Pembayaran (popup, seperti aplikasi asli): tampil setelah simpan
 // berhasil; Cetak tetap memanggil window.print(), strukturnya di #modalBody.
 async function showReceipt(receipt) {
@@ -1696,12 +1787,31 @@ async function showReceipt(receipt) {
   if (!j.ok) { body.innerHTML = `<div class="err">${esc(j.error || 'Pembayaran tidak ditemukan.')}</div>`; return; }
   const { payment: p, student: s, teacher: t, school, pair, group } = j;
   const groupTotal = group && group.length > 1 ? group.reduce((a, g) => a + g.amount, 0) : 0;
+  const isGroup = !!(group && group.length > 1);
+  // Header bukti gabungan menampilkan SEMUA nama murid (+ NIM) dan kelas
+  // masing-masing murid; pembayaran tunggal tidak berubah.
+  const headerNames = isGroup
+    ? group.map(g => `${esc(g.studentName)} (${esc(g.studentNim)})`).join(' + ')
+    : `${esc(s.name || '')} (${s.nim || ''})`;
+  const headerClasses = isGroup
+    ? group.map(g => `${esc(g.class)} · ${esc(g.studentName)}`).join(' | ')
+    : `${p.class} · ${esc(t.name || '')}`;
+  // Pesan "Bagikan ke WA": ringkasan bukti saja (tanpa data internal
+  // gaji/pembagian) ke nomor HP murid pertama dalam gabungan.
+  const waFirst = isGroup ? group[0] : null;
+  const waStudent = waFirst
+    ? (S.students.find(x => x.id === waFirst.studentId) || {})
+    : s;
+  const waPhone = waStudent.phone || waFirst?.studentPhone || s.phone || '';
+  const waLines = (isGroup ? group : [{ studentName: s.name, studentNim: s.nim, class: p.class, amount: p.amount, receipt: p.receipt }])
+    .map(g => `- ${g.studentName} (${g.studentNim}) · ${g.class} · ${rp(g.amount)} (${g.receipt})`).join('\n');
+  const waMsg = `Halo, berikut bukti pembayaran Synonym Music Course:\n${waLines}\nPeriode: ${p.period}${p.groupCode ? `\nKode gabungan: ${p.groupCode}` : ''}\nTotal: ${rp(isGroup ? groupTotal : p.amount)}\nTerima kasih.`;
   body.innerHTML = `<div class="receipt">
     <div class="center"><img src="${school.logo || 'logo.svg'}" alt="Logo sekolah" style="height:64px"><h2 style="margin-top:6px">${esc(school.schoolName)}</h2></div>
-    <p class="center muted">Bukti Pembayaran${group && group.length > 1 ? ' Gabungan' : ''} — DEMO</p>
+    <p class="center muted">Bukti Pembayaran${isGroup ? ' Gabungan' : ''} — DEMO</p>
     <div class="kv"><span>No. Kwitansi</span><b>${p.receipt}</b></div>
-    <div class="kv"><span>Murid</span><b>${esc(s.name || '')} (${s.nim || ''})</b></div>
-    <div class="kv"><span>Kelas</span><b>${p.class} · ${esc(t.name || '')}</b></div>
+    <div class="kv"><span>Murid</span><b>${headerNames}</b></div>
+    <div class="kv"><span>Kelas</span><b>${headerClasses}</b></div>
     <div class="kv"><span>Periode</span><b>${p.period}</b></div>
     <div class="kv"><span>Tanggal bayar</span><b>${p.date}</b></div>
     <div class="kv"><span>Metode</span><b>${p.method}</b></div>
@@ -1711,7 +1821,7 @@ async function showReceipt(receipt) {
     ${group && group.length > 1 ? `<h4 style="margin-top:14px">Semua baris gabungan (${p.groupCode})</h4>
     ${group.map(g => `<div class="kv"><span>${esc(g.studentName)} (${g.studentNim}) · ${g.class} · ${esc(g.teacherName)}</span><b>${rp(g.amount)}</b></div><div class="muted" style="font-size:12px">Kwitansi ${g.receipt} · ${g.date}${g.receipt === p.receipt ? ' · (kwitansi ini)' : ''}</div>`).join('')}
     <div class="kv total"><span>Total gabungan</span><b>${rp(groupTotal)}</b></div>` : ''}
-    <div style="text-align:center;margin-top:14px" class="noprint"><button class="btn" id="receiptPrint">Cetak / Simpan PDF</button> <button class="btn ghost" id="receiptPng">Unduh PNG</button>${pair ? ` <button class="btn ghost" id="receiptPair">Kwitansi Bulan Depan (${pair.period})</button>` : ''}${group && group.length > 1 ? group.filter(g => g.receipt !== p.receipt).map(g => ` <button class="btn ghost" data-grpreceipt="${g.receipt}">Kwitansi ${esc(g.studentName)}</button>`).join('') : ''} <button class="btn ghost" id="receiptClose">Tutup</button></div>
+    <div style="text-align:center;margin-top:14px" class="noprint"><button class="btn" id="receiptPrint">Cetak / Simpan PDF</button> <button class="btn ghost" id="receiptPng">Unduh PNG</button>${waPhone ? ` <a class="btn ghost" id="receiptWa" target="_blank" href="${waLink(waPhone, waMsg)}">Bagikan ke WA</a>` : ''}${pair ? ` <button class="btn ghost" id="receiptPair">Kwitansi Bulan Depan (${pair.period})</button>` : ''}${group && group.length > 1 ? group.filter(g => g.receipt !== p.receipt).map(g => ` <button class="btn ghost" data-grpreceipt="${g.receipt}">Kwitansi ${esc(g.studentName)}</button>`).join('') : ''} <button class="btn ghost" id="receiptClose">Tutup</button></div>
   </div>`;
   body.querySelector('#receiptPrint').onclick = () => window.print();
   body.querySelector('#receiptPng').onclick = () => drawReceiptPNG(p, s, t, school, group);
@@ -1726,8 +1836,19 @@ function drawReceiptPNG(p, s, t, school, group) {
   lines.push({ t: group && group.length > 1 ? 'Bukti Pembayaran Gabungan — DEMO' : 'Bukti Pembayaran — DEMO' });
   lines.push({ t: '' });
   lines.push({ t: `No. Kwitansi: ${p.receipt}`, b: true });
-  lines.push({ t: `Murid: ${s.name || ''} (${s.nim || ''})` });
-  lines.push({ t: `Kelas: ${p.class} · ${t.name || ''}` });
+  // Bukti gabungan: header PNG menampilkan SEMUA nama murid dan kelas
+  // masing-masing (satu baris bila muat, bila tidak satu baris per murid).
+  if (group && group.length > 1) {
+    const namesLine = `Murid: ${group.map(g => `${g.studentName} (${g.studentNim})`).join(' + ')}`;
+    if (namesLine.length <= 64) lines.push({ t: namesLine });
+    else group.forEach(g => lines.push({ t: `Murid: ${g.studentName} (${g.studentNim})` }));
+    const clsLine = `Kelas: ${group.map(g => `${g.class} · ${g.studentName}`).join(' | ')}`;
+    if (clsLine.length <= 64) lines.push({ t: clsLine });
+    else group.forEach(g => lines.push({ t: `Kelas: ${g.class} · ${g.studentName}` }));
+  } else {
+    lines.push({ t: `Murid: ${s.name || ''} (${s.nim || ''})` });
+    lines.push({ t: `Kelas: ${p.class} · ${t.name || ''}` });
+  }
   lines.push({ t: `Periode: ${p.period}` });
   lines.push({ t: `Tanggal bayar: ${p.date}` });
   lines.push({ t: `Metode: ${p.method}` });
@@ -1782,21 +1903,34 @@ async function showPaymentEdit(id) {
   if (!j.ok) return alert(j.error);
   const { payment: p, student: s } = j;
   const enrs = (s.enrollments || []);
+  // Label status tagihan pada pilihan kelas + peringatan bila kelas yang
+  // dipilih sudah lunas untuk periode pembayaran ini (sama seperti form Catat).
+  const epRows = await billingRowsFor(p.period);
+  const epWarn = () => {
+    const el = body.querySelector('#epClassWarn');
+    if (!el) return;
+    const msg = paidClassWarning(billRowFor(epRows, s.id, body.querySelector('#epClass').value), p.period);
+    el.innerHTML = msg ? `<div class="err">${msg}</div>` : '';
+  };
   const body = openModal(`<h3>Ubah Pembayaran ${p.receipt}</h3>
     <p class="muted">Nomor kwitansi tidak berubah. Kelas hanya bisa diganti ke kelas yang diikuti ${esc(s.name || '')}.</p>
     <div class="row">
-      <div><label>Kelas</label><select id="epClass">${enrs.map(e => `<option value="${e.class}" ${e.class === p.class ? 'selected' : ''}>${e.class}</option>`).join('')}</select></div>
+      <div><label>Kelas</label><select id="epClass">${enrs.map(e => `<option value="${e.class}" ${e.class === p.class ? 'selected' : ''}>${classOptionLabel(e, billRowFor(epRows, s.id, e.class))}</option>`).join('')}</select></div>
       <div><label>Nominal (Rp)</label><input id="epAmount" type="number" min="0" value="${p.amount}"></div>
       <div><label>Metode</label><select id="epMethod"><option value="tunai" ${p.method === 'tunai' ? 'selected' : ''}>Tunai</option><option value="transfer" ${p.method === 'transfer' ? 'selected' : ''}>Transfer</option><option value="qris" ${p.method === 'qris' ? 'selected' : ''}>QRIS</option></select></div>
       <div><label>Tanggal</label><input id="epDate" type="date" value="${p.date}"></div>
     </div>
+    <div id="epClassWarn" style="margin-top:8px"></div>
     <label>Catatan</label><input id="epNote" value="${esc(p.note || '')}">
     <div style="margin-top:14px" class="row"><button class="btn" id="epSave">Simpan Perubahan</button><button class="btn ghost" id="epCancel">Batal</button></div>
     <div id="epErr"></div>`, { wide: true });
+  body.querySelector('#epClass').onchange = epWarn;
+  epWarn();
   body.querySelector('#epCancel').onclick = () => closeModal();
   body.querySelector('#epSave').onclick = async () => {
     const r = await api(`/api/payments/${p.id}`, 'PUT', { class: body.querySelector('#epClass').value, amount: Number(body.querySelector('#epAmount').value), method: body.querySelector('#epMethod').value, date: body.querySelector('#epDate').value, note: body.querySelector('#epNote').value });
     if (!r.ok) return errBox(body.querySelector('#epErr'), r.error);
+    clearBillCache();
     closeModal();
     if (S.payTab === 'riwayat') renderBayar();
   };
@@ -2367,6 +2501,10 @@ async function renderKeuangan() {
     const j = await api(`/api/finance?month=${S.month}`);
     if (!j.ok) { $('#finBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
     const fee = j.bankFee || { mode: 'rupiah', value: 0, amount: 0, base: 0, effectiveFrom: null };
+    // Tab Pemasukan & Pengeluaran: 'income' | 'expense' | 'all' (bawaan 'all').
+    const finKind = S.finKind || 'all';
+    const showIncome = finKind === 'income' || finKind === 'all';
+    const showExpense = finKind === 'expense' || finKind === 'all';
     $('#finBox').innerHTML = `
       <div class="card" style="margin-top:12px"><h3>Saldo per Dompet</h3>
         <div class="row" style="margin:8px 0">
@@ -2393,19 +2531,27 @@ async function renderKeuangan() {
         ${fee.value ? `<p class="muted">Biaya Admin Bank aktif: ${fee.mode === 'persen' ? fee.value + '% dari saldo Rekening akhir bulan' : rp(fee.value) + ' per bulan'} (berlaku sejak ${fee.effectiveFrom}). Potongan bulan ini: ${rp(fee.amount)}.</p>` : '<p class="muted">Biaya Admin Bank belum diisi (nilai 0 = tidak ada potongan).</p>'}
       </div>
       ${j.viaTeacherTotal ? `<div class="card"><b>Uang dipegang guru (tidak masuk kas)</b><p class="muted">${j.viaTeacherCount} pembayaran lewat guru, total ${rp(j.viaTeacherTotal)}. Uang dipegang guru; bagian guru tercatat sudah diterima dan bagian SMC menjadi potongan gaji di Penggajian.</p></div>` : ''}
-      <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Pengeluaran (${S.month})</h3><button class="btn" id="exAddBtn">+ Tambah Pengeluaran</button></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Pemasukan &amp; Pengeluaran (${S.month})</h3><button class="btn" id="exAddBtn">+ Tambah Pengeluaran</button></div>
         <p class="muted">Kategori Biaya Admin Bank dan Gaji Guru tidak bisa dibuat manual — Biaya Admin Bank tercatat otomatis dari pengaturan, gaji guru dari menu Penggajian.</p>
+        <div class="tabs" id="finKindTabs" style="margin-top:10px">
+          <button data-kind="income" class="${finKind === 'income' ? 'active' : ''}">Pemasukan</button>
+          <button data-kind="expense" class="${finKind === 'expense' ? 'active' : ''}">Pengeluaran</button>
+          <button data-kind="all" class="${finKind === 'all' ? 'active' : ''}">Semua</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+          <button class="btn ghost small" id="finDlXlsx">Unduh Laporan (.xlsx)</button>
+          <button class="btn ghost small" id="finDlCsv">Unduh Laporan (.csv)</button>
+          <span class="muted">Unduhan mengikuti filter &amp; bulan yang dipilih.</span>
+        </div>
+        ${showIncome ? `<h4 style="margin-top:4px">Pemasukan (${S.month}) — ${rp(j.incomeTotal)}</h4>
+        ${j.payments.length ? `<table><tr><th>Kwitansi</th><th>Murid</th><th>Kelas</th><th>Nominal</th><th>Metode</th><th></th></tr>${j.payments.map(p => `<tr><td>${p.receipt}</td><td>${esc((S.students.find(s => s.id === p.studentId) || {}).name || '')}</td><td>${esc(p.class || '')}</td><td>${rp(p.amount)}</td><td>${p.method}</td><td>${p.viaTeacherId && p.viaDestination === 'guru' ? '<span class="badge amber">Dipegang guru</span>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pemasukan.</p>'}` : ''}
+        ${showExpense ? `<h4 style="margin-top:16px">Pengeluaran (${S.month}) — ${rp(j.expenseTotal)}</h4>
+        ${j.expenses.length ? `<table><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${j.expenses.map(e => `<tr><td>${e.date || ''}</td><td>${esc(e.category)}</td><td>${expandableText(e.description)}</td><td>${rp(e.amount)}</td><td>${e.method}</td><td>${e.auto ? '<span class="muted">Otomatis</span>' : `<button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran.</p>'}
+        ${j.adminPaid ? `<p class="muted" style="margin-top:8px">Termasuk gaji admin yang sudah dibayar: ${rp(j.adminPaid)}</p>` : ''}` : ''}
       </div>
       <div class="card"><h3>Pindah Dana</h3>
         <div style="margin-bottom:10px"><button class="btn ghost" id="trAddBtn">+ Pindah Dana</button></div>
         <div id="trList" style="margin-top:10px"></div>
-      </div>
-      <div class="card"><h3>Pemasukan (${S.month}) — ${rp(j.incomeTotal)}</h3>
-        ${j.payments.length ? `<table><tr><th>Kwitansi</th><th>Murid</th><th>Nominal</th><th>Metode</th><th></th></tr>${j.payments.map(p => `<tr><td>${p.receipt}</td><td>${esc((S.students.find(s => s.id === p.studentId) || {}).name || '')}</td><td>${rp(p.amount)}</td><td>${p.method}</td><td>${p.viaTeacherId && p.viaDestination === 'guru' ? '<span class="badge amber">Dipegang guru</span>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pemasukan.</p>'}
-      </div>
-      <div class="card"><h3>Pengeluaran (${S.month}) — ${rp(j.expenseTotal)}</h3>
-        ${j.expenses.length ? `<table><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${j.expenses.map(e => `<tr><td>${e.date || ''}</td><td>${esc(e.category)}</td><td>${expandableText(e.description)}</td><td>${rp(e.amount)}</td><td>${e.method}</td><td>${e.auto ? '<span class="muted">Otomatis</span>' : `<button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran.</p>'}
-        ${j.adminPaid ? `<p class="muted" style="margin-top:8px">Termasuk gaji admin yang sudah dibayar: ${rp(j.adminPaid)}</p>` : ''}
       </div>
       <div class="card"><h3>Laporan Bulanan (${S.month})</h3>
         <div class="grid g3">
@@ -2422,6 +2568,10 @@ async function renderKeuangan() {
         ${(j.credits || []).length ? j.credits.map(c => `<div class="kv"><span>${esc(c.studentName)} (${c.nim}) · ${c.class}</span><b>${rp(c.amount)}</b></div>`).join('') : '<p class="muted">Tidak ada kelebihan bayar.</p>'}
       </div>`;
     refreshExpandableText();
+    // ---- Filter Pemasukan / Pengeluaran / Semua + unduh laporan ----
+    document.querySelectorAll('#finKindTabs button').forEach(b => b.onclick = () => { S.finKind = b.dataset.kind; load(); });
+    $('#finDlXlsx').onclick = () => downloadFile(`/api/finance/report?month=${S.month}&kind=${finKind}&format=xlsx`, `laporan-keuangan-${S.month}-${finKind}.xlsx`);
+    $('#finDlCsv').onclick = () => downloadFile(`/api/finance/report?month=${S.month}&kind=${finKind}&format=csv`, `laporan-keuangan-${S.month}-${finKind}.csv`);
     // ---- Saldo Awal (popup) ----
     $('#obBtn').onclick = () => {
       openModal(`<h3>Saldo Awal</h3>
@@ -2754,9 +2904,13 @@ async function renderPengTabTarif(body) {
   const tj = await api('/api/tariffs');
   if (tj.ok) S.tariffList = tj.tariffs;
   if (!body.isConnected) return;
-  const list = [...(S.tariffList || [])];
+  // Tab dalam Tarif: daftar difilter per Jenis supaya tidak terlalu panjang.
+  const tarifTab = S.tarifTab || 'reguler';
+  const counts = {};
+  for (const r of (S.tariffList || [])) counts[r.type] = (counts[r.type] || 0) + 1;
+  const list = [...(S.tariffList || [])].filter(r => r.type === tarifTab);
   const typeOrder = { reguler: 0, home_privat_dalam_kota: 1, home_privat_luar_kota: 2 };
-  list.sort((a, b) => CLASSES.indexOf(a.class) - CLASSES.indexOf(b.class) || (typeOrder[a.type] ?? 9) - (typeOrder[b.type] ?? 9) || (a.teacherId ? 1 : 0) - (b.teacherId ? 1 : 0));
+  list.sort((a, b) => CLASSES.indexOf(a.class) - CLASSES.indexOf(b.class) || (a.teacherId ? 1 : 0) - (b.teacherId ? 1 : 0));
   const teacherLabel = r => {
     if (!r.teacherId) return '<span class="muted">Semua guru</span>';
     const name = esc(r.teacherName || '(guru dihapus)');
@@ -2767,8 +2921,13 @@ async function renderPengTabTarif(body) {
   body.innerHTML = `
     <div class="card"><h3>Daftar Tarif</h3>
       <p class="muted">Satu baris per kelas &amp; jenis les. Baris dengan guru berlaku khusus untuk guru itu di kelas &amp; jenis tersebut; bila tidak ada baris khusus, dipakai baris umum kelas itu; bila tidak ada baris sama sekali, dipakai tarif bawaan (Reguler Rp275.000, Biola Reguler Rp350.000, Home Privat dalam kota Rp350.000, luar kota Rp500.000).</p>
+      <div class="tabs" id="tarifTabs">
+        <button data-tariftab="reguler" class="${tarifTab === 'reguler' ? 'active' : ''}">Reguler (${counts.reguler || 0})</button>
+        <button data-tariftab="home_privat_dalam_kota" class="${tarifTab === 'home_privat_dalam_kota' ? 'active' : ''}">Home Privat Dalam Kota (${counts.home_privat_dalam_kota || 0})</button>
+        <button data-tariftab="home_privat_luar_kota" class="${tarifTab === 'home_privat_luar_kota' ? 'active' : ''}">Home Privat Luar Kota (${counts.home_privat_luar_kota || 0})</button>
+      </div>
       ${list.length ? `<table class="fit"><tr><th>Kelas</th><th>Jenis</th><th>Guru</th><th>Tarif / bulan</th><th>Setelah diskon ${discLabel}</th><th></th></tr>
-        ${list.map(r => `<tr><td>${esc(r.class)}</td><td>${esc(TYPES[r.type] || r.type)}</td><td>${teacherLabel(r)}</td><td><b>${rp(r.amount)}</b></td><td>${rp(discPrice(r.amount))}</td><td style="white-space:nowrap"><button class="btn ghost small" data-tariff-edit="${r.id}">Ubah</button> <button class="btn danger small" data-tariff-del="${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada baris tarif — penagihan memakai tarif bawaan.</p>'}
+        ${list.map(r => `<tr><td>${esc(r.class)}</td><td>${esc(TYPES[r.type] || r.type)}</td><td>${teacherLabel(r)}</td><td><b>${rp(r.amount)}</b></td><td>${rp(discPrice(r.amount))}</td><td style="white-space:nowrap"><button class="btn ghost small" data-tariff-edit="${r.id}">Ubah</button> <button class="btn danger small" data-tariff-del="${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada baris tarif untuk jenis ini — penagihan memakai tarif bawaan.</p>'}
       <div style="margin-top:12px"><button class="btn" id="tariffAddBtn">+ Tambah Tarif</button></div>
       <div id="tariffMsg"></div>
     </div>
@@ -2778,12 +2937,16 @@ async function renderPengTabTarif(body) {
       <div style="margin-top:12px"><button class="btn" id="discEditBtn">Ubah Diskon</button></div>
     </div>
 `;
+  // ---- Tab dalam Tarif ----
+  document.querySelectorAll('#tarifTabs button').forEach(b => b.onclick = () => { S.tarifTab = b.dataset.tariftab; renderPengTab(); });
   // ---- Tambah / Ubah Tarif (popup) ----
+  // Menambah dari sebuah tab: Jenis otomatis terisi jenis tab itu (tetap bisa diubah).
   const openTariffModal = (row) => {
+    const defType = row ? row.type : (S.tarifTab || 'reguler');
     openModal(`<h3>${row ? 'Ubah Tarif' : 'Tambah Tarif'}</h3>
       <div class="row">
         <div><label>Kelas</label><select id="tfClass">${CLASSES.map(c => `<option ${row && row.class === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-        <div><label>Jenis</label><select id="tfType">${Object.entries(TYPES).map(([v, l]) => `<option value="${v}" ${row && row.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div><label>Jenis</label><select id="tfType">${Object.entries(TYPES).map(([v, l]) => `<option value="${v}" ${defType === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       </div>
       <label>Guru (opsional — kosongkan untuk tarif umum kelas ini)</label>
       <select id="tfTeacher"></select>
