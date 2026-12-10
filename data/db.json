@@ -4,6 +4,7 @@
     "address": "Jl. Melati No. 12, Yogyakarta (alamat contoh)",
     "email": "demo@synonymmusic.example",
     "whatsapp": "081200000000",
+    "logo": null,
     "tariffs": {
       "regular": 275000,
       "biola": 350000,
@@ -23,6 +24,134 @@
       "Ruangan F"
     ]
   },
+  "tariffList": [
+    {
+      "id": "TF01",
+      "class": "Drum",
+      "type": "reguler",
+      "amount": 275000,
+      "teacherId": null
+    },
+    {
+      "id": "TF02",
+      "class": "Vokal",
+      "type": "reguler",
+      "amount": 275000,
+      "teacherId": null
+    },
+    {
+      "id": "TF03",
+      "class": "Biola",
+      "type": "reguler",
+      "amount": 350000,
+      "teacherId": null
+    },
+    {
+      "id": "TF04",
+      "class": "Gitar",
+      "type": "reguler",
+      "amount": 275000,
+      "teacherId": null
+    },
+    {
+      "id": "TF05",
+      "class": "Piano",
+      "type": "reguler",
+      "amount": 275000,
+      "teacherId": null
+    },
+    {
+      "id": "TF06",
+      "class": "Bass",
+      "type": "reguler",
+      "amount": 275000,
+      "teacherId": null
+    },
+    {
+      "id": "TF07",
+      "class": "Drum",
+      "type": "home_privat_dalam_kota",
+      "amount": 350000,
+      "teacherId": null
+    },
+    {
+      "id": "TF08",
+      "class": "Vokal",
+      "type": "home_privat_dalam_kota",
+      "amount": 350000,
+      "teacherId": null
+    },
+    {
+      "id": "TF09",
+      "class": "Biola",
+      "type": "home_privat_dalam_kota",
+      "amount": 350000,
+      "teacherId": null
+    },
+    {
+      "id": "TF10",
+      "class": "Gitar",
+      "type": "home_privat_dalam_kota",
+      "amount": 350000,
+      "teacherId": null
+    },
+    {
+      "id": "TF11",
+      "class": "Piano",
+      "type": "home_privat_dalam_kota",
+      "amount": 350000,
+      "teacherId": null
+    },
+    {
+      "id": "TF12",
+      "class": "Bass",
+      "type": "home_privat_dalam_kota",
+      "amount": 350000,
+      "teacherId": null
+    },
+    {
+      "id": "TF13",
+      "class": "Drum",
+      "type": "home_privat_luar_kota",
+      "amount": 500000,
+      "teacherId": null
+    },
+    {
+      "id": "TF14",
+      "class": "Vokal",
+      "type": "home_privat_luar_kota",
+      "amount": 500000,
+      "teacherId": null
+    },
+    {
+      "id": "TF15",
+      "class": "Biola",
+      "type": "home_privat_luar_kota",
+      "amount": 500000,
+      "teacherId": null
+    },
+    {
+      "id": "TF16",
+      "class": "Gitar",
+      "type": "home_privat_luar_kota",
+      "amount": 500000,
+      "teacherId": null
+    },
+    {
+      "id": "TF17",
+      "class": "Piano",
+      "type": "home_privat_luar_kota",
+      "amount": 500000,
+      "teacherId": null
+    },
+    {
+      "id": "TF18",
+      "class": "Bass",
+      "type": "home_privat_luar_kota",
+      "amount": 500000,
+      "teacherId": null
+    }
+  ],
   "classRules": [
     {
       "id": "CR1",
@@ -78,9 +207,9 @@
     {
       "username": "Admin",
       "name": "Admin Demo",
-      "passwordHash": "scrypt:e0a33b23b748bcfb669fa988cdeb91a3:9083ed5983f9011d6237aa21cc59ea70694a2fa010493f2c733cdc38552b6330208663df0d74736f6c4c8dc71d1a07993df0e65b86855bdb97a7efd60aebc4f7",
+      "passwordHash": "scrypt:0008528d16bfef7a743d4f256a04e9d2:e3fe80dfc9781c3a800003b282faa2c754ba8e2db63d4abbf49be7e0d14d8fb29c0fb3ab3c86f21abadbd7c08b2925855c92a29621c59b3adb8c166e6a526939",
       "securityQuestion": "Apa warna favorit admin demo?",
-      "securityAnswerHash": "scrypt:4b489fa2e8c705d337761b6b21e4896c:2e5055d0fcc47ec4477f1b2e76a634291ef4f7ad0c6c3b66fbb6fb70c7465a17ea69792e91112c61810eb50583d6e0c7f69497d8bc138d0d6345ee2cafea2337"
+      "securityAnswerHash": "scrypt:9bd3a2286564926a561d9ce410870bb2:7d82fa136cbb3e8eb1e0ea6eeb447cf964ca7d947f5a67fad5c847de192f0a7f0218cbc43b2d138ea2f4a26b2e3f92eccbbff8b8092d2f83f7a91710ca007e1a"
     }
   ],
   "teachers": [

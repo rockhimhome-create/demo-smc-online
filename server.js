@@ -102,6 +102,30 @@ function seed() {
       adminSalary: 2000000,
       rooms: ['Ruangan A', 'Ruangan B', 'Ruangan C', 'Ruangan D', 'Ruangan E', 'Ruangan F'],
     },
+    // Daftar tarif (Butir 5): satu baris per Kelas + Jenis; teacherId null =
+    // tarif umum kelas itu, terisi = tarif khusus guru itu di kombinasi tsb.
+    // Seed disamakan dengan tarif lama supaya tagihan contoh tidak berubah:
+    // Reguler 275.000 (Biola 350.000), HP dalam kota 350.000, HP luar 500.000.
+    tariffList: [
+      { id: 'TF01', class: 'Drum', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF02', class: 'Vokal', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF03', class: 'Biola', type: 'reguler', amount: 350000, teacherId: null },
+      { id: 'TF04', class: 'Gitar', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF05', class: 'Piano', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF06', class: 'Bass', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF07', class: 'Drum', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF08', class: 'Vokal', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF09', class: 'Biola', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF10', class: 'Gitar', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF11', class: 'Piano', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF12', class: 'Bass', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF13', class: 'Drum', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF14', class: 'Vokal', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF15', class: 'Biola', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF16', class: 'Gitar', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF17', class: 'Piano', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF18', class: 'Bass', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+    ],
     classRules: [
       { id: 'CR1', class: 'Biola', teacherId: 'T05', mode: 'percent', value: 75 },
       // Guru-owner (aturan Rupiah Rp250.000/murid, seperti aturan owner di aplikasi asli).
@@ -238,6 +262,17 @@ function loadDb() {
     // Aturan lama tanpa id: beri id supaya bisa diubah/dihapus.
     d.classRules.forEach((r, i) => { if (!r.id) r.id = 'CR' + (i + 1); });
     d.hpRules.forEach((r, i) => { if (!r.id) r.id = 'HR' + (i + 1); });
+    // Daftar tarif (Butir 5): data lama tanpa tariffList dibangun dari tarif
+    // lama (settings.tariffs) supaya angkanya sama; data yang tariffList-nya
+    // sudah ada (termasuk yang sengaja dikosongkan admin) dibiarkan apa adanya
+    // — fallback tarif bawaan tetap berlaku bila tidak ada baris yang cocok.
+    if (!Array.isArray(d.tariffList)) d.tariffList = buildTariffListFromLegacy(d.settings && d.settings.tariffs);
+    d.tariffList.forEach((r, i) => {
+      if (!r.id) r.id = 'TF' + (i + 1);
+      if (!r.teacherId) r.teacherId = null;
+      r.amount = Number(r.amount) || 0;
+    });
+    if (!d.settings.tariffs) d.settings.tariffs = { regular: 275000, biola: 350000, hp_dalam: 350000, hp_luar: 500000 };
     d.finance = d.finance || { openingCash: 0, openingBank: 0 };
     d.bankFee = d.bankFee || { mode: 'rupiah', value: 0, effectiveFrom: null };
     d.bankFeeCharges = d.bankFeeCharges || {};
@@ -306,12 +341,77 @@ function requireAuth(req, res) {
   if (!s) { send(res, 401, { ok: false, error: 'Belum masuk. Silakan login dulu.' }); return null; }
   return s;
 }
+// ---------- daftar tarif baru (Butir 5) ----------
+// Tarif bawaan lama — dipakai hanya bila tidak ada baris daftar yang cocok.
+const LEGACY_TARIFFS = { regular: 275000, biola: 350000, hp_dalam: 350000, hp_luar: 500000 };
+function legacyTariffFor(cls, type) {
+  const t = { ...LEGACY_TARIFFS, ...((db.settings && db.settings.tariffs) || {}) };
+  if (cls === 'Biola' && type === 'reguler') return Number(t.biola) || LEGACY_TARIFFS.biola;
+  if (type === 'home_privat_dalam_kota') return Number(t.hp_dalam) || LEGACY_TARIFFS.hp_dalam;
+  if (type === 'home_privat_luar_kota') return Number(t.hp_luar) || LEGACY_TARIFFS.hp_luar;
+  return Number(t.regular) || LEGACY_TARIFFS.regular;
+}
+// Bangun daftar tarif awal dari tarif lama (dipakai seed data lama / migrasi).
+function buildTariffListFromLegacy(old) {
+  const t = { ...LEGACY_TARIFFS, ...(old || {}) };
+  const rows = [];
+  let n = 0;
+  for (const type of ['reguler', 'home_privat_dalam_kota', 'home_privat_luar_kota']) {
+    for (const cls of CLASSES) {
+      n++;
+      const amount = type === 'reguler' ? (cls === 'Biola' ? t.biola : t.regular) : (type === 'home_privat_dalam_kota' ? t.hp_dalam : t.hp_luar);
+      rows.push({ id: 'TF' + String(n).padStart(2, '0'), class: cls, type, amount: Number(amount) || 0, teacherId: null });
+    }
+  }
+  return rows;
+}
+// Urutan pencarian tarif: (1) baris Kelas+Jenis+Guru, (2) baris Kelas+Jenis
+// tanpa guru, (3) tarif bawaan lama.
+function lookupTariff(cls, type, teacherId) {
+  const list = db.tariffList || [];
+  if (teacherId) {
+    const specific = list.find(x => x.class === cls && x.type === type && x.teacherId === teacherId);
+    if (specific) return Number(specific.amount) || 0;
+  }
+  const general = list.find(x => x.class === cls && x.type === type && !x.teacherId);
+  if (general) return Number(general.amount) || 0;
+  return legacyTariffFor(cls, type);
+}
 function tariffFor(enr) {
-  const t = db.settings.tariffs;
-  if (enr.class === 'Biola') return t.biola;
-  if (enr.type === 'home_privat_dalam_kota') return t.hp_dalam;
-  if (enr.type === 'home_privat_luar_kota') return t.hp_luar;
-  return t.regular;
+  return lookupTariff(enr.class, enr.type, enr.teacherId);
+}
+// Tampilan baris tarif untuk API (nama guru + penanda bila gurunya sudah
+// dihapus / tidak lagi mengajar kelas itu — barisnya tetap tampil, tidak crash).
+function tariffListView() {
+  return (db.tariffList || []).map(r => {
+    const t = db.teachers.find(x => x.id === r.teacherId);
+    return {
+      ...r,
+      teacherName: r.teacherId ? (t ? t.name : '(guru dihapus)') : '',
+      teacherNig: r.teacherId ? (t ? t.nig : '') : '',
+      teacherMissing: !!r.teacherId && !t,
+      teacherStale: !!r.teacherId && !!t && !t.classes.includes(r.class),
+    };
+  });
+}
+// Validasi isian satu baris tarif (dipakai tambah & ubah).
+function validateTariffInput(body, existingId) {
+  const cls = body.class;
+  if (!CLASSES.includes(cls)) return { error: 'Kelas tidak dikenal.' };
+  const type = body.type;
+  if (!['reguler', 'home_privat_dalam_kota', 'home_privat_luar_kota'].includes(type)) return { error: 'Jenis tarif tidak dikenal.' };
+  const amount = Number(body.amount);
+  if (isNaN(amount) || amount <= 0) return { error: 'Tarif harus lebih dari 0.' };
+  const teacherId = body.teacherId ? String(body.teacherId) : null;
+  let teacher = null;
+  if (teacherId) {
+    teacher = db.teachers.find(x => x.id === teacherId);
+    if (!teacher) return { error: 'Guru tidak ditemukan.' };
+    if (!teacher.classes.includes(cls)) return { error: `Guru ${teacher.name} tidak mengajar kelas ${cls}.` };
+  }
+  const dup = (db.tariffList || []).find(x => x.class === cls && x.type === type && (x.teacherId || null) === teacherId && x.id !== existingId);
+  if (dup) return { error: `Tarif ${cls} (${type === 'reguler' ? 'Reguler' : type === 'home_privat_dalam_kota' ? 'Home Privat Dalam Kota' : 'Home Privat Luar Kota'})${teacher ? ` untuk ${teacher.name}` : ''} sudah ada.` };
+  return { cls, type, amount: Math.round(amount), teacherId, teacher };
 }
 function isOwner(teacherId) {
   return (db.owners || []).some(o => o.teacherId === teacherId);
@@ -794,7 +894,7 @@ function billingForMonth(month) {
     const status = cur.remaining === 0 ? 'lunas' : (month < now ? 'tunggakan' : 'belum');
     return {
       ...b,
-      tariffDiscount: discountedTariffFor({ class: b.class, type: b.type }),
+      tariffDiscount: discountedTariffFor({ class: b.class, type: b.type, teacherId: b.teacherId }),
       paid: cur.paid, creditApplied: cur.creditApplied, remaining: cur.remaining, status,
       arrears: led.arrears, arrearsMonths: led.arrearsMonths, firstArrearsMonth: led.firstArrearsMonth,
       totalDue: led.arrears + cur.remaining,
@@ -957,7 +1057,7 @@ async function handleApi(req, res, url) {
       ok: true, month,
       user: { username: user.username, name: user.name, hasSecurityQuestion: !!user.securityQuestion },
       students: db.students, teachers: db.teachers.map(teacherView),
-      settings: db.settings, classRules: db.classRules, hpRules: db.hpRules, owners: ownersView(),
+      settings: db.settings, classRules: db.classRules, hpRules: db.hpRules, tariffList: tariffListView(), owners: ownersView(),
       dashboard: {
         month,
         studentsActive: db.students.filter(x => x.active).length,
@@ -1070,7 +1170,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       return send(res, 200, { ok: true, removedStudents: taught, cleanedEnrollments });
     }
   }
-  if (p === '/api/settings' && req.method === 'GET') return send(res, 200, { ok: true, settings: db.settings, classRules: db.classRules, hpRules: db.hpRules, owners: ownersView() });
+  if (p === '/api/settings' && req.method === 'GET') return send(res, 200, { ok: true, settings: db.settings, classRules: db.classRules, hpRules: db.hpRules, tariffList: tariffListView(), owners: ownersView() });
   if (p === '/api/settings' && req.method === 'POST') {
     const name = (body.schoolName || '').trim();
     if (!name) return send(res, 400, { ok: false, error: 'Nama sekolah wajib diisi.' });
@@ -1153,7 +1253,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (isNaN(value) || value <= 0) return { error: 'Nilai pembagian harus lebih dari 0.' };
     if (mode === 'percent' && value > 100) return { error: 'Persen tidak boleh lebih dari 100%.' };
     if (mode === 'rupiah') {
-      const tariff = cls === 'Biola' ? db.settings.tariffs.biola : db.settings.tariffs.regular;
+      const tariff = lookupTariff(cls, 'reguler', teachers[0].id);
       if (value > tariff) return { error: `Nominal melebihi tarif kelas ${cls} (${RUPIAH(tariff)}).` };
     }
     return { cls, teachers, mode, value };
@@ -1174,7 +1274,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     }
     const amount = Number(body.teacherAmount);
     if (isNaN(amount) || amount <= 0) return { error: 'Bagian guru harus lebih dari 0.' };
-    const tariff = location === 'dalam' ? db.settings.tariffs.hp_dalam : db.settings.tariffs.hp_luar;
+    const tariff = lookupTariff(cls, location === 'luar' ? 'home_privat_luar_kota' : 'home_privat_dalam_kota', teachers[0].id);
     if (amount > tariff) return { error: `Bagian guru melebihi tarif Home Privat ${location} kota (${RUPIAH(tariff)}).` };
     return { cls, teachers, location, teacherAmount: amount, tariff };
   }
@@ -1232,29 +1332,73 @@ function syncOwnerLink(teacherId, wantOwner) {
       return send(res, 200, { ok: true });
     }
   }
-  // ----- tarif & pembagian (Pengaturan) -----
-  if (p === '/api/settings/pricing' && req.method === 'POST') {
-    const t = body.tariffs || {};
-    const tariffs = {
-      regular: Number(t.regular), biola: Number(t.biola),
-      hp_dalam: Number(t.hp_dalam), hp_luar: Number(t.hp_luar),
-    };
-    if (Object.values(tariffs).some(v => isNaN(v) || v <= 0)) return send(res, 400, { ok: false, error: 'Semua tarif harus lebih dari 0.' });
-    const discountPercent = Number(body.discountPercent);
-    const teacherPercent = Number(body.teacherPercent);
-    const ownerPercent = Number(body.ownerPercent);
-    const adminSalary = Number(body.adminSalary);
-    if (isNaN(discountPercent) || discountPercent < 0 || discountPercent >= 100) return send(res, 400, { ok: false, error: 'Diskon harus 0–100%.' });
-    if (isNaN(teacherPercent) || teacherPercent < 0 || teacherPercent > 100) return send(res, 400, { ok: false, error: 'Persen guru harus 0–100%.' });
-    if (isNaN(ownerPercent) || ownerPercent < 0 || ownerPercent > 100) return send(res, 400, { ok: false, error: 'Persen owner harus 0–100%.' });
-    if (isNaN(adminSalary) || adminSalary < 0) return send(res, 400, { ok: false, error: 'Gaji admin harus 0 atau lebih.' });
-    db.settings.tariffs = tariffs;
-    db.settings.discountPercent = discountPercent;
-    db.settings.teacherPercent = teacherPercent;
-    db.settings.ownerPercent = ownerPercent;
-    db.settings.adminSalary = Math.round(adminSalary);
+  // ----- daftar tarif (Butir 5) -----
+  // Baris tarif khusus guru yang gurunya dihapus / berhenti mengajar kelas
+  // itu TIDAK dihapus otomatis: baris tetap tampil apa adanya (nama guru
+  // jadi "(guru dihapus)" / berlabel tidak lagi mengajar) dan tidak crash.
+  if (p === '/api/tariffs' && req.method === 'GET') return send(res, 200, { ok: true, tariffs: tariffListView(), discountPercent: db.settings.discountPercent });
+  if (p === '/api/tariffs' && req.method === 'POST') {
+    const v = validateTariffInput(body, null);
+    if (v.error) return send(res, 400, { ok: false, error: v.error });
+    const row = { id: newId(), class: v.cls, type: v.type, amount: v.amount, teacherId: v.teacherId };
+    db.tariffList.push(row);
     saveDb(db);
-    return send(res, 200, { ok: true, settings: db.settings });
+    return send(res, 200, { ok: true, tariff: tariffListView().find(x => x.id === row.id) });
+  }
+  const tariffMatch = p.match(/^\/api\/tariffs\/([A-Za-z0-9]+)$/);
+  if (tariffMatch) {
+    const r = db.tariffList.find(x => x.id === tariffMatch[1]);
+    if (!r) return send(res, 404, { ok: false, error: 'Tarif tidak ditemukan.' });
+    if (req.method === 'PUT') {
+      const v = validateTariffInput(body, r.id);
+      if (v.error) return send(res, 400, { ok: false, error: v.error });
+      r.class = v.cls; r.type = v.type; r.amount = v.amount; r.teacherId = v.teacherId;
+      saveDb(db);
+      return send(res, 200, { ok: true, tariff: tariffListView().find(x => x.id === r.id) });
+    }
+    if (req.method === 'DELETE') {
+      db.tariffList = db.tariffList.filter(x => x.id !== r.id);
+      saveDb(db);
+      return send(res, 200, { ok: true });
+    }
+  }
+  // ----- tarif & pembagian (Pengaturan) -----
+  // Tiap isian opsional: form Tarif baru hanya mengirim discountPercent,
+  // form Pembagian Gaji hanya mengirim persen/gaji admin, form lama yang
+  // mengirim semuanya tetap jalan. settings.tariffs lama dipertahankan
+  // sebagai fallback bila daftar tarif tidak punya baris yang cocok.
+  if (p === '/api/settings/pricing' && req.method === 'POST') {
+    if (body.tariffs !== undefined) {
+      const t = body.tariffs || {};
+      const tariffs = {
+        regular: Number(t.regular), biola: Number(t.biola),
+        hp_dalam: Number(t.hp_dalam), hp_luar: Number(t.hp_luar),
+      };
+      if (Object.values(tariffs).some(v => isNaN(v) || v <= 0)) return send(res, 400, { ok: false, error: 'Semua tarif harus lebih dari 0.' });
+      db.settings.tariffs = tariffs;
+    }
+    if (body.discountPercent !== undefined) {
+      const discountPercent = Number(body.discountPercent);
+      if (isNaN(discountPercent) || discountPercent < 0 || discountPercent >= 100) return send(res, 400, { ok: false, error: 'Diskon harus 0–100%.' });
+      db.settings.discountPercent = discountPercent;
+    }
+    if (body.teacherPercent !== undefined) {
+      const teacherPercent = Number(body.teacherPercent);
+      if (isNaN(teacherPercent) || teacherPercent < 0 || teacherPercent > 100) return send(res, 400, { ok: false, error: 'Persen guru harus 0–100%.' });
+      db.settings.teacherPercent = teacherPercent;
+    }
+    if (body.ownerPercent !== undefined) {
+      const ownerPercent = Number(body.ownerPercent);
+      if (isNaN(ownerPercent) || ownerPercent < 0 || ownerPercent > 100) return send(res, 400, { ok: false, error: 'Persen owner harus 0–100%.' });
+      db.settings.ownerPercent = ownerPercent;
+    }
+    if (body.adminSalary !== undefined) {
+      const adminSalary = Number(body.adminSalary);
+      if (isNaN(adminSalary) || adminSalary < 0) return send(res, 400, { ok: false, error: 'Gaji admin harus 0 atau lebih.' });
+      db.settings.adminSalary = Math.round(adminSalary);
+    }
+    saveDb(db);
+    return send(res, 200, { ok: true, settings: db.settings, tariffList: tariffListView() });
   }
 
   // ----- murid -----
@@ -1726,7 +1870,18 @@ function syncOwnerLink(teacherId, wantOwner) {
     const t = db.teachers.find(x => x.id === pay.teacherId) || {};
     const vt = pay.viaTeacherId ? (db.teachers.find(x => x.id === pay.viaTeacherId) || {}) : null;
     const pair = pay.pairId ? (db.payments.find(x => x.id === pay.pairId) || null) : null;
-    return send(res, 200, { ok: true, payment: pay, student: st, teacher: t, viaTeacher: vt, school: db.settings, pair });
+    // Baris lain dalam satu pembayaran gabungan (periode yang sama — bila
+    // bayar dobel, bulan depan memakai groupCode yang sama tapi tampil di
+    // kwitansi pasangannya sendiri lewat pair, bukan di sini).
+    let group = null;
+    if (pay.groupCode) {
+      group = db.payments.filter(x => x.groupCode === pay.groupCode && x.period === pay.period).map(x => {
+        const gs = db.students.find(v => v.id === x.studentId) || {};
+        const gt = db.teachers.find(v => v.id === x.teacherId) || {};
+        return { id: x.id, receipt: x.receipt, studentId: x.studentId, studentName: gs.name || '(murid dihapus)', studentNim: gs.nim || '', class: x.class, teacherName: gt.name || '', amount: x.amount, method: x.method, date: x.date, period: x.period };
+      });
+    }
+    return send(res, 200, { ok: true, payment: pay, student: st, teacher: t, viaTeacher: vt, school: db.settings, pair, group });
   }
   // Ubah pembayaran: kelas divalidasi terhadap pendaftaran murid (seperti
   // saat buat); nomor kwitansi tidak berubah. Mengubah nominal/kelas/tanggal
@@ -2274,6 +2429,20 @@ function syncOwnerLink(teacherId, wantOwner) {
     saveDb(db);
     return send(res, 200, { ok: true });
   }
+  // Hapus satu absensi jadwal (berdasarkan tanggal + slotKey). Record
+  // absensi jadwal tidak punya id, jadi dihapus lewat query. Kuota dan
+  // rekap dihitung ulang dari db.attendance, jadi penghapusan otomatis
+  // mengembalikan kuota pertemuan murid itu.
+  if (p === '/api/attendance' && req.method === 'DELETE') {
+    const date = url.searchParams.get('date') || '';
+    const slotKey = url.searchParams.get('slotKey') || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !slotKey) return send(res, 400, { ok: false, error: 'Tanggal dan slot jadwal wajib diisi.' });
+    const before = db.attendance.length;
+    db.attendance = db.attendance.filter(a => !(a.date === date && a.slotKey === slotKey));
+    if (db.attendance.length === before) return send(res, 404, { ok: false, error: 'Absensi tidak ditemukan.' });
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
   // Hapus satu absensi manual (berdasarkan id record).
   const attDelMatch = p.match(/^\/api\/attendance\/([A-Za-z0-9-]+)$/);
   if (attDelMatch && req.method === 'DELETE') {
@@ -2421,6 +2590,14 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!title || !message) return send(res, 400, { ok: false, error: 'Judul dan isi pengumuman wajib diisi.' });
     let targets = [];
     if (body.scope === 'class' && body.className) targets = db.students.filter(s => s.active && s.enrollments.some(e => e.class === body.className));
+    else if (body.scope === 'teacher' && body.teacherId) {
+      // "Satu Guru" = SEMUA MURID yang diajar guru itu (semua kelas yang
+      // diajarnya), masing-masing satu kali. Pesan TIDAK dikirim ke guru.
+      const t = db.teachers.find(x => x.id === body.teacherId);
+      if (!t) return send(res, 400, { ok: false, error: 'Guru tidak ditemukan.' });
+      const ids = new Set(db.students.filter(s => s.active && s.enrollments.some(e => e.teacherId === body.teacherId)).map(s => s.id));
+      targets = db.students.filter(s => ids.has(s.id));
+    }
     else if (body.scope === 'manual' && Array.isArray(body.studentIds)) targets = db.students.filter(s => body.studentIds.includes(s.id));
     else targets = db.students.filter(s => s.active);
     db.counters.broadcast += 1;

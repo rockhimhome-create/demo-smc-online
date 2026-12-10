@@ -285,6 +285,31 @@ Catatan: sinkronisasi libur nasional tidak berubah kodenya; di VM ini
 pengambilan dari sumber internet gagal (404), jadi perlu diverifikasi
 ulang di Railway.
 
+## Butir 6 — Pembagian Gaji jadi tab sendiri di Pengaturan (2026-12-10)
+
+Pengaturan kini punya 4 tab: Akun & Sekolah | Tarif | **Pembagian Gaji** |
+Owner. Semua pengaturan pembagian gaji yang dulu tersebar kini berkumpul
+di tab Pembagian Gaji: persen guru umum (50%), persen guru-owner (90,09%),
+gaji admin (Rp2.000.000/bulan) dengan popup "Ubah Pembagian Gaji", plus
+daftar aturan "Pembagian per Kelas & Guru" (mode Rupiah/Persen + pratinjau)
+dan aturan "Home Privat — Tarif & Pembagian per Guru", masing-masing dengan
+tombol Tambah/Ubah/Hapus (hapus tetap `confirm()` native). Tab Tarif kini
+hanya berisi Daftar Tarif + Diskon (form Diskon tetap memakai endpoint
+`/api/settings/pricing` yang parsial). Menu Penggajian tetap berisi
+perhitungan, Bayar Gaji, dan slip (tab Reguler/Home Privat/Slip Gaji/
+Riwayat); panel aturannya diganti kartu tautan ke Pengaturan →
+Pembagian Gaji. Nilai bawaan dan aturan contoh sudah sama dengan aplikasi
+asli (Biola 75% untuk Yusuf Hamdani; Rp250.000/murid untuk guru-owner
+Rina Hartati dan Agus Salim; Home Privat Piano Rina dalam kota Rp175.000
+dari Rp350.000, luar kota Rp300.000 dari Rp500.000 — angka-angka itu sama
+dengan aturan Angga di aplikasi asli, karena demo hanya punya satu guru
+Piano; aturan Home Privat Rp325.000 untuk guru-owner Piano seperti Fonso
+tidak punya padanan guru kedua di demo). Diuji lokal di server uji port
+8092 (DATA_DIR sementara): 53 cek API + 36 cek UI Playwright + 8 cek
+CRUD aturan lewat UI, 0 gagal; visual 390px dan 1280px tanpa horizontal
+overflow dokumen (tabel Home Privat di 390px menggulir di dalam kartu,
+seperti tabel lain di demo).
+
 ## Yang disederhanakan / belum ada (vs aplikasi asli)
 
 - Satu akun admin bersama (tidak ada akun per staf).
