@@ -24,7 +24,7 @@ const matchPerson = (q, name, nim, phone) => {
   return (name || '').toLowerCase().includes(qq) || (nim || '').toLowerCase().includes(qq) || (qd.length >= 3 && normDigits(phone).includes(qd));
 };
 
-const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', tarifTab: 'reguler', finKind: 'all', finTab: 'ringkasan', _followupCount: null, _schedByClass: null };
+const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', billFilter: 'semua', tarifTab: 'reguler', finKind: 'all', finTab: 'ringkasan', _followupCount: null, _schedByClass: null };
 const BILL_SORTS = [['sisa', 'Sisa Tagihan Terbesar'], ['abjad', 'Abjad'], ['nim', 'Nomor NIM'], ['terbaru', 'Transaksi Terbaru']];
 const HIST_SORTS = [['terbaru', 'Transaksi Terbaru'], ['terlama', 'Transaksi Terlama'], ['smc', 'Nomor Kwitansi (SMC)']];
 
@@ -294,16 +294,16 @@ async function renderBeranda() {
   S._dash = j;
   $('#dash').innerHTML = `
     <div class="lv-stats">
-      <div class="lv-stat"><div class="ic lv-ic-violet">${icMusic}</div><div class="lbl">Murid Aktif</div><div class="num">${j.studentsActive} / ${j.studentsTotal}</div><div class="sub">murid terdaftar</div></div>
-      <div class="lv-stat"><div class="ic lv-ic-blue">${icUsers}</div><div class="lbl">Guru</div><div class="num">${j.teachers}</div><div class="sub">pengajar</div></div>
-      <div class="lv-stat"><div class="ic lv-ic-green">${icUp}</div><div class="lbl">Pemasukan ${S.month}</div><div class="num">${rp(j.incomeTotal)}</div><div class="sub">uang masuk bulan ini</div></div>
-      <div class="lv-stat grad"><div class="ic">${icCard}</div><div class="lbl">Saldo Kas</div><div class="num">${rp(j.balance)}</div><div class="sub">Tunai ${rp(j.tunai)} · Rekening ${rp(j.rekening)}</div></div>
+      <div class="lv-stat" data-goto="murid"><div class="ic lv-ic-violet">${icMusic}</div><div class="lbl">Murid Aktif</div><div class="num">${j.studentsActive} / ${j.studentsTotal}</div><div class="sub">murid terdaftar</div></div>
+      <div class="lv-stat" data-goto="guru"><div class="ic lv-ic-blue">${icUsers}</div><div class="lbl">Guru</div><div class="num">${j.teachers}</div><div class="sub">pengajar</div></div>
+      <div class="lv-stat" data-goto="keuangan-pemasukan"><div class="ic lv-ic-green">${icUp}</div><div class="lbl">Pemasukan ${S.month}</div><div class="num">${rp(j.incomeTotal)}</div><div class="sub">uang masuk bulan ini</div></div>
+      <div class="lv-stat grad" data-goto="keuangan-saldo"><div class="ic">${icCard}</div><div class="lbl">Saldo Kas</div><div class="num">${rp(j.balance)}</div><div class="sub">Tunai ${rp(j.tunai)} · Rekening ${rp(j.rekening)}</div></div>
     </div>
     <div class="lv-row">
       <div class="lv-card"><h3>Keuangan ${S.month}</h3>
-        <div class="lv-line"><div class="ic lv-ic-rose">${icDown}</div><div class="t"><b>Pengeluaran</b><span>total bulan ini</span></div><div class="v">${rp(j.expenseTotal)}</div></div>
-        <div class="lv-line"><div class="ic lv-ic-red">${icAlert}</div><div class="t"><b>Tunggakan</b><span>${j.arrearsCount} tagihan menunggak</span></div><div class="v">${rp(j.arrearsTotal)}</div></div>
-        <div class="lv-line"><div class="ic lv-ic-amber">${icDollar}</div><div class="t"><b>Gaji harus dibayar</b><span>dari total ${rp(j.payrollDue)}</span></div><div class="v">${rp(j.payrollRemaining)}</div></div>
+        <div class="lv-line" data-goto="keuangan-pengeluaran"><div class="ic lv-ic-rose">${icDown}</div><div class="t"><b>Pengeluaran</b><span>total bulan ini</span></div><div class="v">${rp(j.expenseTotal)}</div></div>
+        <div class="lv-line" data-goto="bayar-tunggakan"><div class="ic lv-ic-red">${icAlert}</div><div class="t"><b>Tunggakan</b><span>${j.arrearsCount} tagihan menunggak</span></div><div class="v">${rp(j.arrearsTotal)}</div></div>
+        <div class="lv-line" data-goto="penggajian"><div class="ic lv-ic-amber">${icDollar}</div><div class="t"><b>Gaji harus dibayar</b><span>dari total ${rp(j.payrollDue)}</span></div><div class="v">${rp(j.payrollRemaining)}</div></div>
       </div>
       <div class="lv-card"><h3>Cara mencoba demo ini</h3>
         <ol class="lv-howto">
@@ -316,6 +316,17 @@ async function renderBeranda() {
         </ol>
       </div>
     </div>`;
+  // Kartu & baris Beranda bisa diklik — buka menu yang bersangkutan.
+  const GOTO = {
+    murid: () => { S.muridTab = 'aktif'; go('murid'); },
+    guru: () => go('guru'),
+    'keuangan-pemasukan': () => { S.finTab = 'io'; S.finKind = 'income'; go('keuangan'); },
+    'keuangan-saldo': () => { S.finTab = 'ringkasan'; go('keuangan'); },
+    'keuangan-pengeluaran': () => { S.finTab = 'io'; S.finKind = 'expense'; go('keuangan'); },
+    'bayar-tunggakan': () => { S.payTab = 'bayar'; S.billFilter = 'tunggakan'; go('bayar'); },
+    penggajian: () => { S.paygTab = 'reguler'; go('penggajian'); },
+  };
+  document.querySelectorAll('#dash [data-goto]').forEach(el => el.onclick = () => { const fn = GOTO[el.dataset.goto]; if (fn) fn(); });
 }
 
 // ---------- Murid ----------
@@ -1749,10 +1760,10 @@ async function renderBayar() {
         </div>
       </div>
       <div class="fchips" style="margin-top:10px">
-        <button data-f="semua" class="on">Semua</button>
-        <button data-f="lunas">Sudah Bayar</button>
-        <button data-f="belum">Belum Bayar</button>
-        <button data-f="tunggakan">Tunggakan</button>
+        <button data-f="semua" class="${S.billFilter === 'semua' ? 'on' : ''}">Semua</button>
+        <button data-f="lunas" class="${S.billFilter === 'lunas' ? 'on' : ''}">Sudah Bayar</button>
+        <button data-f="belum" class="${S.billFilter === 'belum' ? 'on' : ''}">Belum Bayar</button>
+        <button data-f="tunggakan" class="${S.billFilter === 'tunggakan' ? 'on' : ''}">Tunggakan</button>
       </div>
       <div id="billList" style="margin-top:10px"><div class="skel">Memuat tagihan…</div></div>
     </div>`;
@@ -1913,7 +1924,6 @@ async function renderBayar() {
   }
   $('#payOpenBtn').onclick = () => openPaymentForm(payPreset ? payPreset.id : null, null);
   // ---- status tagihan ----
-  let billFilter = 'semua';
   let billRows = [];
   const loadBilling = async () => {
     $('#billMonthLabel').textContent = S.month;
@@ -1925,9 +1935,9 @@ async function renderBayar() {
   const drawBilling = () => {
     const q = $('#billQ').value.trim().toLowerCase();
     let rows = billRows.filter(r => {
-      if (billFilter === 'lunas' && r.status !== 'lunas') return false;
-      if (billFilter === 'belum' && r.status !== 'belum') return false;
-      if (billFilter === 'tunggakan' && r.status !== 'tunggakan') return false;
+      if (S.billFilter === 'lunas' && r.status !== 'lunas') return false;
+      if (S.billFilter === 'belum' && r.status !== 'belum') return false;
+      if (S.billFilter === 'tunggakan' && r.status !== 'tunggakan') return false;
       if (q && !matchPerson(q, r.studentName, r.nim, r.phone) && !r.class.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -1972,7 +1982,7 @@ async function renderBayar() {
     drawBilling();
   });
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
-    billFilter = b.dataset.f;
+    S.billFilter = b.dataset.f;
     document.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b));
     drawBilling();
   });

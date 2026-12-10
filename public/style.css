@@ -285,3 +285,9 @@ html.dark .lv-howto li{border-color:#0f172a}
      supaya kartu tidak meluber gara-gara satu nilai panjang. */
   .kv b{white-space:normal;overflow-wrap:anywhere;flex:1;min-width:0}
 }
+
+/* ---- Kartu & baris Beranda yang bisa diklik ---- */
+.lv-stat[data-goto],.lv-line[data-goto]{cursor:pointer}
+.lv-stat[data-goto]{transition:transform .15s,box-shadow .15s}
+.lv-stat[data-goto]:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(109,93,246,.20)}
+.lv-line[data-goto]:hover .v{color:var(--teal)}
