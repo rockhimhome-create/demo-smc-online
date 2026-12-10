@@ -249,31 +249,46 @@ $('#fgReset').onclick = async () => {
 // ---------- Beranda ----------
 async function renderBeranda() {
   const m = $('#main');
-  m.innerHTML = `<h2>Beranda</h2><p class="muted">Ringkasan ${S.month} — data contoh (fiktif).</p>
+  // Contoh gaya Learnova (sampel, hanya Beranda; data & fungsi tetap sama).
+  const hr = new Date().getHours();
+  const greet = hr >= 4 && hr < 11 ? 'Selamat pagi' : hr >= 11 && hr < 15 ? 'Selamat siang' : hr >= 15 && hr < 19 ? 'Selamat sore' : 'Selamat malam';
+  const ic = (p, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const icMusic = ic('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>');
+  const icUsers = ic('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>');
+  const icUp = ic('<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>');
+  const icCard = ic('<rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>');
+  const icDown = ic('<polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/>');
+  const icAlert = ic('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>');
+  const icDollar = ic('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>');
+  m.innerHTML = `<div class="lv-head"><h2>${greet}, Admin</h2><p class="muted">Ringkasan ${S.month} — data contoh (fiktif).</p></div>
     <div id="dash"><div class="skel">Memuat ringkasan…</div><div class="skel"></div><div class="skel"></div></div>`;
   // Pakai data bootstrap bila bulannya sama (tanpa permintaan tambahan).
   const j = (S._dash && S._dash.month === S.month) ? { ok: true, ...S._dash } : await api(`/api/dashboard?month=${S.month}`);
   if (!j.ok) { $('#dash').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
   S._dash = j;
   $('#dash').innerHTML = `
-    <div class="grid g3" style="margin-top:12px">
-      <div class="card"><div class="muted">Murid aktif</div><div class="big">${j.studentsActive} / ${j.studentsTotal}</div></div>
-      <div class="card"><div class="muted">Guru</div><div class="big">${j.teachers}</div></div>
-      <div class="card"><div class="muted">Pemasukan ${S.month}</div><div class="big">${rp(j.incomeTotal)}</div></div>
-      <div class="card"><div class="muted">Pengeluaran ${S.month}</div><div class="big">${rp(j.expenseTotal)}</div></div>
-      <div class="card"><div class="muted">Saldo kas</div><div class="big">${rp(j.balance)}</div><div class="muted">Tunai ${rp(j.tunai)} · Rekening ${rp(j.rekening)}</div></div>
-      <div class="card"><div class="muted">Tunggakan</div><div class="big">${rp(j.arrearsTotal)}</div><div class="muted">${j.arrearsCount} tagihan menunggak</div></div>
-      <div class="card"><div class="muted">Gaji harus dibayar</div><div class="big">${rp(j.payrollRemaining)}</div><div class="muted">dari total ${rp(j.payrollDue)}</div></div>
+    <div class="lv-stats">
+      <div class="lv-stat"><div class="ic lv-ic-violet">${icMusic}</div><div class="lbl">Murid Aktif</div><div class="num">${j.studentsActive} / ${j.studentsTotal}</div><div class="sub">murid terdaftar</div></div>
+      <div class="lv-stat"><div class="ic lv-ic-blue">${icUsers}</div><div class="lbl">Guru</div><div class="num">${j.teachers}</div><div class="sub">pengajar</div></div>
+      <div class="lv-stat"><div class="ic lv-ic-green">${icUp}</div><div class="lbl">Pemasukan ${S.month}</div><div class="num">${rp(j.incomeTotal)}</div><div class="sub">uang masuk bulan ini</div></div>
+      <div class="lv-stat grad"><div class="ic">${icCard}</div><div class="lbl">Saldo Kas</div><div class="num">${rp(j.balance)}</div><div class="sub">Tunai ${rp(j.tunai)} · Rekening ${rp(j.rekening)}</div></div>
     </div>
-    <div class="card"><b>Cara mencoba demo ini:</b>
-      <ol style="margin:8px 0 0 18px">
-        <li>Tambah murid baru di menu <b>Murid</b> (pilih kelas + guru), atau impor banyak murid lewat Excel/CSV.</li>
-        <li>Catat pembayaran di menu <b>Bayar</b> — coba bayar gabungan, bayar lewat guru, atau lampirkan bukti transfer.</li>
-        <li>Kirim pengumuman ke murid dari menu <b>Broadcast</b>.</li>
-        <li>Lihat jadwal &amp; tandai kehadiran di menu <b>Jadwal</b> / <b>Absensi</b>, termasuk tanggal merah.</li>
-        <li>Cek hitungan gaji guru di menu <b>Penggajian</b> dan saldo di <b>Keuangan</b>.</li>
-        <li>Coba <b>Lupa Password</b> di halaman masuk — pertanyaan keamanan sudah dibuat untuk akun demo.</li>
-      </ol>
+    <div class="lv-row">
+      <div class="lv-card"><h3>Keuangan ${S.month}</h3>
+        <div class="lv-line"><div class="ic lv-ic-rose">${icDown}</div><div class="t"><b>Pengeluaran</b><span>total bulan ini</span></div><div class="v">${rp(j.expenseTotal)}</div></div>
+        <div class="lv-line"><div class="ic lv-ic-red">${icAlert}</div><div class="t"><b>Tunggakan</b><span>${j.arrearsCount} tagihan menunggak</span></div><div class="v">${rp(j.arrearsTotal)}</div></div>
+        <div class="lv-line"><div class="ic lv-ic-amber">${icDollar}</div><div class="t"><b>Gaji harus dibayar</b><span>dari total ${rp(j.payrollDue)}</span></div><div class="v">${rp(j.payrollRemaining)}</div></div>
+      </div>
+      <div class="lv-card"><h3>Cara mencoba demo ini</h3>
+        <ol class="lv-howto">
+          <li>Tambah murid baru di menu <b>Murid</b> (pilih kelas + guru), atau impor banyak murid lewat Excel/CSV.</li>
+          <li>Catat pembayaran di menu <b>Bayar</b> — coba bayar gabungan, bayar lewat guru, atau lampirkan bukti transfer.</li>
+          <li>Kirim pengumuman ke murid dari menu <b>Broadcast</b>.</li>
+          <li>Lihat jadwal &amp; tandai kehadiran di menu <b>Jadwal</b> / <b>Absensi</b>, termasuk tanggal merah.</li>
+          <li>Cek hitungan gaji guru di menu <b>Penggajian</b> dan saldo di <b>Keuangan</b>.</li>
+          <li>Coba <b>Lupa Password</b> di halaman masuk — pertanyaan keamanan sudah dibuat untuk akun demo.</li>
+        </ol>
+      </div>
     </div>`;
 }
 

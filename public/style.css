@@ -170,3 +170,40 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
   body.print-slip #slipDoc,body.print-slip #slipDoc *{visibility:visible}
   body.print-slip #slipDoc{position:absolute;left:0;top:0;width:100%;max-width:none;margin:0;border:0}
 }
+
+/* ---- Contoh gaya Learnova di Beranda (sampel, hanya Beranda; fungsi & sistem tetap) ---- */
+.lv-head h2{font-size:24px;font-weight:800;letter-spacing:-.01em}
+.lv-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px}
+@media(max-width:1024px){.lv-stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.lv-stats{gap:10px}}
+.lv-stat{background:#fff;border:1px solid #eceafe;border-radius:18px;padding:16px;box-shadow:0 8px 24px rgba(109,93,246,.08)}
+.lv-stat .ic{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+.lv-stat .ic svg{width:20px;height:20px}
+.lv-stat .lbl{font-size:12px;color:#64748b;font-weight:600}
+.lv-stat .num{font-size:26px;font-weight:800;margin-top:2px;letter-spacing:-.01em}
+.lv-stat .sub{font-size:12px;color:#64748b;margin-top:2px}
+.lv-stat.grad{background:linear-gradient(135deg,#6d5df6,#9d7bff);border:0;color:#fff;box-shadow:0 12px 28px rgba(109,93,246,.35)}
+.lv-stat.grad .lbl,.lv-stat.grad .sub{color:#e6e2ff}
+.lv-stat.grad .ic{background:rgba(255,255,255,.18);color:#fff}
+.lv-ic-violet{background:#ede9fe;color:#6d5df6}
+.lv-ic-blue{background:#dbeafe;color:#1d4ed8}
+.lv-ic-green{background:#dcfce7;color:#166534}
+.lv-ic-rose{background:#ffe4e6;color:#be123c}
+.lv-ic-amber{background:#fef3c7;color:#92400e}
+.lv-ic-red{background:#fee2e2;color:#991b1b}
+.lv-row{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;margin-top:14px}
+@media(max-width:900px){.lv-row{grid-template-columns:1fr}}
+.lv-card{background:#fff;border:1px solid #eceafe;border-radius:18px;padding:18px;box-shadow:0 8px 24px rgba(109,93,246,.08)}
+.lv-card h3{font-size:16px;margin-bottom:10px}
+.lv-line{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #f1f5f9}
+.lv-line:last-child{border-bottom:0}
+.lv-line .ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.lv-line .ic svg{width:19px;height:19px}
+.lv-line .t{flex:1;min-width:0}
+.lv-line .t b{display:block;font-size:14px}
+.lv-line .t span{font-size:12px;color:#64748b}
+.lv-line .v{font-weight:800;font-size:15px;white-space:nowrap}
+.lv-howto{margin:8px 0 0 0;padding-left:0;list-style:none;counter-reset:lv}
+.lv-howto li{padding:8px 0 8px 30px;position:relative;font-size:14px;border-bottom:1px solid #f1f5f9;counter-increment:lv}
+.lv-howto li:last-child{border-bottom:0}
+.lv-howto li::before{content:counter(lv);position:absolute;left:0;top:8px;width:22px;height:22px;border-radius:8px;background:#ede9fe;color:#6d5df6;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
