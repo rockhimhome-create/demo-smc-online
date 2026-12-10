@@ -219,3 +219,47 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
   /* Ruang bawah supaya bar tidak menutupi konten terakhir. */
   .main{padding-bottom:78px}
 }
+
+/* ---- Mode gelap (dark mode): berlaku desktop & HP, pilihan tersimpan ---- */
+html.dark{--bg:#0f172a;--card:#1e293b;--ink:#f1f5f9;--mut:#94a3b8;--line:#334155;--teal:#14b8a6;--teal-d:#2dd4bf;--teal-soft:#134e4a;--side:#020617;--side2:#1e293b;--side-line:#1e293b}
+html.dark input,html.dark select,html.dark textarea{background:#0f172a;color:#e2e8f0;border-color:#334155}
+html.dark .btn.ghost{background:var(--card);color:var(--ink)}
+html.dark .topbar{background:var(--card)}
+html.dark .topbar button.logoutbtn{background:var(--card);color:var(--ink)}
+html.dark .topbar button.menubtn{background:#334155}
+html.dark .logincard{background:var(--card)}
+html.dark .hintbox{background:#451a03;border-color:#92400e;color:#fde68a}
+html.dark .hintbox b{color:#fcd34d}
+html.dark .codebox{background:#134e4a;border-color:var(--teal);color:#5eead4}
+html.dark .sortpop{background:var(--card)}
+html.dark .sortpop button{color:var(--ink)}
+html.dark .sortpop button:hover{background:#0f172a}
+html.dark .sortpop button.on{background:#134e4a;color:#5eead4}
+html.dark .chip{background:#0f172a}
+html.dark .statbtn{background:var(--card);color:var(--ink)}
+html.dark .receipt{background:var(--card)}
+html.dark .tabs button{background:var(--card)}
+html.dark .fchips button{background:var(--card);color:var(--ink)}
+html.dark .fchips button.on{background:var(--teal);border-color:var(--teal)}
+html.dark .modal-card{background:var(--card)}
+html.dark .badge{background:#134e4a;color:#5eead4}
+html.dark .badge.amber{background:#451a03;color:#fcd34d}
+html.dark .badge.red{background:#450a0a;color:#fca5a5}
+html.dark .badge.grey{background:#334155;color:#cbd5e1}
+html.dark .skel{background:linear-gradient(90deg,#1e293b 25%,#0f172a 50%,#1e293b 75%);background-size:200% 100%}
+html.dark .bottombar{background:var(--card)}
+html.dark .bottombar button{color:#94a3b8}
+html.dark .lv-stat{background:#1e293b;border-color:#334155;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+html.dark .lv-stat.grad{background:linear-gradient(135deg,#6d5df6,#9d7bff);border:0;color:#fff}
+html.dark .lv-stat.grad .lbl,html.dark .lv-stat.grad .sub{color:#e6e2ff}
+html.dark .lv-stat.grad .ic{background:rgba(255,255,255,.18);color:#fff}
+html.dark .lv-stat .lbl,html.dark .lv-stat .sub{color:#94a3b8}
+html.dark .lv-card{background:#1e293b;border-color:#334155;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+html.dark .lv-line{border-color:#0f172a}
+html.dark .lv-line .t span{color:#94a3b8}
+html.dark .lv-howto li{border-color:#0f172a}
+@media print{
+  html.dark{--bg:#fff;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--teal:#0d9488;--teal-d:#0f766e}
+  html.dark .lv-stat,html.dark .lv-card,html.dark .receipt,html.dark .modal-card,html.dark input,html.dark select,html.dark textarea{background:#fff!important}
+  html.dark .lv-stat.grad{background:linear-gradient(135deg,#6d5df6,#9d7bff)!important;color:#fff!important}
+}

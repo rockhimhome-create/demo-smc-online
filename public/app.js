@@ -230,6 +230,18 @@ $('#loginForm').addEventListener('submit', async e => {
   showApp();
 });
 $('#logoutBtn').onclick = async () => { await api('/api/logout', 'POST'); showLogin(); };
+// Mode gelap/terang: pilihan tersimpan di perangkat (localStorage).
+function applyTheme() {
+  const dark = document.documentElement.classList.contains('dark');
+  const b = $('#themeBtn');
+  if (b) b.textContent = dark ? '☀' : '☾';
+}
+$('#themeBtn').onclick = () => {
+  const dark = document.documentElement.classList.toggle('dark');
+  try { localStorage.setItem('smc-theme', dark ? 'dark' : 'light'); } catch (e) {}
+  applyTheme();
+};
+applyTheme();
 $('#menuBtn').onclick = () => { $('#sidebar').classList.add('open'); $('#overlay').classList.add('show'); };
 $('#sideClose').onclick = closeDrawer;
 $('#overlay').onclick = closeDrawer;
