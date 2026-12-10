@@ -26,6 +26,7 @@ const matchPerson = (q, name, nim, phone) => {
 
 const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', tarifTab: 'reguler', finKind: 'all', finTab: 'ringkasan', _followupCount: null, _schedByClass: null };
 const BILL_SORTS = [['sisa', 'Sisa Tagihan Terbesar'], ['abjad', 'Abjad'], ['nim', 'Nomor NIM'], ['terbaru', 'Transaksi Terbaru']];
+const HIST_SORTS = [['terbaru', 'Transaksi Terbaru'], ['terlama', 'Transaksi Terlama'], ['smc', 'Nomor Kwitansi (SMC)']];
 
 async function api(path, method, body) {
   const r = await fetch(path, {
@@ -1304,6 +1305,7 @@ async function renderJadwalTanggal() {
       <p class="muted">Tanggal merah dihitung libur tapi tetap tercatat hadir di absensi.</p>
       <div class="row" style="margin-top:8px">
         <div><label>Tahun sinkronisasi</label><input type="number" id="holYear" value="${new Date().getFullYear()}" min="2020" max="2035"></div>
+        <div><label>Bulan</label><select id="holMonth"><option value="all">Semua bulan</option>${['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'].map((nm, i) => `<option value="${String(i + 1).padStart(2, '0')}" ${i + 1 === new Date().getMonth() + 1 ? 'selected' : ''}>${nm}</option>`).join('')}</select></div>
         <div style="flex:0"><label>&nbsp;</label><button class="btn ghost" id="holSync">Sinkronkan Libur Nasional</button></div>
       </div>
       <div id="holMsg"></div>
@@ -1312,10 +1314,16 @@ async function renderJadwalTanggal() {
   const loadHol = async () => {
     const j = await api('/api/holidays');
     if (!j.ok) return;
-    $('#holList').innerHTML = j.holidays.length ? `<table><tr><th>Tanggal</th><th>Nama</th><th>Sumber</th><th></th></tr>
-      ${j.holidays.map(h => `<tr><td>${h.date}</td><td>${esc(h.name)}</td><td>${h.source === 'auto' ? '<span class="badge">diambil otomatis dari internet</span>' : '<span class="badge grey">manual</span>'}</td><td><button class="btn danger small" data-hol="${h.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada tanggal merah.</p>';
+    // Tampilan tetap per bulan: saring daftar menurut tahun + bulan yang dipilih.
+    const y = String($('#holYear').value || '');
+    const mo = $('#holMonth').value;
+    const list = j.holidays.filter(h => (!y || h.date.startsWith(y + '-')) && (mo === 'all' || h.date.slice(5, 7) === mo));
+    $('#holList').innerHTML = list.length ? `<table><tr><th>Tanggal</th><th>Nama</th><th>Sumber</th><th></th></tr>
+      ${list.map(h => `<tr><td>${h.date}</td><td>${esc(h.name)}</td><td>${h.source === 'auto' ? '<span class="badge">diambil otomatis dari internet</span>' : '<span class="badge grey">manual</span>'}</td><td><button class="btn danger small" data-hol="${h.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada tanggal merah pada periode ini.</p>';
     document.querySelectorAll('[data-hol]').forEach(b => b.onclick = async () => { await api(`/api/holidays/${b.dataset.hol}`, 'DELETE'); loadHol(); });
   };
+  $('#holYear').onchange = loadHol;
+  $('#holMonth').onchange = loadHol;
   // ---- Tambah Tanggal Merah (popup) ----
   const openHolidayForm = () => {
     openModal(`<h3>Tambah Tanggal Merah</h3>
@@ -1615,14 +1623,24 @@ async function renderBayar() {
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.payTab = b.dataset.tab; renderBayar(); });
   const box = $('#bayarTab');
   if (S.payTab === 'riwayat') {
+    if (!S.histSort) S.histSort = 'terbaru';
     box.innerHTML = `<div class="card">${monthPicker()}
-      <div class="row"><div><label style="margin-top:0">Cari nama / NIM / kelas</label><input id="histQ" placeholder="mis. Alya, SMC-0001, Piano"></div></div>
+      <div class="row"><div><label style="margin-top:0">Cari nama / NIM / kelas</label><input id="histQ" placeholder="mis. Alya, SMC-0001, Piano"></div>
+      <div id="histSortWrap" style="position:relative"><label style="margin-top:0">Urutkan</label><button class="btn ghost" id="histSortBtn" type="button" style="width:100%;text-align:left">⇅ Urutkan: ${(HIST_SORTS.find(([v]) => v === S.histSort) || HIST_SORTS[0])[1]}</button>
+        <div id="histSortPop" class="sortpop" hidden>
+          <div class="sortpop-title">Urutkan</div>
+          <div class="muted" style="font-size:12px;margin-bottom:6px">Urutan Riwayat</div>
+          ${HIST_SORTS.map(([v, l]) => `<button type="button" data-sort="${v}" class="${S.histSort === v ? 'on' : ''}"><span>${l}</span><span class="sortcheck">${S.histSort === v ? '✓' : ''}</span></button>`).join('')}
+        </div>
+      </div></div>
       <div id="histList"></div></div>`;
     const load = async () => {
       const j = await api(`/api/payments?month=${S.month}`);
       if (!j.ok) return;
       const q = $('#histQ').value.trim().toLowerCase();
-      const list = j.payments.filter(p => !q || p.studentName.toLowerCase().includes(q) || (p.studentNim || '').toLowerCase().includes(q) || p.class.toLowerCase().includes(q));
+      const srt = S.histSort || 'terbaru';
+      const list = j.payments.filter(p => !q || p.studentName.toLowerCase().includes(q) || (p.studentNim || '').toLowerCase().includes(q) || p.class.toLowerCase().includes(q))
+        .sort((a, b) => srt === 'smc' ? (a.receipt || '').localeCompare(b.receipt || '') : srt === 'terlama' ? ((a.date || '') + (a.receipt || '')).localeCompare((b.date || '') + (b.receipt || '')) : ((b.date || '') + (b.receipt || '')).localeCompare((a.date || '') + (a.receipt || '')));
       $('#histList').innerHTML = list.length ? `<table style="margin-top:10px">
         <tr><th>Kwitansi</th><th>Murid</th><th>Kelas</th><th>Nominal</th><th>Metode</th><th>Tanggal</th><th></th></tr>
         ${list.map(p => `<tr><td>${p.receipt}${p.groupCode ? `<br><span class="muted">${p.groupCode}</span>` : ''}</td><td>${esc(p.studentName)}<br><span class="muted">${p.studentNim}</span></td><td>${p.class}</td><td>${rp(p.amount)}</td><td>${p.method}</td><td>${p.date}</td><td>
@@ -1644,6 +1662,27 @@ async function renderBayar() {
     };
     bindMonth(load);
     $('#histQ').oninput = load;
+    // Kartu popup "Urutkan" riwayat (pola sama seperti Urutan Tagihan).
+    const hSortPop = $('#histSortPop'), hSortBtn = $('#histSortBtn');
+    const hOutside = e => { if (!$('#histSortWrap').contains(e.target)) hCloseSort(); };
+    const hCloseSort = () => { hSortPop.hidden = true; document.removeEventListener('click', hOutside, true); };
+    hSortBtn.onclick = e => {
+      e.stopPropagation();
+      const willOpen = hSortPop.hidden;
+      hSortPop.hidden = !willOpen;
+      if (willOpen) document.addEventListener('click', hOutside, true);
+      else document.removeEventListener('click', hOutside, true);
+    };
+    hSortPop.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => {
+      S.histSort = b.dataset.sort;
+      hSortBtn.textContent = `⇅ Urutkan: ${(HIST_SORTS.find(([v]) => v === S.histSort) || HIST_SORTS[0])[1]}`;
+      hSortPop.querySelectorAll('[data-sort]').forEach(x => {
+        x.classList.toggle('on', x === b);
+        x.querySelector('.sortcheck').textContent = x === b ? '✓' : '';
+      });
+      hCloseSort();
+      load();
+    });
     await load();
     return;
   }
@@ -2567,8 +2606,8 @@ function payCard(line, part) {
   });
   const viaReceived = viaReg.reduce((a, p) => a + p.teacherShare, 0);
   const smcDed = viaReg.reduce((a, p) => a + p.schoolShare, 0);
-  return `<div class="card">
-    <div class="row" style="justify-content:space-between"><b>${esc(line.teacherName)}</b><span class="badge">${line.nig}</span></div>
+  return `<div class="card" data-teacher="${esc(line.teacherName)}|${line.nig}">
+    <div class="row" style="justify-content:space-between"><b>${esc(line.teacherName)}</b><span>${line.remaining <= 0 ? '<span class="badge">Lunas</span>' : line.paid > 0 ? '<span class="badge amber">Dibayar sebagian</span>' : '<span class="badge red">Belum dibayar</span>'} <span class="badge grey">${line.nig}</span></span></div>
     <div class="kv"><span>Tagihan${part === 'hp' ? ' Home Privat' : ''} (${d.studentCount} murid)</span><b>${rp(d.basis)}</b></div>
     <div class="kv"><span>Gaji guru</span><b>${rp(d.salary)}</b></div>
     <div class="kv"><span>Bagian sekolah</span><b>${rp(d.schoolShare)}</b></div>
@@ -2622,6 +2661,7 @@ async function renderPenggajian() {
     const j = await api(`/api/payroll?month=${S.month}`);
     if (!j.ok) { box.innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
     const part = S.paygTab === 'hp' ? 'hp' : 'reg';
+    if (S.paygQ === undefined) S.paygQ = '';
     const cards = j.lines.map(l => payCard(l, part)).filter(Boolean).join('');
     box.innerHTML = `
       <div class="grid g3" style="margin-top:12px">
@@ -2630,15 +2670,33 @@ async function renderPenggajian() {
         <div class="card"><div class="muted">Gaji admin (tetap)</div><div class="big">${rp(j.admin.salary)}</div><div class="muted">Sisa: ${rp(j.admin.remaining)}</div></div>
       </div>
       <div class="card"><b>Aturan Gaji</b><p class="muted">Pembagian gaji (persen umum, persen owner, dan aturan per kelas &amp; guru / Home Privat) kini diatur di <b>Pengaturan &rarr; Pembagian Gaji</b>.</p><div style="margin-top:8px"><button class="btn small" id="gotoPayRulesBtn">Buka Pengaturan Pembagian Gaji</button></div></div>
-      ${cards || `<div class="card">Belum ada gaji guru ${part === 'hp' ? 'Home Privat' : 'Reguler'} pada bulan ${S.month} — belum ada murid aktif dengan jenis les ini.</div>`}
       ${part === 'reg' ? `<div class="card"><b>Gaji Admin</b>
         <div class="kv"><span>Gaji per bulan</span><b>${rp(j.admin.salary)}</b></div>
         <div class="kv"><span>Sudah dibayar</span><b>${rp(j.admin.paid)}</b></div>
         <div class="kv total"><span>Sisa</span><b>${rp(j.admin.remaining)}</b></div>
         ${j.admin.remaining > 0 ? `<div style="margin-top:8px"><button class="btn small" data-pay="admin">Bayar Gaji Admin</button></div>` : '<span class="badge">Lunas</span>'}
       </div>` : ''}
+      <div class="row" style="margin-top:12px"><div><label style="margin-top:0">Cari guru</label><input id="paygQ" placeholder="mis. Danu, SMC-G001" value="${esc(S.paygQ)}"></div></div>
+      <div id="paygCards">${cards || `<div class="card">Belum ada gaji guru ${part === 'hp' ? 'Home Privat' : 'Reguler'} pada bulan ${S.month} — belum ada murid aktif dengan jenis les ini.</div>`}</div>
+      <div id="paygNoMatch" class="card" hidden>Tidak ada guru yang cocok dengan pencarian.</div>
       <p class="muted">Gaji dihitung dari tagihan murid bulan berjalan, bukan dari uang yang sudah masuk. Pembayaran lewat guru (uang dipegang guru) mengurangi sisa gaji: bagian guru tercatat sudah diterima, bagian SMC menjadi potongan.</p>`;
     $('#gotoPayRulesBtn').onclick = () => { S.pengTab = 'gaji'; go('pengaturan'); };
+    // Pencarian guru: saring kartu guru (nama/NIG), status gaji terlihat
+    // langsung di tiap kartu (Lunas / Dibayar sebagian / Belum dibayar).
+    const applyPaygFilter = () => {
+      const q = ($('#paygQ').value || '').trim().toLowerCase();
+      S.paygQ = $('#paygQ').value || '';
+      let visible = 0;
+      document.querySelectorAll('#paygCards .card[data-teacher]').forEach(el => {
+        const hit = !q || (el.dataset.teacher || '').toLowerCase().includes(q);
+        el.style.display = hit ? '' : 'none';
+        if (hit) visible++;
+      });
+      const noMatch = $('#paygNoMatch');
+      if (noMatch) noMatch.hidden = !(q && visible === 0);
+    };
+    $('#paygQ').oninput = applyPaygFilter;
+    applyPaygFilter();
     document.querySelectorAll('[data-slip-teacher]').forEach(b => b.onclick = async () => {
       const j2 = await api(`/api/slips?month=${S.month}`);
       if (!j2.ok) return alert(j2.error);
