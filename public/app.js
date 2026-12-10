@@ -24,7 +24,7 @@ const matchPerson = (q, name, nim, phone) => {
   return (name || '').toLowerCase().includes(qq) || (nim || '').toLowerCase().includes(qq) || (qd.length >= 3 && normDigits(phone).includes(qd));
 };
 
-const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', tarifTab: 'reguler', finKind: 'all', finTab: 'ringkasan' };
+const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', tarifTab: 'reguler', finKind: 'all', finTab: 'ringkasan', _followupCount: null, _schedByClass: null };
 const BILL_SORTS = [['sisa', 'Sisa Tagihan Terbesar'], ['abjad', 'Abjad'], ['nim', 'Nomor NIM'], ['terbaru', 'Transaksi Terbaru']];
 
 async function api(path, method, body) {
@@ -306,9 +306,32 @@ async function renderStudentDetail(id) {
     if (!confirm(`Hapus murid ${s.name} (${s.nim})?`)) return;
     await api(`/api/students/${s.id}`, 'DELETE');
     await loadRefs();
+    S._followupCount = null;
     closeModal();
     renderMurid();
   };
+}
+// ---------- Jumlah murid di tiap tab Murid ----------
+// aktif/semua dihitung dari S.students; tindak lanjut dari
+// /api/students/followup (kriteria yang sama dengan isi tab itu) dan
+// di-cache selama halaman Murid tampil — dimuat ulang tiap ada
+// tambah/ubah/hapus murid (cache dikosongkan di sana).
+function updateMuridTabLabels() {
+  const tabs = document.querySelectorAll('#muridTabs button');
+  if (!tabs.length) return;
+  const aktif = S.students.filter(s => s.active).length;
+  const tindak = (S._followupCount === null || S._followupCount === undefined) ? null : S._followupCount;
+  tabs.forEach(b => {
+    if (b.dataset.tab === 'aktif') b.textContent = `Murid Aktif (${aktif})`;
+    else if (b.dataset.tab === 'semua') b.textContent = `Semua Murid SMC (${S.students.length})`;
+    else if (b.dataset.tab === 'tindak') b.textContent = tindak === null ? 'Nonaktif / Perlu Tindak Lanjut (…)' : `Nonaktif / Perlu Tindak Lanjut (${tindak})`;
+  });
+}
+async function refreshFollowupCount() {
+  if (S._followupCount !== null && S._followupCount !== undefined) return S._followupCount;
+  const j = await api('/api/students/followup');
+  if (j.ok) { S._followupCount = j.items.length; updateMuridTabLabels(); }
+  return S._followupCount;
 }
 async function renderMurid() {
   const m = $('#main');
@@ -333,6 +356,8 @@ async function renderMurid() {
     </div>
     <div id="studentList"><div class="skel">Memuat daftar murid…</div></div>`;
   document.querySelectorAll('#muridTabs button').forEach(b => b.onclick = () => { S.muridTab = b.dataset.tab; renderMurid(); });
+  updateMuridTabLabels();
+  refreshFollowupCount();
   $('#expXBtn').onclick = () => downloadFile('/api/students/export?format=xlsx', 'murid-smc.xlsx');
   $('#expCBtn').onclick = () => downloadFile('/api/students/export?format=csv', 'murid-smc.csv');
   $('#impBtn').onclick = () => openStudentImport();
@@ -358,6 +383,9 @@ async function renderMurid() {
       if (j.errors.length) html += `<div class="err">${j.errors.map(x => `Baris ${x.row}: ${esc(x.message)}`).join('<br>')}</div>`;
       msgEl.innerHTML = html;
       await loadRefs();
+      S._followupCount = null;
+      updateMuridTabLabels();
+      refreshFollowupCount();
       load();
     };
   };
@@ -367,6 +395,8 @@ async function renderMurid() {
     if (S.muridTab === 'tindak') {
       const j = await api('/api/students/followup');
       if (!j.ok) return;
+      S._followupCount = j.items.length;
+      updateMuridTabLabels();
       $('#studentList').innerHTML = j.items.length ? `<div class="card"><h3>Kelompok Khusus — Perlu Tindak Lanjut (${j.items.length} murid)</h3>
         ${j.items.map(it => `<div class="kv" style="display:block;padding:10px 0">
           <div><b>${esc(it.student.name)}</b> (${it.student.nim}) — ${it.reasons.map(esc).join('; ')}</div>
@@ -380,7 +410,7 @@ async function renderMurid() {
             <button class="btn danger small" data-del="${it.student.id}">Hapus</button>
           </div></div>`).join('')}
       </div>` : '<div class="card">Tidak ada murid yang perlu tindak lanjut bulan ini (0 murid) — murid masuk ke sini bila berstatus nonaktif, atau tidak pernah hadir dan belum bayar lebih dari 1 bulan.</div>';
-      document.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { await api(`/api/students/${b.dataset.act}`, 'PUT', { active: true }); await loadRefs(); load(); });
+      document.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { await api(`/api/students/${b.dataset.act}`, 'PUT', { active: true }); await loadRefs(); S._followupCount = null; updateMuridTabLabels(); refreshFollowupCount(); load(); });
       document.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => { S.payPresetStudentId = b.dataset.pay; S.payTab = 'bayar'; go('bayar'); });
       document.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => renderStudentDetail(b.dataset.detail));
       document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => {
@@ -390,7 +420,11 @@ async function renderMurid() {
       document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
         if (!confirm('Hapus murid ini?')) return;
         await api(`/api/students/${b.dataset.del}`, 'DELETE');
-        await loadRefs(); load();
+        await loadRefs();
+        S._followupCount = null;
+        updateMuridTabLabels();
+        refreshFollowupCount();
+        load();
       });
       return;
     }
@@ -425,7 +459,11 @@ async function renderMurid() {
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       if (!confirm('Hapus murid ini?')) return;
       await api(`/api/students/${b.dataset.del}`, 'DELETE');
-      await loadRefs(); load();
+      await loadRefs();
+      S._followupCount = null;
+      updateMuridTabLabels();
+      refreshFollowupCount();
+      load();
     });
   };
   $('#mq').oninput = load;
@@ -439,7 +477,7 @@ function teacherOptionsFor(cls, selectedId) {
 }
 function studentForm(id) {
   const st = id ? S.students.find(s => s.id === id) : null;
-  const enrRows = (st ? st.enrollments : [{ class: 'Piano', teacherId: 'T01', type: 'reguler' }]).map(e => `
+  const enrRows = (st ? st.enrollments : [{ class: 'Piano', teacherId: 'T07', type: 'reguler' }]).map(e => `
     <div class="row" data-enr="1">
       <div><label>Kelas</label><select class="enr-class">${CLASSES.map(c => `<option ${c === e.class ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
       <div><label>Guru</label><select class="enr-teacher">${teacherOptionsFor(e.class, e.teacherId)}</select></div>
@@ -492,6 +530,7 @@ function studentForm(id) {
     const j = st ? await api(`/api/students/${st.id}`, 'PUT', payload) : await api('/api/students', 'POST', payload);
     if (!j.ok) return errBox($('#sfErr'), j.error);
     await loadRefs();
+    S._followupCount = null;
     closeModal();
     renderMurid();
   };
@@ -502,11 +541,11 @@ function renderGuru() {
   const m = $('#main');
   m.innerHTML = `<h2>Guru</h2>
     <div class="card"><div class="row">
-      <div><label style="margin-top:0">Cari nama / NIG</label><input id="gq" placeholder="mis. Rina, SMC-G001"></div>
+      <div><label style="margin-top:0">Cari nama / NIG</label><input id="gq" placeholder="mis. Danu, SMC-G001"></div>
       <div style="flex:0"><label>&nbsp;</label><button class="btn" id="addTeacherBtn">+ Tambah Guru</button></div>
     </div></div>
     <div id="guruList"><div class="skel">Memuat daftar guru…</div></div>
-    <p class="muted">Aturan pembagian gaji (contoh): guru umum 50% dari tagihan murid; Biola 75% untuk Yusuf Hamdani; Home Privat Piano mengikuti aturan khusus (dalam kota Rp175.000, luar kota Rp300.000 per murid). Guru baru langsung muncul di pilihan guru pada form Murid dan form Jadwal.</p>`;
+    <p class="muted">Aturan pembagian gaji (contoh): guru umum 50% dari tagihan murid; Biola 75% untuk Ari Nugroho; Home Privat Piano mengikuti aturan khusus (dalam kota Rp175.000, luar kota Rp300.000 per murid). Guru baru langsung muncul di pilihan guru pada form Murid dan form Jadwal.</p>`;
   const load = () => {
     const q = $('#gq').value.trim().toLowerCase();
     const list = S.teachers.filter(t => !q || t.name.toLowerCase().includes(q) || t.nig.toLowerCase().includes(q));
@@ -672,6 +711,88 @@ const syncClassTeacher = (studentSel, classSel, teacherSel) => {
   classSel.onchange = syncTeacher;
   syncTeacher();
 };
+// ---------- Pemilih murid jadwal: hanya yang belum punya jadwal per kelas ----------
+// Sumber: /api/schedule/readiness — tiap murid membawa classes[] dengan
+// hasSchedule per kelas (template mingguan ATAU slot manual). S._schedByClass
+// memetakan kelas -> Set id murid yang sudah punya jadwal untuk kelas itu,
+// jadi murid yang sudah punya jadwal Piano tapi belum Gitar tetap muncul
+// saat kelas Gitar dipilih. Tidak ada perubahan server.
+function rebuildSchedByClass(ready) {
+  const map = {};
+  if (ready && ready.ok) ready.students.forEach(r => {
+    (r.classes || []).forEach(c => {
+      if (c.hasSchedule) (map[c.class] = map[c.class] || new Set()).add(r.studentId);
+    });
+  });
+  S._schedByClass = map;
+}
+async function ensureSchedMap() {
+  if (S._schedByClass) return;
+  const r = await api(`/api/schedule/readiness?month=${S.month}`);
+  rebuildSchedByClass(r);
+}
+// Murid yang boleh dipilih untuk satu kelas: aktif, terdaftar di kelas itu,
+// dan belum punya jadwal untuk kelas itu. cls null = murid yang masih punya
+// minimal satu kelas tanpa jadwal (pemilih mode multi-kelas). keepId selalu
+// disertakan (form Ubah: murid yang sedang dijadwalkan).
+function schedulableStudents(cls, keepId) {
+  const map = S._schedByClass || {};
+  const has = (sid, c) => (map[c] || new Set()).has(sid);
+  return S.students.filter(s => {
+    if (!s.active) return false;
+    if (cls) return s.enrollments.some(e => e.class === cls && (!has(s.id, e.class) || s.id === keepId));
+    return s.enrollments.some(e => !has(s.id, e.class));
+  });
+}
+function unscheduledEnrollments(studentId) {
+  const st = S.students.find(s => s.id === studentId);
+  if (!st) return [];
+  const map = S._schedByClass || {};
+  return st.enrollments.filter(e => !(map[e.class] || new Set()).has(st.id));
+}
+// Isi ulang <select> murid dari schedulableStudents(), lalu terapkan lagi
+// pencarian yang sedang diketik di atas daftar baru. Pilihan lama
+// dipertahankan bila masih tampil; bila tidak, pilih hasil pertama.
+function refreshScheduleStudentList(selectEl, inputEl, cls, keepId, noteEl) {
+  const list = schedulableStudents(cls, keepId);
+  selectEl._allOptions = list.map(s => ({ value: s.id, text: `${s.name} (${s.nim})` }));
+  if (inputEl) applyScheduleStudentSearch(inputEl, selectEl, true);
+  else selectEl.innerHTML = selectEl._allOptions.map(o => `<option value="${esc(o.value)}">${esc(o.text)}</option>`).join('');
+  if (noteEl) noteEl.textContent = list.length ? '' : (cls ? `Semua murid kelas ${cls} sudah punya jadwal.` : 'Semua murid aktif sudah punya jadwal untuk semua kelasnya.');
+  return list;
+}
+// Pencarian di pemilih murid jadwal: menyaring _allOptions (daftar yang sudah
+// tersaring per kelas), bukan option yang sedang tampil. silent = isi ulang
+// dari ganti kelas: pilihan diperbarui tanpa menyiarkan change (pemanggil
+// yang menyinkronkan guru/catatan sendiri).
+function applyScheduleStudentSearch(inputEl, selectEl, silent) {
+  const all = selectEl._allOptions || [...selectEl.options].map(o => ({ value: o.value, text: o.textContent }));
+  const q = (inputEl.value || '').trim().toLowerCase();
+  const filtered = all.filter(o => !q || o.text.toLowerCase().includes(q));
+  selectEl.innerHTML = filtered.map(o => `<option value="${esc(o.value)}">${esc(o.text)}</option>`).join('');
+  if (!filtered.length) return;
+  const lastValid = selectEl._lastValid;
+  const target = (lastValid && filtered.some(o => o.value === lastValid)) ? lastValid : filtered[0].value;
+  selectEl.value = target;
+  selectEl._lastValid = target;
+  if (!silent && target !== lastValid) selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+}
+function bindScheduleStudentSearch(inputEl, selectEl, onStudentChange) {
+  if (!inputEl || !selectEl) return;
+  selectEl._lastValid = selectEl.value;
+  selectEl.addEventListener('change', () => {
+    selectEl._lastValid = selectEl.value;
+    if (onStudentChange) onStudentChange();
+  });
+  inputEl.addEventListener('input', () => applyScheduleStudentSearch(inputEl, selectEl, false));
+}
+// Guru otomatis dari pendaftaran murid untuk kelas yang dipilih
+// (dipakai form jadwal yang kelasnya dipilih dulu, bukan dari murid).
+const syncTeacherFor = (studentSel, classSel, teacherSel) => {
+  const enr = enrollmentOf(studentSel.value, classSel.value);
+  const t = enr && S.teachers.find(x => x.id === enr.teacherId);
+  teacherSel.innerHTML = t ? `<option value="${t.id}">${esc(t.name)} (${t.nig})</option>` : '<option value="">(tidak ada guru)</option>';
+};
 // Pencarian nama murid di pemilih <select>: kolom ketik di atas select
 // menyaring option berdasarkan nama atau NIM (case-insensitive, cocok
 // sebagian — pola yang sama seperti pencarian penerima manual di Broadcast
@@ -828,17 +949,18 @@ async function renderJadwalHarian() {
       ready = await api(`/api/schedule/readiness?month=${S.date.slice(0, 7)}`);
       if (ready && ready.ok) ready.students.forEach(r => { readyById[r.studentId] = r; });
     }
+    rebuildSchedByClass(ready);
     openModal(`<h3>Buat Jadwal Harian</h3>
-      <p class="muted">Jadwal satu kali (bukan template mingguan). Guru terisi otomatis dari pendaftaran murid itu.</p>
+      <p class="muted">Jadwal satu kali (bukan template mingguan). Pilih kelas dulu — daftar murid hanya menampilkan murid yang belum punya jadwal untuk kelas itu. Guru terisi otomatis dari pendaftaran murid itu.</p>
       <div id="readyBox" style="margin-top:10px"></div>
       <div class="row">
         <div><label>Tanggal</label><input type="date" id="manDate" value="${S.date}"></div>
-        <div><label>Murid</label><input id="manStudentQ" placeholder="Cari nama / NIM murid…"><select id="manStudent" style="margin-top:6px">${S.students.filter(s => s.active).map(s => { const r = readyById[s.id]; return `<option value="${s.id}">${esc(s.name)} (${s.nim})${r && !r.hasSchedule ? ' • Belum ada jadwal' : ''}</option>`; }).join('')}</select><div id="manPayNote" style="margin-top:4px"></div></div>
+        <div id="manClassWrap"><label>Kelas</label><select id="manClass">${CLASSES.map(c => `<option ${c === 'Piano' ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+        <div><label>Murid</label><input id="manStudentQ" placeholder="Cari nama / NIM murid…"><select id="manStudent" style="margin-top:6px"></select><div id="manPayNote" style="margin-top:4px"></div><div id="manStudentNote" class="muted" style="margin-top:4px"></div></div>
       </div>
       <div style="margin-top:12px"><label class="muted" style="margin:0"><input type="checkbox" id="manMultiCheck" style="width:auto"> Buat jadwal untuk semua kelas sekaligus</label></div>
       <div id="manSingle">
         <div class="row">
-          <div><label>Kelas</label><select id="manClass"></select></div>
           <div><label>Guru</label><select id="manTeacher" disabled></select></div>
           <div><label>Jam</label><input id="manTime" type="time" value="15:00"></div>
           <div><label>Sesi (45 menit)</label><select id="manSessions"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
@@ -853,7 +975,15 @@ async function renderJadwalHarian() {
       <div style="margin-top:12px" class="row"><button class="btn" id="manSave">Simpan Jadwal Harian</button><button class="btn ghost" id="manCancel">Batal</button></div>
       <div id="manErr"></div>`, { wide: true });
     const manStudent = $('#manStudent'), manClass = $('#manClass'), manTeacher = $('#manTeacher');
-    bindStudentSearch($('#manStudentQ'), manStudent);
+    // Pemilih murid tersaring per kelas (lihat helper di atas): hanya murid
+    // aktif yang terdaftar di kelas itu dan belum punya jadwal untuk kelas itu.
+    bindScheduleStudentSearch($('#manStudentQ'), manStudent, () => { syncTeacherFor(manStudent, manClass, manTeacher); syncPayNote(); if ($('#manMultiCheck').checked) renderManMulti(); });
+    const refreshManStudents = () => {
+      refreshScheduleStudentList(manStudent, $('#manStudentQ'), $('#manMultiCheck').checked ? null : manClass.value, null, $('#manStudentNote'));
+      syncTeacherFor(manStudent, manClass, manTeacher);
+      syncPayNote();
+    };
+    manClass.onchange = refreshManStudents;
     // ---- Kesiapan murid (belum punya jadwal + lencana bayar) ----
     const syncPayNote = () => {
       const r = readyById[manStudent.value];
@@ -876,7 +1006,11 @@ async function renderJadwalHarian() {
       const st = S.students.find(s => s.id === manStudent.value);
       const box = $('#manMultiRows');
       if (!st) { box.innerHTML = ''; return; }
-      box.innerHTML = st.enrollments.map(e => {
+      // Hanya kelas yang belum punya jadwal — kelas yang sudah terjadwal
+      // tidak dibuatkan baris (server pun menolaknya bila dipaksakan).
+      const enrs = unscheduledEnrollments(st.id);
+      if (!enrs.length) { box.innerHTML = '<p class="muted">Murid ini sudah punya jadwal untuk semua kelasnya.</p>'; return; }
+      box.innerHTML = enrs.map(e => {
         const t = S.teachers.find(x => x.id === e.teacherId);
         return `<div class="card" style="background:#f8fafc;margin-top:8px;padding:12px">
           <b>${e.class}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})</span>
@@ -895,8 +1029,7 @@ async function renderJadwalHarian() {
         if (ses) ses.onchange = sync;
       });
     };
-    syncClassTeacher(manStudent, manClass, manTeacher);
-    manStudent.onchange = () => { syncClassTeacher(manStudent, manClass, manTeacher); syncPayNote(); if ($('#manMultiCheck').checked) renderManMulti(); };
+    refreshManStudents();
     const syncManEnd = () => { $('#manEnd').value = endTimeOf($('#manTime').value, $('#manSessions').value); };
     $('#manTime').onchange = syncManEnd;
     $('#manSessions').onchange = syncManEnd;
@@ -906,6 +1039,8 @@ async function renderJadwalHarian() {
       const on = e.target.checked;
       $('#manSingle').style.display = on ? 'none' : '';
       $('#manMulti').style.display = on ? '' : 'none';
+      $('#manClassWrap').style.display = on ? 'none' : '';
+      refreshManStudents();
       if (on) renderManMulti();
     };
     $('#manCancel').onclick = () => closeModal();
@@ -913,18 +1048,20 @@ async function renderJadwalHarian() {
       if ($('#manMultiCheck').checked) {
         const st = S.students.find(s => s.id === manStudent.value);
         if (!st) { const el = $('#manErr'); if (el) errBox(el, 'Pilih murid dulu.'); return; }
-        const rows = st.enrollments.map(e => ({
-          class: e.class,
-          time: $(`[data-mtime="${e.class}"]`).value,
-          sessions: Number($(`[data-msessions="${e.class}"]`).value),
-          room: $(`[data-mroom="${e.class}"]`).value,
+        const rows = [...document.querySelectorAll('#manMultiRows [data-mtime]')].map(inp => ({
+          class: inp.dataset.mtime,
+          time: inp.value,
+          sessions: Number(document.querySelector(`[data-msessions="${inp.dataset.mtime}"]`).value),
+          room: document.querySelector(`[data-mroom="${inp.dataset.mtime}"]`).value,
         }));
+        if (!rows.length) { const el = $('#manErr'); if (el) errBox(el, 'Murid ini sudah punya jadwal untuk semua kelasnya.'); return; }
         const j = await api('/api/slots/batch', 'POST', { date: $('#manDate').value, studentId: st.id, rows });
         if (!j.ok) { const el = $('#manErr'); if (el) errBox(el, j.error); return; }
         closeModal();
         loadAll();
         return;
       }
+      if (!manStudent.value) { const el = $('#manErr'); if (el) errBox(el, 'Tidak ada murid yang belum punya jadwal untuk kelas ini.'); return; }
       const enr = enrollmentOf(manStudent.value, manClass.value);
       const j = await api('/api/slots', 'POST', { date: $('#manDate').value, studentId: manStudent.value, class: manClass.value, teacherId: enr ? enr.teacherId : null, time: $('#manTime').value, sessions: Number($('#manSessions').value), room: $('#manRoom').value });
       if (!j.ok) { const el = $('#manErr'); if (el) errBox(el, j.error); return; }
@@ -935,6 +1072,7 @@ async function renderJadwalHarian() {
   const loadAll = async () => {
     [JD, ready] = await Promise.all([api(`/api/jadwal-data?date=${S.date}`), api(`/api/schedule/readiness?month=${S.date.slice(0, 7)}`)]);
     if (ready && ready.ok) ready.students.forEach(r => { readyById[r.studentId] = r; });
+    rebuildSchedByClass(ready);
     if (JD.ok) loadSch();
   };
   $('#schDate').onchange = e => { S.date = e.target.value; loadAll(); };
@@ -974,16 +1112,20 @@ async function renderJadwalTemplate() {
     });
   };
   const reloadTpl = async () => {
-    JD = await api(`/api/jadwal-data?date=${S.date}`);
+    const [jd, r] = await Promise.all([api(`/api/jadwal-data?date=${S.date}`), api(`/api/schedule/readiness?month=${S.month}`)]);
+    rebuildSchedByClass(r);
+    JD = jd;
     if (JD.ok) loadTpl();
   };
   $('#tplQ').oninput = loadTpl;
   // ---- Ubah Template (popup) ----
-  const openTplEditForm = (t) => {
+  const openTplEditForm = async (t) => {
+    await ensureSchedMap();
     openModal(`<h3>Ubah Template — ${esc(t.studentName)} · ${t.class}</h3>
+      <p class="muted">Daftar murid hanya menampilkan murid yang belum punya jadwal untuk kelas yang dipilih — kecuali murid yang sedang dijadwalkan di template ini, yang tetap tampil dan terpilih.</p>
       <div class="row">
         <div><label>Hari</label><select id="edDay">${DAYS.map((d, i) => `<option value="${i}" ${t.day === i ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
-        <div><label>Murid</label><input id="edStudentQ" placeholder="Cari nama / NIM murid…"><select id="edStudent" style="margin-top:6px">${S.students.filter(s => s.active).map(s => `<option value="${s.id}" ${t.studentId === s.id ? 'selected' : ''}>${esc(s.name)} (${s.nim})</option>`).join('')}</select></div>
+        <div><label>Murid</label><input id="edStudentQ" placeholder="Cari nama / NIM murid…"><select id="edStudent" style="margin-top:6px"></select><div id="edStudentNote" class="muted" style="margin-top:4px"></div></div>
         <div><label>Kelas</label><select id="edClass"></select></div>
         <div><label>Guru</label><select id="edTeacher" disabled></select></div>
         <div><label>Jam</label><input id="edTime" type="time" value="${t.time}"></div>
@@ -994,11 +1136,27 @@ async function renderJadwalTemplate() {
       <div style="margin-top:12px" class="row"><button class="btn" id="edSave">Simpan Ubahan</button><button class="btn ghost" id="edCancel">Batal</button></div>
       <div id="edErr"></div>`, { wide: true });
     const edStudent = $('#edStudent'), edClass = $('#edClass'), edTeacher = $('#edTeacher');
-    bindStudentSearch($('#edStudentQ'), edStudent);
-    syncClassTeacher(edStudent, edClass, edTeacher);
-    edClass.value = t.class;
-    if (edClass.onchange) edClass.onchange();
-    edStudent.onchange = () => syncClassTeacher(edStudent, edClass, edTeacher);
+    const syncEdTeacher = () => syncTeacherFor(edStudent, edClass, edTeacher);
+    const rebuildEdClass = () => {
+      const st = S.students.find(s => s.id === edStudent.value);
+      const prev = edClass.value;
+      edClass.innerHTML = st ? st.enrollments.map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}</option>`).join('') : '';
+      if ([...edClass.options].some(o => o.value === prev)) edClass.value = prev;
+      syncEdTeacher();
+    };
+    const refreshEdStudents = () => {
+      refreshScheduleStudentList(edStudent, $('#edStudentQ'), edClass.value, t.studentId, $('#edStudentNote'));
+      syncEdTeacher();
+    };
+    bindScheduleStudentSearch($('#edStudentQ'), edStudent, () => { rebuildEdClass(); refreshEdStudents(); });
+    // Isi awal: kelas template ini, dan murid template ini tetap tampil/terpilih.
+    const st0 = S.students.find(s => s.id === t.studentId);
+    edClass.innerHTML = st0 ? st0.enrollments.map(e => `<option value="${e.class}" ${e.class === t.class ? 'selected' : ''}>${e.class} · ${TYPES[e.type]}</option>`).join('') : '';
+    refreshScheduleStudentList(edStudent, $('#edStudentQ'), t.class, t.studentId, $('#edStudentNote'));
+    edStudent.value = t.studentId;
+    edStudent._lastValid = t.studentId;
+    syncEdTeacher();
+    edClass.onchange = () => { syncEdTeacher(); refreshEdStudents(); };
     const syncEnd = () => { const el = $('#edEnd'); if (el) el.value = endTimeOf($('#edTime').value, $('#edSessions').value); };
     $('#edTime').onchange = syncEnd;
     $('#edSessions').onchange = syncEnd;
@@ -1014,15 +1172,16 @@ async function renderJadwalTemplate() {
     };
   };
   // ---- Tambah Template (popup, satu kelas / semua kelas) ----
-  const openTplCreateForm = () => {
+  const openTplCreateForm = async () => {
+    await ensureSchedMap();
     openModal(`<h3>Tambah Template</h3>
-      <p class="muted">Guru terisi otomatis dari pendaftaran murid itu.</p>
+      <p class="muted">Pilih kelas dulu — daftar murid hanya menampilkan murid yang belum punya jadwal untuk kelas itu. Guru terisi otomatis dari pendaftaran murid itu.</p>
       <div style="margin-top:12px"><label class="muted" style="margin:0"><input type="checkbox" id="tplMultiCheck" style="width:auto"> Buat template untuk semua kelas sekaligus</label></div>
       <div id="tplSingle">
         <div class="row">
           <div><label>Hari</label><select id="tplDay">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select></div>
-          <div><label>Murid</label><input id="tplStudentQ" placeholder="Cari nama / NIM murid…"><select id="tplStudent" style="margin-top:6px">${S.students.filter(s => s.active).map(s => `<option value="${s.id}">${esc(s.name)} (${s.nim})</option>`).join('')}</select></div>
-          <div><label>Kelas</label><select id="tplClass"></select></div>
+          <div><label>Kelas</label><select id="tplClass">${CLASSES.map(c => `<option ${c === 'Piano' ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+          <div><label>Murid</label><input id="tplStudentQ" placeholder="Cari nama / NIM murid…"><select id="tplStudent" style="margin-top:6px"></select><div id="tplStudentNote" class="muted" style="margin-top:4px"></div></div>
           <div><label>Guru</label><select id="tplTeacher" disabled></select></div>
           <div><label>Jam</label><input id="tplTime" type="time" value="15:00"></div>
           <div><label>Sesi (45 menit)</label><select id="tplSessions"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
@@ -1037,12 +1196,20 @@ async function renderJadwalTemplate() {
       <div style="margin-top:12px" class="row"><button class="btn" id="tplSave">Simpan Template</button><button class="btn ghost" id="tplCancel">Batal</button></div>
       <div id="tplErr"></div>`, { wide: true });
     const tplStudent = $('#tplStudent'), tplClass = $('#tplClass'), tplTeacher = $('#tplTeacher');
-    bindStudentSearch($('#tplStudentQ'), tplStudent);
+    bindScheduleStudentSearch($('#tplStudentQ'), tplStudent, () => { syncTeacherFor(tplStudent, tplClass, tplTeacher); if ($('#tplMultiCheck').checked) renderTplMulti(); });
+    const refreshTplStudents = () => {
+      refreshScheduleStudentList(tplStudent, $('#tplStudentQ'), $('#tplMultiCheck').checked ? null : tplClass.value, null, $('#tplStudentNote'));
+      syncTeacherFor(tplStudent, tplClass, tplTeacher);
+    };
+    tplClass.onchange = refreshTplStudents;
     const renderTplMulti = () => {
       const st = S.students.find(s => s.id === tplStudent.value);
       const box = $('#tplMultiRows');
       if (!st) { box.innerHTML = ''; return; }
-      box.innerHTML = st.enrollments.map(e => {
+      // Hanya kelas yang belum punya jadwal.
+      const enrs = unscheduledEnrollments(st.id);
+      if (!enrs.length) { box.innerHTML = '<p class="muted">Murid ini sudah punya jadwal untuk semua kelasnya.</p>'; return; }
+      box.innerHTML = enrs.map(e => {
         const t = S.teachers.find(x => x.id === e.teacherId);
         return `<div class="card" style="background:#f8fafc;margin-top:8px;padding:12px">
           <b>${e.class}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})</span>
@@ -1062,8 +1229,7 @@ async function renderJadwalTemplate() {
         if (ses) ses.onchange = sync;
       });
     };
-    syncClassTeacher(tplStudent, tplClass, tplTeacher);
-    tplStudent.onchange = () => { syncClassTeacher(tplStudent, tplClass, tplTeacher); if ($('#tplMultiCheck').checked) renderTplMulti(); };
+    refreshTplStudents();
     const syncTplEnd = () => { $('#tplEnd').value = endTimeOf($('#tplTime').value, $('#tplSessions').value); };
     $('#tplTime').onchange = syncTplEnd;
     $('#tplSessions').onchange = syncTplEnd;
@@ -1072,6 +1238,7 @@ async function renderJadwalTemplate() {
       const on = e.target.checked;
       $('#tplSingle').style.display = on ? 'none' : '';
       $('#tplMulti').style.display = on ? '' : 'none';
+      refreshTplStudents();
       if (on) renderTplMulti();
     };
     $('#tplCancel').onclick = () => closeModal();
@@ -1079,19 +1246,21 @@ async function renderJadwalTemplate() {
       if ($('#tplMultiCheck').checked) {
         const st = S.students.find(s => s.id === tplStudent.value);
         if (!st) { const el = $('#tplErr'); if (el) errBox(el, 'Pilih murid dulu.'); return; }
-        const rows = st.enrollments.map(e => ({
-          day: Number($(`[data-tday="${e.class}"]`).value),
-          class: e.class,
-          time: $(`[data-ttime="${e.class}"]`).value,
-          sessions: Number($(`[data-tsessions="${e.class}"]`).value),
-          room: $(`[data-troom="${e.class}"]`).value,
+        const rows = [...document.querySelectorAll('#tplMultiRows [data-ttime]')].map(inp => ({
+          day: Number(document.querySelector(`[data-tday="${inp.dataset.ttime}"]`).value),
+          class: inp.dataset.ttime,
+          time: inp.value,
+          sessions: Number(document.querySelector(`[data-tsessions="${inp.dataset.ttime}"]`).value),
+          room: document.querySelector(`[data-troom="${inp.dataset.ttime}"]`).value,
         }));
+        if (!rows.length) { const el = $('#tplErr'); if (el) errBox(el, 'Murid ini sudah punya jadwal untuk semua kelasnya.'); return; }
         const j = await api('/api/templates/batch', 'POST', { studentId: st.id, rows });
         if (!j.ok) { const el = $('#tplErr'); if (el) errBox(el, j.error); return; }
         closeModal();
         reloadTpl();
         return;
       }
+      if (!tplStudent.value) { const el = $('#tplErr'); if (el) errBox(el, 'Tidak ada murid yang belum punya jadwal untuk kelas ini.'); return; }
       const enr = enrollmentOf(tplStudent.value, tplClass.value);
       const j = await api('/api/templates', 'POST', { day: Number($('#tplDay').value), studentId: tplStudent.value, class: tplClass.value, teacherId: enr ? enr.teacherId : null, time: $('#tplTime').value, sessions: Number($('#tplSessions').value), room: $('#tplRoom').value });
       if (!j.ok) { const el = $('#tplErr'); if (el) errBox(el, j.error); return; }

@@ -163,33 +163,86 @@
     {
       "id": "CR2",
       "class": "Piano",
-      "teacherId": "T01",
+      "teacherId": "T07",
       "mode": "rupiah",
       "value": 250000
     },
     {
       "id": "CR3",
       "class": "Gitar",
-      "teacherId": "T03",
+      "teacherId": "T06",
       "mode": "rupiah",
       "value": 250000
+    },
+    {
+      "id": "CR4",
+      "class": "Vokal",
+      "teacherId": "T04",
+      "mode": "rupiah",
+      "value": 250000
+    },
+    {
+      "id": "CR5",
+      "class": "Drum",
+      "teacherId": "T01",
+      "mode": "percent",
+      "value": 50
+    },
+    {
+      "id": "CR6",
+      "class": "Drum",
+      "teacherId": "T02",
+      "mode": "percent",
+      "value": 50
+    },
+    {
+      "id": "CR7",
+      "class": "Drum",
+      "teacherId": "T03",
+      "mode": "percent",
+      "value": 50
+    },
+    {
+      "id": "CR8",
+      "class": "Piano",
+      "teacherId": "T08",
+      "mode": "percent",
+      "value": 50
+    },
+    {
+      "id": "CR9",
+      "class": "Piano",
+      "teacherId": "T09",
+      "mode": "percent",
+      "value": 50
+    },
+    {
+      "id": "CR10",
+      "class": "Bass",
+      "teacherId": "T09",
+      "mode": "percent",
+      "value": 50
     }
   ],
   "owners": [
     {
       "id": "OW1",
-      "teacherId": "T01"
+      "teacherId": "T07"
     },
     {
       "id": "OW2",
-      "teacherId": "T03"
+      "teacherId": "T04"
+    },
+    {
+      "id": "OW3",
+      "teacherId": "T06"
     }
   ],
   "hpRules": [
     {
       "id": "HR1",
       "class": "Piano",
-      "teacherId": "T01",
+      "teacherId": "T08",
       "location": "dalam",
       "teacherAmount": 175000,
       "tariff": 350000
@@ -197,10 +250,18 @@
     {
       "id": "HR2",
       "class": "Piano",
-      "teacherId": "T01",
+      "teacherId": "T08",
       "location": "luar",
       "teacherAmount": 300000,
       "tariff": 500000
+    },
+    {
+      "id": "HR3",
+      "class": "Piano",
+      "teacherId": "T07",
+      "location": "dalam",
+      "teacherAmount": 325000,
+      "tariff": 350000
     }
   ],
   "users": [
@@ -216,9 +277,9 @@
     {
       "id": "T01",
       "nig": "SMC-G001",
-      "name": "Rina Hartati",
+      "name": "Danu",
       "classes": [
-        "Piano"
+        "Drum"
       ],
       "phone": "081200010001",
       "status": "aktif"
@@ -226,7 +287,7 @@
     {
       "id": "T02",
       "nig": "SMC-G002",
-      "name": "Eko Purnomo",
+      "name": "Alex",
       "classes": [
         "Drum"
       ],
@@ -236,9 +297,9 @@
     {
       "id": "T03",
       "nig": "SMC-G003",
-      "name": "Agus Salim",
+      "name": "Halim",
       "classes": [
-        "Gitar"
+        "Drum"
       ],
       "phone": "081200010003",
       "status": "aktif"
@@ -246,7 +307,7 @@
     {
       "id": "T04",
       "nig": "SMC-G004",
-      "name": "Wulan Sari",
+      "name": "Apray",
       "classes": [
         "Vokal"
       ],
@@ -256,7 +317,7 @@
     {
       "id": "T05",
       "nig": "SMC-G005",
-      "name": "Yusuf Hamdani",
+      "name": "Ari Nugroho",
       "classes": [
         "Biola"
       ],
@@ -266,11 +327,42 @@
     {
       "id": "T06",
       "nig": "SMC-G006",
-      "name": "Rudi Santoso",
+      "name": "Ary Pran",
       "classes": [
-        "Bass"
+        "Gitar"
       ],
       "phone": "081200010006",
+      "status": "aktif"
+    },
+    {
+      "id": "T07",
+      "nig": "SMC-G007",
+      "name": "Fonso",
+      "classes": [
+        "Piano"
+      ],
+      "phone": "081200010007",
+      "status": "aktif"
+    },
+    {
+      "id": "T08",
+      "nig": "SMC-G008",
+      "name": "Angga",
+      "classes": [
+        "Piano"
+      ],
+      "phone": "081200010008",
+      "status": "aktif"
+    },
+    {
+      "id": "T09",
+      "nig": "SMC-G009",
+      "name": "Jojo",
+      "classes": [
+        "Piano",
+        "Bass"
+      ],
+      "phone": "081200010009",
       "status": "aktif"
     }
   ],
@@ -284,7 +376,7 @@
       "enrollments": [
         {
           "class": "Piano",
-          "teacherId": "T01",
+          "teacherId": "T07",
           "type": "reguler",
           "since": "2026-12"
         }
@@ -299,7 +391,7 @@
       "enrollments": [
         {
           "class": "Gitar",
-          "teacherId": "T03",
+          "teacherId": "T06",
           "type": "reguler",
           "since": "2026-12"
         }
@@ -329,7 +421,7 @@
       "enrollments": [
         {
           "class": "Drum",
-          "teacherId": "T02",
+          "teacherId": "T01",
           "type": "reguler",
           "since": "2026-12"
         }
@@ -359,7 +451,7 @@
       "enrollments": [
         {
           "class": "Bass",
-          "teacherId": "T06",
+          "teacherId": "T09",
           "type": "reguler",
           "since": "2026-12"
         }
@@ -374,7 +466,7 @@
       "enrollments": [
         {
           "class": "Piano",
-          "teacherId": "T01",
+          "teacherId": "T08",
           "type": "home_privat_dalam_kota",
           "since": "2026-12"
         }
@@ -389,7 +481,7 @@
       "enrollments": [
         {
           "class": "Piano",
-          "teacherId": "T01",
+          "teacherId": "T08",
           "type": "home_privat_luar_kota",
           "since": "2026-12"
         }
@@ -404,13 +496,13 @@
       "enrollments": [
         {
           "class": "Piano",
-          "teacherId": "T01",
+          "teacherId": "T07",
           "type": "reguler",
           "since": "2026-12"
         },
         {
           "class": "Gitar",
-          "teacherId": "T03",
+          "teacherId": "T06",
           "type": "reguler",
           "since": "2026-12"
         }
@@ -452,7 +544,7 @@
         },
         {
           "class": "Piano",
-          "teacherId": "T01",
+          "teacherId": "T09",
           "type": "reguler",
           "since": "2026-12"
         }
@@ -467,7 +559,7 @@
       "enrollments": [
         {
           "class": "Gitar",
-          "teacherId": "T03",
+          "teacherId": "T06",
           "type": "reguler",
           "since": "2026-12"
         }
@@ -480,7 +572,7 @@
       "receipt": "SMC-BYR-0001",
       "studentId": "S01",
       "class": "Piano",
-      "teacherId": "T01",
+      "teacherId": "T07",
       "amount": 275000,
       "method": "tunai",
       "date": "2026-12-03",
@@ -492,7 +584,7 @@
       "receipt": "SMC-BYR-0002",
       "studentId": "S02",
       "class": "Gitar",
-      "teacherId": "T03",
+      "teacherId": "T06",
       "amount": 275000,
       "method": "transfer",
       "date": "2026-12-04",
@@ -528,7 +620,7 @@
       "receipt": "SMC-BYR-0005",
       "studentId": "S07",
       "class": "Piano",
-      "teacherId": "T01",
+      "teacherId": "T08",
       "amount": 350000,
       "method": "transfer",
       "date": "2026-12-07",
@@ -540,7 +632,7 @@
       "receipt": "SMC-BYR-0006",
       "studentId": "S09",
       "class": "Piano",
-      "teacherId": "T01",
+      "teacherId": "T07",
       "amount": 275000,
       "method": "tunai",
       "date": "2026-12-08",
@@ -576,13 +668,13 @@
       "receipt": "SMC-BYR-0009",
       "studentId": "S04",
       "class": "Drum",
-      "teacherId": "T02",
+      "teacherId": "T01",
       "amount": 275000,
       "method": "tunai",
       "date": "2026-12-08",
       "period": "2026-12",
       "note": "Dibayar lewat guru",
-      "viaTeacherId": "T02",
+      "viaTeacherId": "T01",
       "viaDestination": "guru",
       "viaTeacherShare": 137500,
       "viaSchoolShare": 137500
@@ -592,7 +684,7 @@
       "receipt": "SMC-BYR-0010",
       "studentId": "S06",
       "class": "Bass",
-      "teacherId": "T06",
+      "teacherId": "T09",
       "amount": 275000,
       "method": "transfer",
       "date": "2026-12-09",
@@ -625,7 +717,7 @@
       "day": 1,
       "studentId": "S01",
       "class": "Piano",
-      "teacherId": "T01",
+      "teacherId": "T07",
       "time": "15:00",
       "sessions": 1,
       "room": "Ruangan A"
@@ -635,7 +727,7 @@
       "day": 2,
       "studentId": "S02",
       "class": "Gitar",
-      "teacherId": "T03",
+      "teacherId": "T06",
       "time": "16:00",
       "sessions": 1,
       "room": "Ruangan B"
@@ -655,7 +747,7 @@
       "day": 4,
       "studentId": "S04",
       "class": "Drum",
-      "teacherId": "T02",
+      "teacherId": "T01",
       "time": "15:00",
       "sessions": 1,
       "room": "Ruangan C"
@@ -675,7 +767,7 @@
       "day": 6,
       "studentId": "S06",
       "class": "Bass",
-      "teacherId": "T06",
+      "teacherId": "T09",
       "time": "10:00",
       "sessions": 1,
       "room": "Ruangan B"
@@ -685,7 +777,7 @@
       "day": 2,
       "studentId": "S09",
       "class": "Gitar",
-      "teacherId": "T03",
+      "teacherId": "T06",
       "time": "17:00",
       "sessions": 1,
       "room": "Ruangan A"
@@ -705,7 +797,7 @@
       "day": 4,
       "studentId": "S11",
       "class": "Piano",
-      "teacherId": "T01",
+      "teacherId": "T09",
       "time": "16:00",
       "sessions": 1,
       "room": "Ruangan A"
@@ -715,7 +807,7 @@
       "day": 1,
       "studentId": "S07",
       "class": "Piano",
-      "teacherId": "T01",
+      "teacherId": "T08",
       "time": "17:00",
       "sessions": 1,
       "room": "Ruangan B"
@@ -727,7 +819,7 @@
       "date": "2026-12-09",
       "studentId": "S09",
       "class": "Gitar",
-      "teacherId": "T03",
+      "teacherId": "T06",
       "time": "18:00",
       "sessions": 1,
       "room": "Ruangan A"
@@ -760,8 +852,8 @@
       "slipNo": "SMC-GJI-0001",
       "period": "2026-12",
       "recipientKind": "guru",
-      "teacherId": "T06",
-      "recipientName": "Rudi Santoso",
+      "teacherId": "T02",
+      "recipientName": "Alex",
       "amount": 137500,
       "method": "tunai",
       "payDate": "2026-12-08"
@@ -772,8 +864,8 @@
       "period": "2026-12",
       "recipientKind": "guru",
       "teacherId": "T04",
-      "recipientName": "Wulan Sari",
-      "amount": 137500,
+      "recipientName": "Apray",
+      "amount": 250000,
       "method": "transfer",
       "payDate": "2026-12-09"
     }
@@ -997,9 +1089,7 @@
     "value": 10000,
     "effectiveFrom": "2026-12"
   },
-  "bankFeeCharges": {
-    "2026-12": 10000
-  },
+  "bankFeeCharges": {},
   "counters": {
     "student": 12,
     "payment": 10,
@@ -1010,7 +1100,7 @@
     "group": 0,
     "broadcast": 1,
     "holiday": 25,
-    "teacher": 6,
-    "owner": 2
+    "teacher": 9,
+    "owner": 3
   }
 }

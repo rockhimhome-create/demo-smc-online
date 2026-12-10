@@ -143,7 +143,8 @@ tetap tampil di bawah sidebar supaya jelas ini data contoh.
 
 Tarif contoh mengikuti tarif asli: Regular Rp275.000, Biola Rp350.000,
 Home Privat dalam kota Rp350.000, luar kota Rp500.000.
-Semua nama guru/murid dan nomor HP adalah **karangan (fiktif)**.
+Murid contoh dan nomor HP adalah **karangan (fiktif)**; guru dan owner
+contoh memakai **nama asli SMC atas perintah Oim** (murid tetap fiktif).
 
 ## Perbaikan 2026-12-09 sore (pemeriksaan langsung di HP 390px + desktop)
 
@@ -179,7 +180,7 @@ viewport 390×844 dan 1280×800):
    Ditemukan & diperbaiki juga: laci bisa tertutup sendiri bila dibuka
    selama bootstrap login (`showApp` memanggil `go()` yang menutup
    laci) — kini halaman awal dirender langsung tanpa menutup laci.
-7. **Data contoh diperkaya** — 12 murid (11 aktif, 1 nonaktif), 6 guru,
+7. **Data contoh diperkaya** — 12 murid (11 aktif, 1 nonaktif), 9 guru,
    keenam kelas terwakili, 10 pembayaran Desember, 10 template jadwal,
    2 slip gaji contoh (SMC-GJI-0001/0002), 1 broadcast contoh.
 
@@ -192,17 +193,20 @@ total Rp3.965.000, **tunggakan Rp0** — 4 tagihan Desember yang belum
 dibayar (Rp1.325.000: Bagas HP luar kota Rp500.000, Nadia Gitar,
 Fajar Vokal, Sinta Piano masing-masing Rp275.000) adalah tagihan bulan
 berjalan ("Belum Bayar"), bukan tunggakan; tunggakan baru muncul bila
-tagihan bulan lewat belum lunas. Total gaji guru Rp2.937.500 (sisa
-Rp2.387.500), gaji admin Rp2.000.000 (sisa Rp2.000.000), total gaji
-Rp4.937.500 (sisa Rp4.387.500). Semua nama/nomor fiktif.
+tagihan bulan lewat belum lunas. Total gaji guru Rp3.050.000 (sisa
+Rp2.525.000), gaji admin Rp2.000.000 (sisa Rp2.000.000), total gaji
+Rp5.050.000 (sisa Rp4.525.000). Murid/nomor fiktif; guru/owner nama asli.
 
-**Owner contoh (fiktif, dipilih dari guru contoh yang sudah ada):**
-Rina Hartati (Piano, SMC-G001) dan Agus Salim (Gitar, SMC-G003).
-Keduanya memakai aturan Rupiah Rp250.000 per murid per kelasnya
-(seperti aturan owner di aplikasi asli), sehingga persen owner 90,09%
-baru terasa bila aturan itu dihapus. Gaji Desember: Rina Rp1.225.000
-(basis Rp1.675.000), Eko Rp275.000, Agus Rp500.000, Wulan Rp275.000,
-Yusuf Rp525.000, Rudi Rp137.500.
+**Owner contoh (nama asli, atas perintah Oim):**
+Fonso (Piano, SMC-G007), Apray (Vokal, SMC-G004), dan Ary Pran (Gitar,
+SMC-G006). Ketiganya memakai aturan Rupiah Rp250.000 per murid per
+kelasnya (seperti aturan owner di aplikasi asli), sehingga persen owner
+90,09% baru terasa bila aturan itu dihapus. Gaji Desember: Fonso
+Rp500.000 (basis Rp550.000), Ary Pran Rp500.000 (basis Rp550.000),
+Apray Rp500.000 (basis Rp550.000), Ari Nugroho Rp525.000 (basis
+Rp700.000), Angga Rp475.000 (basis Rp850.000), Jojo Rp275.000 (basis
+Rp550.000), Danu Rp137.500, Alex Rp137.500, Halim Rp0 (belum ada murid
+contoh).
 
 ## Perbaikan 2026-12-10 (Fase 1 — samakan cara kerja dengan aplikasi asli)
 
@@ -260,7 +264,7 @@ Pengaturan). Detail Guru menampilkan alamat/catatan/status; daftar guru
 memberi lencana "Nonaktif" dan "Juga owner". Validasi server: nama
 wajib, minimal satu kelas, alamat max 300 karakter, catatan max 500
 karakter, status hanya aktif/nonaktif. Guru contoh yang sudah owner
-(Rina Hartati, Agus Salim) tetap tertaut.
+(Fonso, Apray, Ary Pran) tetap tertaut.
 
 **Menu Jadwal** — 7 kekurangan + kerapian tampilan:
 1. Ubah jadwal harian (tombol Ubah + PUT, validasi bentrok).
@@ -299,16 +303,42 @@ hanya berisi Daftar Tarif + Diskon (form Diskon tetap memakai endpoint
 perhitungan, Bayar Gaji, dan slip (tab Reguler/Home Privat/Slip Gaji/
 Riwayat); panel aturannya diganti kartu tautan ke Pengaturan →
 Pembagian Gaji. Nilai bawaan dan aturan contoh sudah sama dengan aplikasi
-asli (Biola 75% untuk Yusuf Hamdani; Rp250.000/murid untuk guru-owner
-Rina Hartati dan Agus Salim; Home Privat Piano Rina dalam kota Rp175.000
-dari Rp350.000, luar kota Rp300.000 dari Rp500.000 — angka-angka itu sama
-dengan aturan Angga di aplikasi asli, karena demo hanya punya satu guru
-Piano; aturan Home Privat Rp325.000 untuk guru-owner Piano seperti Fonso
-tidak punya padanan guru kedua di demo). Diuji lokal di server uji port
+asli (Biola 75% untuk Ari Nugroho; Rp250.000/murid untuk guru-owner
+Fonso, Apray, dan Ary Pran; Home Privat Piano Angga dalam kota Rp175.000
+dari Rp350.000, luar kota Rp300.000 dari Rp500.000; Home Privat Piano
+Fonso dalam kota Rp325.000 dari Rp350.000). Diuji lokal di server uji port
 8092 (DATA_DIR sementara): 53 cek API + 36 cek UI Playwright + 8 cek
 CRUD aturan lewat UI, 0 gagal; visual 390px dan 1280px tanpa horizontal
 overflow dokumen (tabel Home Privat di 390px menggulir di dalam kartu,
 seperti tabel lain di demo).
+
+## Butir 3 — Data contoh guru & owner memakai nama asli (2026-12-10)
+
+Atas perintah eksplisit Oim, 6 guru contoh fiktif diganti 9 guru asli SMC
+(dengan NIG seperti aplikasi asli); murid contoh tetap fiktif (12 murid),
+hanya guru pengajarnya yang dipetakan ulang: Drum → Danu/Alex/Halim,
+Vokal → Apray, Biola → Ari Nugroho, Gitar → Ary Pran, Piano → Fonso/
+Angga/Jojo, Bass → Jojo. Owner: Fonso, Apray, Ary Pran (ketiganya tertaut
+sebagai guru-owner; label "Juga owner"/"Juga mengajar" tetap jalan).
+Aturan gaji seed disamakan dengan aplikasi asli — Reguler: Biola/Ari
+Nugroho 75%; Vokal/Apray, Gitar/Ary Pran, Piano/Fonso Rp250.000/murid;
+Drum (Danu/Alex/Halim), Piano/Angga, Piano/Jojo, Bass/Jojo 50% (aturan
+eksplisit, angkanya sama dengan persen umum); Home Privat: Angga Piano
+dalam kota Rp175.000, luar kota Rp300.000; Fonso Piano dalam kota
+Rp325.000 (Fonso luar kota belum ditetapkan di aplikasi asli). Umum:
+guru 50%, guru-owner 90,09%, gaji admin Rp2.000.000/bulan. Jadwal,
+pembayaran, absensi, broadcast, dan slip gaji contoh ikut dipetakan
+ulang ke guru baru (slip: Alex Rp137.500 lunas, Apray Rp250.000
+sebagian). Diuji lokal di server uji port 8092 (DATA_DIR sementara):
+login Admin/demo123, 9 guru + 3 owner + 10 aturan reguler + 3 aturan
+Home Privat + 12 murid + 47 slot jadwal Desember + 10 pembayaran +
+gaji Desember Rp3.050.000 (sisa Rp2.525.000) + Beranda (11/12 murid
+aktif, pemasukan Rp2.700.000, saldo Rp3.965.000, tunggakan Rp0) — semua
+lolos, tanpa nama guru lama di respons API mana pun. Catatan: data live
+di Railway masih memakai guru lama sampai di-reset terpisah — itu di
+luar butir ini. Sisa di `public/app.js` (milik builder lain, tidak
+disentuh): placeholder "mis. Rina, SMC-G001" dan teks "Biola 75% untuk
+Yusuf Hamdani" masih menyebut nama lama.
 
 ## Yang disederhanakan / belum ada (vs aplikasi asli)
 

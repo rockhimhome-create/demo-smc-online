@@ -64,29 +64,32 @@ function checkSecret(secret, stored) {
 const newId = () => crypto.randomBytes(8).toString('hex');
 const newCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
-// ---------- seed (SEMUA data fiktif, karangan) ----------
+// ---------- seed (murid + pembayaran contoh fiktif; guru/owner memakai nama asli atas perintah Oim) ----------
 function seed() {
   const teachers = [
-    { id: 'T01', nig: 'SMC-G001', name: 'Rina Hartati', classes: ['Piano'], phone: '081200010001', status: 'aktif' },
-    { id: 'T02', nig: 'SMC-G002', name: 'Eko Purnomo', classes: ['Drum'], phone: '081200010002', status: 'aktif' },
-    { id: 'T03', nig: 'SMC-G003', name: 'Agus Salim', classes: ['Gitar'], phone: '081200010003', status: 'aktif' },
-    { id: 'T04', nig: 'SMC-G004', name: 'Wulan Sari', classes: ['Vokal'], phone: '081200010004', status: 'aktif' },
-    { id: 'T05', nig: 'SMC-G005', name: 'Yusuf Hamdani', classes: ['Biola'], phone: '081200010005', status: 'aktif' },
-    { id: 'T06', nig: 'SMC-G006', name: 'Rudi Santoso', classes: ['Bass'], phone: '081200010006', status: 'aktif' },
+    { id: 'T01', nig: 'SMC-G001', name: 'Danu', classes: ['Drum'], phone: '081200010001', status: 'aktif' },
+    { id: 'T02', nig: 'SMC-G002', name: 'Alex', classes: ['Drum'], phone: '081200010002', status: 'aktif' },
+    { id: 'T03', nig: 'SMC-G003', name: 'Halim', classes: ['Drum'], phone: '081200010003', status: 'aktif' },
+    { id: 'T04', nig: 'SMC-G004', name: 'Apray', classes: ['Vokal'], phone: '081200010004', status: 'aktif' },
+    { id: 'T05', nig: 'SMC-G005', name: 'Ari Nugroho', classes: ['Biola'], phone: '081200010005', status: 'aktif' },
+    { id: 'T06', nig: 'SMC-G006', name: 'Ary Pran', classes: ['Gitar'], phone: '081200010006', status: 'aktif' },
+    { id: 'T07', nig: 'SMC-G007', name: 'Fonso', classes: ['Piano'], phone: '081200010007', status: 'aktif' },
+    { id: 'T08', nig: 'SMC-G008', name: 'Angga', classes: ['Piano'], phone: '081200010008', status: 'aktif' },
+    { id: 'T09', nig: 'SMC-G009', name: 'Jojo', classes: ['Piano', 'Bass'], phone: '081200010009', status: 'aktif' },
   ];
   const students = [
-    { id: 'S01', nim: 'SMC-0001', name: 'Alya Rahma', phone: '081200020001', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'reguler', since: '2026-12' }] },
-    { id: 'S02', nim: 'SMC-0002', name: 'Galih Pratama', phone: '081200020002', active: true, enrollments: [{ class: 'Gitar', teacherId: 'T03', type: 'reguler', since: '2026-12' }] },
+    { id: 'S01', nim: 'SMC-0001', name: 'Alya Rahma', phone: '081200020001', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }] },
+    { id: 'S02', nim: 'SMC-0002', name: 'Galih Pratama', phone: '081200020002', active: true, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
     { id: 'S03', nim: 'SMC-0003', name: 'Citra Kirana', phone: '081200020003', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }] },
-    { id: 'S04', nim: 'SMC-0004', name: 'Rendra Wijaya', phone: '081200020004', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler', since: '2026-12' }] },
+    { id: 'S04', nim: 'SMC-0004', name: 'Rendra Wijaya', phone: '081200020004', active: true, enrollments: [{ class: 'Drum', teacherId: 'T01', type: 'reguler', since: '2026-12' }] },
     { id: 'S05', nim: 'SMC-0005', name: 'Tiara Anggraini', phone: '081200020005', active: true, enrollments: [{ class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
-    { id: 'S06', nim: 'SMC-0006', name: 'Arka Nugraha', phone: '081200020006', active: true, enrollments: [{ class: 'Bass', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
-    { id: 'S07', nim: 'SMC-0007', name: 'Kirana Putri', phone: '081200020007', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'home_privat_dalam_kota', since: '2026-12' }] },
-    { id: 'S08', nim: 'SMC-0008', name: 'Bagas Prasetyo', phone: '081200020008', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'home_privat_luar_kota', since: '2026-12' }] },
-    { id: 'S09', nim: 'SMC-0009', name: 'Nadia Safitri', phone: '081200020009', active: true, enrollments: [{ class: 'Piano', teacherId: 'T01', type: 'reguler', since: '2026-12' }, { class: 'Gitar', teacherId: 'T03', type: 'reguler', since: '2026-12' }] },
+    { id: 'S06', nim: 'SMC-0006', name: 'Arka Nugraha', phone: '081200020006', active: true, enrollments: [{ class: 'Bass', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
+    { id: 'S07', nim: 'SMC-0007', name: 'Kirana Putri', phone: '081200020007', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_dalam_kota', since: '2026-12' }] },
+    { id: 'S08', nim: 'SMC-0008', name: 'Bagas Prasetyo', phone: '081200020008', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_luar_kota', since: '2026-12' }] },
+    { id: 'S09', nim: 'SMC-0009', name: 'Nadia Safitri', phone: '081200020009', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }, { class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
     { id: 'S10', nim: 'SMC-0010', name: 'Fajar Ramadhan', phone: '081200020010', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler', since: '2026-12' }, { class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
-    { id: 'S11', nim: 'SMC-0011', name: 'Sinta Maharani', phone: '081200020011', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }, { class: 'Piano', teacherId: 'T01', type: 'reguler', since: '2026-12' }] },
-    { id: 'S12', nim: 'SMC-0012', name: 'Dimas Anggara', phone: '081200020012', active: false, enrollments: [{ class: 'Gitar', teacherId: 'T03', type: 'reguler', since: '2026-12' }] },
+    { id: 'S11', nim: 'SMC-0011', name: 'Sinta Maharani', phone: '081200020011', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }, { class: 'Piano', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
+    { id: 'S12', nim: 'SMC-0012', name: 'Dimas Anggara', phone: '081200020012', active: false, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
   ];
   return {
     settings: {
@@ -129,18 +132,27 @@ function seed() {
     classRules: [
       { id: 'CR1', class: 'Biola', teacherId: 'T05', mode: 'percent', value: 75 },
       // Guru-owner (aturan Rupiah Rp250.000/murid, seperti aturan owner di aplikasi asli).
-      { id: 'CR2', class: 'Piano', teacherId: 'T01', mode: 'rupiah', value: 250000 },
-      { id: 'CR3', class: 'Gitar', teacherId: 'T03', mode: 'rupiah', value: 250000 },
+      { id: 'CR2', class: 'Piano', teacherId: 'T07', mode: 'rupiah', value: 250000 },
+      { id: 'CR3', class: 'Gitar', teacherId: 'T06', mode: 'rupiah', value: 250000 },
+      { id: 'CR4', class: 'Vokal', teacherId: 'T04', mode: 'rupiah', value: 250000 },
+      // Aturan eksplisit 50% (angkanya sama dengan persen umum; dibuat Oim di aplikasi asli).
+      { id: 'CR5', class: 'Drum', teacherId: 'T01', mode: 'percent', value: 50 },
+      { id: 'CR6', class: 'Drum', teacherId: 'T02', mode: 'percent', value: 50 },
+      { id: 'CR7', class: 'Drum', teacherId: 'T03', mode: 'percent', value: 50 },
+      { id: 'CR8', class: 'Piano', teacherId: 'T08', mode: 'percent', value: 50 },
+      { id: 'CR9', class: 'Piano', teacherId: 'T09', mode: 'percent', value: 50 },
+      { id: 'CR10', class: 'Bass', teacherId: 'T09', mode: 'percent', value: 50 },
     ],
-    // Owner contoh (fiktif): Rina Hartati (Piano) dan Agus Salim (Gitar).
-    // Dipilih dari guru contoh yang sudah ada di seed; bukan nama asli SMC.
+    // Owner (nama asli SMC, atas perintah Oim): Fonso, Apray, Ary Pran.
     owners: [
-      { id: 'OW1', teacherId: 'T01' },
-      { id: 'OW2', teacherId: 'T03' },
+      { id: 'OW1', teacherId: 'T07' },
+      { id: 'OW2', teacherId: 'T04' },
+      { id: 'OW3', teacherId: 'T06' },
     ],
     hpRules: [
-      { id: 'HR1', class: 'Piano', teacherId: 'T01', location: 'dalam', teacherAmount: 175000, tariff: 350000 },
-      { id: 'HR2', class: 'Piano', teacherId: 'T01', location: 'luar', teacherAmount: 300000, tariff: 500000 },
+      { id: 'HR1', class: 'Piano', teacherId: 'T08', location: 'dalam', teacherAmount: 175000, tariff: 350000 },
+      { id: 'HR2', class: 'Piano', teacherId: 'T08', location: 'luar', teacherAmount: 300000, tariff: 500000 },
+      { id: 'HR3', class: 'Piano', teacherId: 'T07', location: 'dalam', teacherAmount: 325000, tariff: 350000 },
     ],
     users: [{
       username: 'Admin', name: 'Admin Demo',
@@ -151,18 +163,18 @@ function seed() {
     teachers,
     students,
     payments: [
-      { id: 'P01', receipt: 'SMC-BYR-0001', studentId: 'S01', class: 'Piano', teacherId: 'T01', amount: 275000, method: 'tunai', date: '2026-12-03', period: '2026-12', note: '' },
-      { id: 'P02', receipt: 'SMC-BYR-0002', studentId: 'S02', class: 'Gitar', teacherId: 'T03', amount: 275000, method: 'transfer', date: '2026-12-04', period: '2026-12', note: '' },
+      { id: 'P01', receipt: 'SMC-BYR-0001', studentId: 'S01', class: 'Piano', teacherId: 'T07', amount: 275000, method: 'tunai', date: '2026-12-03', period: '2026-12', note: '' },
+      { id: 'P02', receipt: 'SMC-BYR-0002', studentId: 'S02', class: 'Gitar', teacherId: 'T06', amount: 275000, method: 'transfer', date: '2026-12-04', period: '2026-12', note: '' },
       { id: 'P03', receipt: 'SMC-BYR-0003', studentId: 'S03', class: 'Biola', teacherId: 'T05', amount: 350000, method: 'tunai', date: '2026-12-05', period: '2026-12', note: '' },
       { id: 'P04', receipt: 'SMC-BYR-0004', studentId: 'S05', class: 'Vokal', teacherId: 'T04', amount: 275000, method: 'tunai', date: '2026-12-06', period: '2026-12', note: '' },
-      { id: 'P05', receipt: 'SMC-BYR-0005', studentId: 'S07', class: 'Piano', teacherId: 'T01', amount: 350000, method: 'transfer', date: '2026-12-07', period: '2026-12', note: 'Home Privat dalam kota' },
-      { id: 'P06', receipt: 'SMC-BYR-0006', studentId: 'S09', class: 'Piano', teacherId: 'T01', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: '' },
+      { id: 'P05', receipt: 'SMC-BYR-0005', studentId: 'S07', class: 'Piano', teacherId: 'T08', amount: 350000, method: 'transfer', date: '2026-12-07', period: '2026-12', note: 'Home Privat dalam kota' },
+      { id: 'P06', receipt: 'SMC-BYR-0006', studentId: 'S09', class: 'Piano', teacherId: 'T07', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: '' },
       { id: 'P07', receipt: 'SMC-BYR-0007', studentId: 'S10', class: 'Drum', teacherId: 'T02', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: '' },
       { id: 'P08', receipt: 'SMC-BYR-0008', studentId: 'S11', class: 'Biola', teacherId: 'T05', amount: 350000, method: 'transfer', date: '2026-12-09', period: '2026-12', note: '' },
       // Bayar lewat guru: uang dipegang guru (tidak masuk kas). Bagian guru
       // Rp137.500 tercatat sudah diterima, bagian SMC Rp137.500 jadi potongan gaji.
-      { id: 'P09', receipt: 'SMC-BYR-0009', studentId: 'S04', class: 'Drum', teacherId: 'T02', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: 'Dibayar lewat guru', viaTeacherId: 'T02', viaDestination: 'guru', viaTeacherShare: 137500, viaSchoolShare: 137500 },
-      { id: 'P10', receipt: 'SMC-BYR-0010', studentId: 'S06', class: 'Bass', teacherId: 'T06', amount: 275000, method: 'transfer', date: '2026-12-09', period: '2026-12', note: '' },
+      { id: 'P09', receipt: 'SMC-BYR-0009', studentId: 'S04', class: 'Drum', teacherId: 'T01', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: 'Dibayar lewat guru', viaTeacherId: 'T01', viaDestination: 'guru', viaTeacherShare: 137500, viaSchoolShare: 137500 },
+      { id: 'P10', receipt: 'SMC-BYR-0010', studentId: 'S06', class: 'Bass', teacherId: 'T09', amount: 275000, method: 'transfer', date: '2026-12-09', period: '2026-12', note: '' },
     ],
     expenses: [
       { id: 'E01', category: 'Peralatan', description: 'Beli kabel audio (contoh)', amount: 150000, method: 'tunai', date: '2026-12-02' },
@@ -171,19 +183,19 @@ function seed() {
     transfers: [],
     // day: 0=Minggu..6=Sabtu ; time: "HH:MM" ; sessions: jumlah sesi 45 menit
     templates: [
-      { id: 'TPL1', day: 1, studentId: 'S01', class: 'Piano', teacherId: 'T01', time: '15:00', sessions: 1, room: 'Ruangan A' },
-      { id: 'TPL2', day: 2, studentId: 'S02', class: 'Gitar', teacherId: 'T03', time: '16:00', sessions: 1, room: 'Ruangan B' },
+      { id: 'TPL1', day: 1, studentId: 'S01', class: 'Piano', teacherId: 'T07', time: '15:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL2', day: 2, studentId: 'S02', class: 'Gitar', teacherId: 'T06', time: '16:00', sessions: 1, room: 'Ruangan B' },
       { id: 'TPL3', day: 3, studentId: 'S03', class: 'Biola', teacherId: 'T05', time: '14:00', sessions: 1, room: 'Ruangan A' },
-      { id: 'TPL4', day: 4, studentId: 'S04', class: 'Drum', teacherId: 'T02', time: '15:00', sessions: 1, room: 'Ruangan C' },
+      { id: 'TPL4', day: 4, studentId: 'S04', class: 'Drum', teacherId: 'T01', time: '15:00', sessions: 1, room: 'Ruangan C' },
       { id: 'TPL5', day: 5, studentId: 'S05', class: 'Vokal', teacherId: 'T04', time: '16:00', sessions: 1, room: 'Ruangan A' },
-      { id: 'TPL6', day: 6, studentId: 'S06', class: 'Bass', teacherId: 'T06', time: '10:00', sessions: 1, room: 'Ruangan B' },
-      { id: 'TPL7', day: 2, studentId: 'S09', class: 'Gitar', teacherId: 'T03', time: '17:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL6', day: 6, studentId: 'S06', class: 'Bass', teacherId: 'T09', time: '10:00', sessions: 1, room: 'Ruangan B' },
+      { id: 'TPL7', day: 2, studentId: 'S09', class: 'Gitar', teacherId: 'T06', time: '17:00', sessions: 1, room: 'Ruangan A' },
       { id: 'TPL8', day: 3, studentId: 'S10', class: 'Vokal', teacherId: 'T04', time: '16:00', sessions: 1, room: 'Ruangan C' },
-      { id: 'TPL9', day: 4, studentId: 'S11', class: 'Piano', teacherId: 'T01', time: '16:00', sessions: 1, room: 'Ruangan A' },
-      { id: 'TPL10', day: 1, studentId: 'S07', class: 'Piano', teacherId: 'T01', time: '17:00', sessions: 1, room: 'Ruangan B' },
+      { id: 'TPL9', day: 4, studentId: 'S11', class: 'Piano', teacherId: 'T09', time: '16:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL10', day: 1, studentId: 'S07', class: 'Piano', teacherId: 'T08', time: '17:00', sessions: 1, room: 'Ruangan B' },
     ],
     manualSlots: [
-      { id: 'M1', date: '2026-12-09', studentId: 'S09', class: 'Gitar', teacherId: 'T03', time: '18:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'M1', date: '2026-12-09', studentId: 'S09', class: 'Gitar', teacherId: 'T06', time: '18:00', sessions: 1, room: 'Ruangan A' },
     ],
     // Jadwal template yang dipindah/dihapus untuk tanggal tertentu
     // ({key: 'tpl-TPL1-2026-12-16', action: 'moved'|'deleted'}).
@@ -193,10 +205,10 @@ function seed() {
       { date: '2026-12-07', slotKey: 'tpl-TPL10-2026-12-07', studentId: 'S07', status: 'Hadir' },
       { date: '2026-12-08', slotKey: 'tpl-TPL2-2026-12-08', studentId: 'S02', status: 'Hadir' },
     ],
-    // Slip gaji contoh: Rudi lunas penuh, Wulan dibayar sebagian.
+    // Slip gaji contoh: Alex lunas penuh, Apray dibayar sebagian.
     slips: [
-      { id: 'SL01', slipNo: 'SMC-GJI-0001', period: '2026-12', recipientKind: 'guru', teacherId: 'T06', recipientName: 'Rudi Santoso', amount: 137500, method: 'tunai', payDate: '2026-12-08' },
-      { id: 'SL02', slipNo: 'SMC-GJI-0002', period: '2026-12', recipientKind: 'guru', teacherId: 'T04', recipientName: 'Wulan Sari', amount: 137500, method: 'transfer', payDate: '2026-12-09' },
+      { id: 'SL01', slipNo: 'SMC-GJI-0001', period: '2026-12', recipientKind: 'guru', teacherId: 'T02', recipientName: 'Alex', amount: 137500, method: 'tunai', payDate: '2026-12-08' },
+      { id: 'SL02', slipNo: 'SMC-GJI-0002', period: '2026-12', recipientKind: 'guru', teacherId: 'T04', recipientName: 'Apray', amount: 250000, method: 'transfer', payDate: '2026-12-09' },
     ],
     sessions: [],
     resetStates: {},
@@ -240,7 +252,7 @@ function seed() {
     finance: { openingCash: 1000000, openingBank: 500000 },
     bankFee: { mode: 'rupiah', value: 10000, effectiveFrom: '2026-12' },
     bankFeeCharges: {},
-    counters: { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 6, owner: 2 },
+    counters: { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
   };
 }
 
@@ -291,7 +303,7 @@ function loadDb() {
         }
       }
     }
-    d.counters = { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 6, owner: 2, ...(d.counters || {}) };
+    d.counters = { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3, ...(d.counters || {}) };
     return d;
   } catch {
     const db = seed();
