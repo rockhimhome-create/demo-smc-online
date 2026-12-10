@@ -2720,6 +2720,27 @@ function syncOwnerLink(teacherId, wantOwner) {
     };
     return send(res, 200, { ok: true, slip, detail });
   }
+  // GET /api/slips/:id/detail.xlsx — rincian per murid slip gaji sebagai Excel.
+  const slipXlsxMatch = p.match(/^\/api\/slips\/([A-Za-z0-9-]+)\/detail\.xlsx$/);
+  if (slipXlsxMatch && req.method === 'GET') {
+    const slip = db.slips.find(s => s.id === slipXlsxMatch[1] || s.slipNo === slipXlsxMatch[1]);
+    if (!slip) return send(res, 404, { ok: false, error: 'Slip tidak ditemukan.' });
+    const pay = payrollForMonth(slip.period);
+    const typeLabel = t => t === 'home_privat_dalam_kota' ? 'Home Privat Dalam Kota' : t === 'home_privat_luar_kota' ? 'Home Privat Luar Kota' : 'Reguler';
+    let rows = [];
+    if (slip.recipientKind !== 'admin') {
+      const line = pay.lines.find(l => l.teacherId === slip.teacherId);
+      if (!line) return send(res, 404, { ok: false, error: 'Rincian gaji tidak ditemukan untuk periode ini.' });
+      rows = [...line.reg.students, ...line.hp.students].map(s => [s.studentName, s.class, typeLabel(s.type), Number(s.tariff) || 0, Number(s.teacherAmount) || 0, Number(s.schoolAmount) || 0, s.shareNote || '']);
+    }
+    const headers = ['Murid', 'Kelas', 'Jenis', 'Tarif (Rp)', 'Bagian Guru (Rp)', 'Bagian SMC (Rp)', 'Keterangan'];
+    const sum = i => rows.reduce((a, r) => a + (Number(r[i]) || 0), 0);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...rows, ['Total', '', '', sum(3), sum(4), sum(5), '']]), 'Rincian');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="rincian-${slip.slipNo}.xlsx"` });
+    return res.end(buf);
+  }
   if (p === '/api/payroll/pay' && req.method === 'POST') {
     const month = body.month || MONTH_NOW();
     const amount = Number(body.amount);

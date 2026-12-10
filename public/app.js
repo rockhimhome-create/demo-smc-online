@@ -2176,12 +2176,24 @@ async function showPaymentDetail(receipt) {
 // window.print() dengan class body print-slip (hanya #slipDoc tercetak —
 // aturan @media print untuk modal sudah ada di style.css). closeModal()
 // melepas class print-slip di semua jalur tutup.
+// Kelompokkan rincian slip per kelas+jenis+tarif+bagian (satu baris per kelompok).
+function groupSlipStudents(students) {
+  const map = new Map();
+  (students || []).forEach(s => {
+    const k = [s.class, s.type, s.tariff, s.teacherAmount, s.schoolAmount, s.shareNote || ''].join('|');
+    if (!map.has(k)) map.set(k, { class: s.class, type: s.type, tariff: s.tariff, teacherAmount: s.teacherAmount, schoolAmount: s.schoolAmount, shareNote: s.shareNote || '', items: [] });
+    map.get(k).items.push(s);
+  });
+  return [...map.values()];
+}
 async function showSlipDetail(id) {
   const body = openModal(`<div class="skel">Memuat slip gaji…</div>`, { wide: true });
   const j = await api(`/api/slips/${id}`);
   if (!j.ok) { body.innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
   const { slip, detail: d } = j;
+  const groups = groupSlipStudents(d.students);
   const waMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName} menerima ${rp(d.slipAmount)}. Sisa gaji ${rp(d.remaining)}. — ${d.schoolName}`;
+  const waDetailMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}\nRincian per kelas:\n${groups.map(g => `• ${g.class} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)} = ${rp(g.teacherAmount * g.items.length)}`).join('\n')}\nDasar tagihan ${rp(d.basis)} · Gaji guru ${rp(d.salary)} · Bagian sekolah ${rp(d.schoolShare)}\nTotal diterima (slip ini) ${rp(d.slipAmount)} · Sisa gaji ${rp(d.remaining)} — ${d.schoolName}`;
   body.innerHTML = `<div class="receipt" id="slipDoc">
     <div class="center"><img src="${d.logo || 'logo.svg'}" alt="Logo sekolah" style="height:64px"><h2 style="margin-top:6px">${esc(d.schoolName)}</h2><p class="muted">${esc(d.schoolAddress || '')}</p></div>
     <h2 style="margin-top:10px">Slip Gaji</h2>
@@ -2190,8 +2202,8 @@ async function showSlipDetail(id) {
     <div class="kv"><span>Penerima</span><b>${esc(d.teacherName)}${d.nig ? ` (${d.nig})` : ''}</b></div>
     <div class="kv"><span>Metode</span><b>${slip.method}</b></div>
     <div class="kv"><span>Tanggal bayar</span><b>${slip.payDate}</b></div>
-    <h4 style="margin-top:12px">Rincian per murid</h4>
-    ${d.students && d.students.length ? d.students.map(s => `<div class="kv"><span>${esc(s.studentName)} · ${s.class} · ${TYPES[s.type] || s.type}</span><b>${rp(s.teacherAmount)}</b></div><div class="muted" style="font-size:12px">Tarif ${rp(s.tariff)} · bagian guru ${rp(s.teacherAmount)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${esc(s.shareNote)}` : ''}</div>`).join('') : '<p class="muted">Tidak ada rincian murid (gaji admin).</p>'}
+    <h4 style="margin-top:12px">Rincian per kelas</h4>
+    ${groups.length ? groups.map((g, gi) => `<div class="kv"><span>${esc(g.class)} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)}</span><b>${rp(g.teacherAmount * g.items.length)}</b></div><div class="muted" style="font-size:12px">Tarif ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}${g.shareNote ? ` · ${esc(g.shareNote)}` : ''}</div><div style="margin:4px 0 8px"><button class="btn ghost small noprint" data-slipgrp="${gi}" data-count="${g.items.length}">Lihat rincian (${g.items.length} murid)</button></div><div id="slipGrp${gi}" style="display:none">${g.items.map(s => `<div class="kv"><span>${esc(s.studentName)} · ${s.class} · ${TYPES[s.type] || s.type}</span><b>${rp(s.teacherAmount)}</b></div><div class="muted" style="font-size:12px">Tarif ${rp(s.tariff)} · bagian guru ${rp(s.teacherAmount)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${esc(s.shareNote)}` : ''}</div>`).join('')}</div>`).join('') : '<p class="muted">Tidak ada rincian murid (gaji admin).</p>'}
     <div class="kv" style="margin-top:8px"><span>Dasar tagihan</span><b>${rp(d.basis)}</b></div>
     <div class="kv"><span>Gaji guru</span><b>${rp(d.salary)}</b></div>
     <div class="kv"><span>Bagian sekolah</span><b>${rp(d.schoolShare)}</b></div>
@@ -2205,13 +2217,23 @@ async function showSlipDetail(id) {
     <div style="text-align:center;margin-top:14px" class="noprint">
       <button class="btn" id="slipPrint">Cetak / Simpan PDF</button>
       <button class="btn ghost" id="slipPng">Unduh PNG</button>
+      ${groups.length ? `<button class="btn ghost" id="slipXlsx">Unduh Rincian (Excel)</button>` : ''}
       ${d.teacherPhone ? `<a class="btn ghost" target="_blank" href="${waLink(d.teacherPhone, waMsg)}">Kirim WA</a>` : ''}
+      ${groups.length && d.teacherPhone ? `<a class="btn ghost" target="_blank" href="${waLink(d.teacherPhone, waDetailMsg)}">Kirim Rincian via WA</a>` : ''}
       <button class="btn ghost" id="slipClose">Tutup</button>
     </div>
   </div>`;
   document.body.classList.add('print-slip');
   body.querySelector('#slipPrint').onclick = () => window.print();
   body.querySelector('#slipPng').onclick = () => drawSlipPNG(d, slip);
+  body.querySelectorAll('[data-slipgrp]').forEach(b => b.onclick = () => {
+    const el = body.querySelector('#slipGrp' + b.dataset.slipgrp);
+    const open = el.style.display !== 'none';
+    el.style.display = open ? 'none' : 'block';
+    b.textContent = open ? `Lihat rincian (${b.dataset.count} murid)` : 'Tutup rincian';
+  });
+  const xlsxBtn = body.querySelector('#slipXlsx');
+  if (xlsxBtn) xlsxBtn.onclick = () => downloadFile(`/api/slips/${slip.id}/detail.xlsx`, `rincian-${slip.slipNo}.xlsx`);
   body.querySelector('#slipClose').onclick = () => closeModal();
 }
 // Gambar slip gaji ke canvas putih lalu unduh sebagai PNG.
@@ -2226,11 +2248,12 @@ function drawSlipPNG(d, slip) {
   lines.push({ t: `Penerima: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}` });
   lines.push({ t: `Metode: ${slip.method} · Tanggal bayar: ${slip.payDate}` });
   lines.push({ t: '' });
-  lines.push({ t: 'Rincian per murid:', b: true });
-  if (d.students && d.students.length) {
-    d.students.forEach(s => {
-      lines.push({ t: `${s.studentName} · ${s.class} · ${TYPES[s.type] || s.type} — bagian guru ${rp(s.teacherAmount)}` });
-      lines.push({ t: `  Tarif ${rp(s.tariff)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${s.shareNote}` : ''}`, small: true });
+  lines.push({ t: 'Rincian per kelas:', b: true });
+  const pgroups = groupSlipStudents(d.students);
+  if (pgroups.length) {
+    pgroups.forEach(g => {
+      lines.push({ t: `${g.class} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)} = ${rp(g.teacherAmount * g.items.length)}` });
+      lines.push({ t: `  Tarif ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}${g.shareNote ? ` · ${g.shareNote}` : ''}`, small: true });
     });
   } else lines.push({ t: 'Tidak ada rincian murid (gaji admin).' });
   lines.push({ t: '' });
