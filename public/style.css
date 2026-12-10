@@ -266,3 +266,15 @@ html.dark .lv-howto li{border-color:#0f172a}
   html.dark .lv-stat,html.dark .lv-card,html.dark .receipt,html.dark .modal-card,html.dark input,html.dark select,html.dark textarea{background:#fff!important}
   html.dark .lv-stat.grad{background:linear-gradient(135deg,#6d5df6,#9d7bff)!important;color:#fff!important}
 }
+
+/* ---- Tabel Jadwal & Absensi jadi kartu bertumpuk di HP (<768px): tanpa geser ke samping ---- */
+@media(max-width:767px){
+  table.rtable,table.rtable tbody,table.rtable tr,table.rtable td{display:block;width:100%}
+  table.rtable{min-width:0!important}
+  table.rtable tr:first-child{display:none}
+  table.rtable tr{border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:8px 14px;background:var(--card)}
+  table.rtable td{border:0;padding:5px 0;overflow-wrap:anywhere}
+  table.rtable td::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+  table.rtable td[data-label=""]::before{display:none}
+  table.rtable td .statbtn{margin:2px 4px 2px 0}
+}

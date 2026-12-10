@@ -903,11 +903,11 @@ async function renderJadwalHarian() {
     slots.forEach(s => { slotMap[s.key] = s; });
     let html = '';
     if (j.holiday) html += `<div class="okmsg" style="margin-top:10px">📅 ${esc(j.holiday.date)} — ${esc(j.holiday.name)} (Tanggal Merah: jadwal tetap tampil, absensi tercatat Libur/hadir).</div>`;
-    html += slots.length ? `<table style="margin-top:10px">
+    html += slots.length ? `<table class="rtable" style="margin-top:10px">
       <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Guru</th><th>Ruangan</th><th>Absensi</th><th></th></tr>
       ${slots.map(s => {
         const a = j.attendance.find(x => x.slotKey === s.key);
-        return `<tr><td>${s.time}</td><td>${esc(s.studentName)}<br><span class="muted">${s.studentNim}</span>${s.replacementFor ? '<br><span class="badge">pengganti</span>' : ''}</td><td>${s.class}</td><td>${esc(s.teacherName)}</td><td>${s.room}</td><td>${a ? `<span class="badge">${a.status}</span>` : '<span class="muted">Belum diabsen</span>'}</td><td style="white-space:nowrap"><button class="btn ghost small" data-move="${s.key}">Pindah</button> <button class="btn ghost small" data-edit="${s.key}">Ubah</button> <button class="btn danger small" data-del="${s.key}">Hapus</button></td></tr>`;
+        return `<tr><td data-label="Jam">${s.time}</td><td data-label="Murid">${esc(s.studentName)}<br><span class="muted">${s.studentNim}</span>${s.replacementFor ? '<br><span class="badge">pengganti</span>' : ''}</td><td data-label="Kelas">${s.class}</td><td data-label="Guru">${esc(s.teacherName)}</td><td data-label="Ruangan">${s.room}</td><td data-label="Absensi">${a ? `<span class="badge">${a.status}</span>` : '<span class="muted">Belum diabsen</span>'}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-move="${s.key}">Pindah</button> <button class="btn ghost small" data-edit="${s.key}">Ubah</button> <button class="btn danger small" data-del="${s.key}">Hapus</button></td></tr>`;
       }).join('')}</table>` : `<p class="muted" style="margin-top:10px">${q ? `Tidak ada jadwal yang cocok dengan “${esc(q)}” pada tanggal ini.` : 'Tidak ada jadwal pada tanggal ini.'}</p>`;
     if (q && slots.length) html += `<p class="muted" style="margin-top:6px">${slots.length} jadwal cocok.</p>`;
     $('#schList').innerHTML = html;
@@ -1142,9 +1142,9 @@ async function renderJadwalTemplate() {
     if (!list.length) { $('#tplList').innerHTML = `<p class="muted">${q ? `Tidak ada template yang cocok dengan “${esc(q)}”.` : 'Belum ada template.'}</p>`; return; }
     const groups = {};
     list.forEach(t => { (groups[t.day] = groups[t.day] || []).push(t); });
-    $('#tplList').innerHTML = Object.keys(groups).sort((a, b) => a - b).map(d => `<h4 style="margin-top:12px">${DAYS[d]}</h4><table>
+    $('#tplList').innerHTML = Object.keys(groups).sort((a, b) => a - b).map(d => `<h4 style="margin-top:12px">${DAYS[d]}</h4><table class="rtable">
       <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Guru</th><th>Ruangan</th><th></th></tr>
-      ${groups[d].map(t => `<tr><td>${t.time}</td><td>${esc(t.studentName)}<br><span class="muted">${t.studentNim}</span></td><td>${t.class}</td><td>${esc(t.teacherName)}</td><td>${t.room}</td><td style="white-space:nowrap"><button class="btn ghost small" data-tpledit="${t.id}">Ubah</button> <button class="btn danger small" data-tpl="${t.id}">Hapus</button></td></tr>`).join('')}</table>`).join('');
+      ${groups[d].map(t => `<tr><td data-label="Jam">${t.time}</td><td data-label="Murid">${esc(t.studentName)}<br><span class="muted">${t.studentNim}</span></td><td data-label="Kelas">${t.class}</td><td data-label="Guru">${esc(t.teacherName)}</td><td data-label="Ruangan">${t.room}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-tpledit="${t.id}">Ubah</button> <button class="btn danger small" data-tpl="${t.id}">Hapus</button></td></tr>`).join('')}</table>`).join('');
     document.querySelectorAll('[data-tpledit]').forEach(b => b.onclick = () => openTplEditForm(tplMap[b.dataset.tpledit]));
     document.querySelectorAll('[data-tpl]').forEach(b => b.onclick = async () => {
       const t = tplMap[b.dataset.tpl];
@@ -1359,8 +1359,8 @@ async function renderJadwalTanggal() {
     const y = String($('#holYear').value || '');
     const mo = $('#holMonth').value;
     const list = j.holidays.filter(h => (!y || h.date.startsWith(y + '-')) && (mo === 'all' || h.date.slice(5, 7) === mo));
-    $('#holList').innerHTML = list.length ? `<table><tr><th>Tanggal</th><th>Nama</th><th>Sumber</th><th></th></tr>
-      ${list.map(h => `<tr><td>${h.date}</td><td>${esc(h.name)}</td><td>${h.source === 'auto' ? '<span class="badge">diambil otomatis dari internet</span>' : '<span class="badge grey">manual</span>'}</td><td><button class="btn danger small" data-hol="${h.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada tanggal merah pada periode ini.</p>';
+    $('#holList').innerHTML = list.length ? `<table class="rtable"><tr><th>Tanggal</th><th>Nama</th><th>Sumber</th><th></th></tr>
+      ${list.map(h => `<tr><td data-label="Tanggal">${h.date}</td><td data-label="Nama">${esc(h.name)}</td><td data-label="Sumber">${h.source === 'auto' ? '<span class="badge">diambil otomatis dari internet</span>' : '<span class="badge grey">manual</span>'}</td><td data-label=""><button class="btn danger small" data-hol="${h.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada tanggal merah pada periode ini.</p>';
     document.querySelectorAll('[data-hol]').forEach(b => b.onclick = async () => { await api(`/api/holidays/${b.dataset.hol}`, 'DELETE'); loadHol(); });
   };
   $('#holYear').onchange = loadHol;
@@ -1449,24 +1449,24 @@ async function renderAbsensiMain() {
     if (j.holiday) html += `<div class="okmsg" style="margin-top:10px">📅 ${esc(j.holiday.date)} — ${esc(j.holiday.name)} (Tanggal Merah). Jadwal dicatat Libur tapi tetap dihitung hadir.</div>`;
     const statuses = j.holiday ? ['Hadir', 'Izin', 'Sakit', 'Alpa', 'Libur'] : ['Hadir', 'Izin', 'Sakit', 'Alpa'];
     if (!j.slots.length) html += '<p class="muted" style="margin-top:10px">Tidak ada jadwal pada tanggal ini.</p>';
-    else html += `<table style="margin-top:10px">
+    else html += `<table class="rtable" style="margin-top:10px">
       <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Status</th><th></th></tr>
       ${j.slots.map(s => {
         const a = j.attendance.find(x => x.slotKey === s.key);
-        return `<tr><td>${s.time}</td><td>${esc(s.studentName)}</td><td>${s.class}</td><td>
+        return `<tr><td data-label="Jam">${s.time}</td><td data-label="Murid">${esc(s.studentName)}</td><td data-label="Kelas">${s.class}</td><td data-label="Status">
           ${statuses.map(st => `<button class="statbtn ${a && a.status === st ? 'on' : ''}" data-key="${s.key}" data-student="${s.studentId}" data-status="${st}">${st}</button>`).join('')}
-        </td><td style="white-space:nowrap">${a ? `<button class="btn danger small" data-attdel="${s.key}" data-student="${esc(s.studentName)}">Hapus</button>` : ''}</td></tr>`;
+        </td><td data-label="" style="white-space:nowrap">${a ? `<button class="btn danger small" data-attdel="${s.key}" data-student="${esc(s.studentName)}">Hapus</button>` : ''}</td></tr>`;
       }).join('')}</table>`;
     // Absensi manual tanggal ini (tanpa jadwal).
     const manual = j.attendance.filter(a => !a.slotKey);
     if (manual.length) {
-      html += `<h4 style="margin-top:14px">Absensi Manual</h4><table>
+      html += `<h4 style="margin-top:14px">Absensi Manual</h4><table class="rtable">
         <tr><th>Murid</th><th>Kelas</th><th>Status</th><th></th></tr>
         ${manual.map(a => {
           const st = S.students.find(s => s.id === a.studentId) || {};
-          return `<tr><td>${esc(st.name || '(murid dihapus)')}<br><span class="muted">${st.nim || ''}</span></td><td>${a.class || '-'}</td><td>
+          return `<tr><td data-label="Murid">${esc(st.name || '(murid dihapus)')}<br><span class="muted">${st.nim || ''}</span></td><td data-label="Kelas">${a.class || '-'}</td><td data-label="Status">
             ${['Hadir', 'Izin', 'Sakit', 'Alpa', 'Libur'].map(st2 => `<button class="statbtn ${a.status === st2 ? 'on' : ''}" data-man="1" data-student="${a.studentId}" data-class="${a.class || ''}" data-mstatus="${st2}">${st2}</button>`).join('')}
-          </td><td><button class="btn danger small" data-mandel="${a.id}">Hapus</button></td></tr>`;
+          </td><td data-label=""><button class="btn danger small" data-mandel="${a.id}">Hapus</button></td></tr>`;
         }).join('')}</table>`;
     }
     $('#attList').innerHTML = html;
@@ -1540,9 +1540,9 @@ async function renderAbsensiKuota() {
   const loadQuota = async () => {
     const j = await api(`/api/meetings?month=${S.month}`);
     if (!j.ok) { $('#quotaBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
-    $('#quotaBox').innerHTML = j.rows.length ? `<table style="margin-top:10px">
+    $('#quotaBox').innerHTML = j.rows.length ? `<table class="rtable" style="margin-top:10px">
       <tr><th>Murid</th><th>Kelas</th><th>Kuota</th><th>Terpakai</th><th>Sisa</th><th>Pengganti Wajib</th><th>Sudah</th><th>Sisa Pengganti</th></tr>
-      ${j.rows.map(r => `<tr><td><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td>${r.class}<br><span class="muted">${TYPES[r.type] || r.type}</span></td><td>${r.quota}</td><td>${r.used}</td><td><b>${r.remaining}</b></td><td>${r.replacementDue}</td><td>${r.replacementDone}</td><td><b>${r.replacementRemaining}</b></td></tr>`).join('')}
+      ${j.rows.map(r => `<tr><td data-label="Murid"><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td data-label="Kelas">${r.class}<br><span class="muted">${TYPES[r.type] || r.type}</span></td><td data-label="Kuota">${r.quota}</td><td data-label="Terpakai">${r.used}</td><td data-label="Sisa"><b>${r.remaining}</b></td><td data-label="Pengganti Wajib">${r.replacementDue}</td><td data-label="Sudah">${r.replacementDone}</td><td data-label="Sisa Pengganti"><b>${r.replacementRemaining}</b></td></tr>`).join('')}
     </table><p class="muted" style="margin-top:6px">Kuota = 4 pertemuan × jumlah bulan sejak murid terdaftar. Terpakai dihitung dari kehadiran (Hadir/Alpa, berbobot jumlah sesi). Pengganti wajib dari Izin/Sakit + tanggal merah.</p>` : '<p class="muted" style="margin-top:10px">Belum ada data kuota pertemuan pada bulan ini.</p>';
   };
   bindMonth(loadQuota);
@@ -1560,9 +1560,9 @@ async function renderAbsensiRekap() {
   const loadRecap = async () => {
     const j = await api(`/api/attendance/recap?month=${$('#recapMonth').value}`);
     if (!j.ok) { $('#recapBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
-    $('#recapBox').innerHTML = j.rows.length ? `<table style="margin-top:10px">
+    $('#recapBox').innerHTML = j.rows.length ? `<table class="rtable" style="margin-top:10px">
       <tr><th>Murid</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alpa</th><th>Libur</th><th>Total</th></tr>
-      ${j.rows.map(r => `<tr><td><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td>${r.hadir}</td><td>${r.izin}</td><td>${r.sakit}</td><td>${r.alpa}</td><td>${r.libur}</td><td><b>${r.total}</b></td></tr>`).join('')}
+      ${j.rows.map(r => `<tr><td data-label="Murid"><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td data-label="Hadir">${r.hadir}</td><td data-label="Izin">${r.izin}</td><td data-label="Sakit">${r.sakit}</td><td data-label="Alpa">${r.alpa}</td><td data-label="Libur">${r.libur}</td><td data-label="Total"><b>${r.total}</b></td></tr>`).join('')}
     </table><p class="muted" style="margin-top:6px">Dihitung dalam pertemuan: absensi dari jadwal berbobot jumlah sesinya, absensi manual berbobot 1.</p>` : '<p class="muted" style="margin-top:10px">Belum ada absensi pada bulan ini.</p>';
   };
   $('#recapMonth').onchange = loadRecap;
