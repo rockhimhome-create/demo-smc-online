@@ -180,6 +180,8 @@ function seed() {
       { id: 'E01', category: 'Peralatan', description: 'Beli kabel audio (contoh)', amount: 150000, method: 'tunai', date: '2026-12-02' },
       { id: 'E02', category: 'Operasional', description: 'Beli spidol & kertas (contoh)', amount: 75000, method: 'tunai', date: '2026-12-07' },
     ],
+    // Acara/konser (Menu Konser): wadah pengeluaran per acara. Seed kosong.
+    events: [],
     transfers: [],
     // day: 0=Minggu..6=Sabtu ; time: "HH:MM" ; sessions: jumlah sesi 45 menit
     templates: [
@@ -268,6 +270,7 @@ function loadDb() {
       { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto' },
     ];
     d.broadcasts = d.broadcasts || [];
+    d.events = d.events || [];
     d.credits = d.credits || [];
     d.classRules = d.classRules || [];
     d.hpRules = d.hpRules || [];
@@ -1069,7 +1072,7 @@ async function handleApi(req, res, url) {
       ok: true, month,
       user: { username: user.username, name: user.name, hasSecurityQuestion: !!user.securityQuestion },
       students: db.students, teachers: db.teachers.map(teacherView),
-      settings: db.settings, classRules: db.classRules, hpRules: db.hpRules, tariffList: tariffListView(), owners: ownersView(),
+      settings: db.settings, classRules: db.classRules, hpRules: db.hpRules, tariffList: tariffListView(), owners: ownersView(), events: db.events || [],
       dashboard: {
         month,
         studentsActive: db.students.filter(x => x.active).length,
@@ -2039,8 +2042,11 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
     const cat = String(body.category || 'Lainnya');
     if (/biaya[_\s-]?admin[_\s-]?bank/i.test(cat)) return send(res, 400, { ok: false, error: 'Biaya Admin Bank tercatat otomatis dari pengaturan, tidak bisa dibuat manual.' });
+    // Tautan acara/konser (opsional): bila diisi, acaranya harus ada.
+    const eventId = (body.eventId || '').toString().trim() || null;
+    if (eventId && !(db.events || []).find(x => x.id === eventId)) return send(res, 400, { ok: false, error: 'Acara tidak ditemukan.' });
     db.counters.expense += 1;
-    const ex = { id: newId(), category: body.category || 'Lainnya', description: (body.description || '').trim(), amount, method: body.method || 'tunai', date: body.date || TODAY() };
+    const ex = { id: newId(), category: body.category || 'Lainnya', description: (body.description || '').trim(), amount, method: body.method || 'tunai', date: body.date || TODAY(), eventId };
     db.expenses.push(ex);
     saveDb(db);
     return send(res, 200, { ok: true, expense: ex });
@@ -2074,8 +2080,90 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
       ex.date = body.date;
     }
+    if (body.eventId !== undefined) {
+      const eventId = (body.eventId || '').toString().trim() || null;
+      if (eventId && !(db.events || []).find(x => x.id === eventId)) return send(res, 400, { ok: false, error: 'Acara tidak ditemukan.' });
+      ex.eventId = eventId;
+    }
     saveDb(db);
     return send(res, 200, { ok: true, expense: ex });
+  }
+  // ----- Acara/konser (Menu Konser) -----
+  // Staff acara: {kind:'teacher', teacherId, name} / {kind:'admin', name:'Admin'}
+  // / {kind:'crew', name}. Nama guru selalu diambil dari data guru terbaru.
+  const normEventStaff = arr => {
+    const out = [];
+    const seen = new Set();
+    for (const s of (Array.isArray(arr) ? arr : [])) {
+      if (!s || typeof s !== 'object') continue;
+      if (s.kind === 'teacher') {
+        const t = db.teachers.find(x => x.id === s.teacherId);
+        if (!t) continue;
+        const k = 't:' + t.id;
+        if (seen.has(k)) continue; seen.add(k);
+        out.push({ kind: 'teacher', teacherId: t.id, name: t.name });
+      } else if (s.kind === 'admin') {
+        if (seen.has('admin')) continue; seen.add('admin');
+        out.push({ kind: 'admin', name: 'Admin' });
+      } else if (s.kind === 'crew') {
+        const name = String(s.name || '').trim();
+        if (!name) continue;
+        const k = 'c:' + name.toLowerCase();
+        if (seen.has(k)) continue; seen.add(k);
+        out.push({ kind: 'crew', name });
+      }
+    }
+    return out;
+  };
+  const eventTotals = id => {
+    const list = db.expenses.filter(e => e.eventId === id);
+    return { count: list.length, total: list.reduce((a, e) => a + (Number(e.amount) || 0), 0) };
+  };
+  if (p === '/api/events' && req.method === 'GET') {
+    const list = [...(db.events || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.name).localeCompare(String(b.name)));
+    return send(res, 200, { ok: true, events: list.map(ev => ({ ...ev, ...eventTotals(ev.id) })) });
+  }
+  if (p === '/api/events' && req.method === 'POST') {
+    const name = String(body.name || '').trim();
+    if (!name) return send(res, 400, { ok: false, error: 'Nama acara wajib diisi.' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
+    const ev = { id: newId(), name, date: body.date, location: String(body.location || '').trim(), staff: normEventStaff(body.staff) };
+    db.events.push(ev);
+    saveDb(db);
+    return send(res, 200, { ok: true, event: { ...ev, ...eventTotals(ev.id) } });
+  }
+  const evMatch = p.match(/^\/api\/events\/([A-Za-z0-9]+)$/);
+  if (evMatch && req.method === 'GET') {
+    const ev = (db.events || []).find(x => x.id === evMatch[1]);
+    if (!ev) return send(res, 404, { ok: false, error: 'Acara tidak ditemukan.' });
+    const expenses = db.expenses.filter(e => e.eventId === ev.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    return send(res, 200, { ok: true, event: { ...ev, ...eventTotals(ev.id) }, expenses });
+  }
+  if (evMatch && req.method === 'PUT') {
+    const ev = (db.events || []).find(x => x.id === evMatch[1]);
+    if (!ev) return send(res, 404, { ok: false, error: 'Acara tidak ditemukan.' });
+    if (body.name !== undefined) {
+      const name = String(body.name || '').trim();
+      if (!name) return send(res, 400, { ok: false, error: 'Nama acara wajib diisi.' });
+      ev.name = name;
+    }
+    if (body.date !== undefined) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
+      ev.date = body.date;
+    }
+    if (body.location !== undefined) ev.location = String(body.location || '').trim();
+    if (body.staff !== undefined) ev.staff = normEventStaff(body.staff);
+    saveDb(db);
+    return send(res, 200, { ok: true, event: { ...ev, ...eventTotals(ev.id) } });
+  }
+  if (evMatch && req.method === 'DELETE') {
+    const ev = (db.events || []).find(x => x.id === evMatch[1]);
+    if (!ev) return send(res, 404, { ok: false, error: 'Acara tidak ditemukan.' });
+    // Hapus acara TIDAK menghapus pengeluarannya — tautannya dilepas saja.
+    for (const e of db.expenses) if (e.eventId === ev.id) e.eventId = null;
+    db.events = db.events.filter(x => x.id !== evMatch[1]);
+    saveDb(db);
+    return send(res, 200, { ok: true });
   }
   if (p === '/api/transfer' && req.method === 'POST') {
     const amount = Number(body.amount);

@@ -291,3 +291,8 @@ html.dark .lv-howto li{border-color:#0f172a}
 .lv-stat[data-goto]{transition:transform .15s,box-shadow .15s}
 .lv-stat[data-goto]:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(109,93,246,.20)}
 .lv-line[data-goto]:hover .v{color:var(--teal)}
+/* ---- Menu Konser: kartu acara bisa diklik + daftar centang petugas ---- */
+.ev-card{cursor:pointer;transition:transform .15s,box-shadow .15s}
+.ev-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(109,93,246,.20)}
+.checklist{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.checklist label{display:flex;gap:8px;align-items:center;font-weight:400}

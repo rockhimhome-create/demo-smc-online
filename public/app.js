@@ -24,7 +24,7 @@ const matchPerson = (q, name, nim, phone) => {
   return (name || '').toLowerCase().includes(qq) || (nim || '').toLowerCase().includes(qq) || (qd.length >= 3 && normDigits(phone).includes(qd));
 };
 
-const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', billFilter: 'semua', tarifTab: 'reguler', finKind: 'all', finTab: 'ringkasan', _followupCount: null, _schedByClass: null };
+const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', billFilter: 'semua', tarifTab: 'reguler', finKind: 'all', finTab: 'ringkasan', _followupCount: null, _schedByClass: null, events: [], konserEventId: null };
 const BILL_SORTS = [['sisa', 'Sisa Tagihan Terbesar'], ['abjad', 'Abjad'], ['nim', 'Nomor NIM'], ['terbaru', 'Transaksi Terbaru']];
 const HIST_SORTS = [['terbaru', 'Transaksi Terbaru'], ['terlama', 'Transaksi Terlama'], ['smc', 'Nomor Kwitansi (SMC)']];
 
@@ -163,6 +163,7 @@ async function showApp() {
     S.students = bs.students; S.teachers = bs.teachers;
     S.settings = bs.settings; S.classRules = bs.classRules; S.hpRules = bs.hpRules;
     S.tariffList = bs.tariffList || [];
+    S.events = bs.events || [];
     S._dash = bs.dashboard;
   } else {
     await loadRefs();
@@ -171,17 +172,18 @@ async function showApp() {
   // Render halaman awal langsung (bukan lewat go()): go() menutup laci,
   // sehingga bila pengguna membuka Menu selama bootstrap, lacinya akan
   // tertutup sendiri begitu bootstrap selesai.
-  const fn0 = { beranda: renderBeranda, murid: renderMurid, guru: renderGuru, kelas: renderKelas, jadwal: renderJadwal, bayar: renderBayar, broadcast: renderBroadcast, absensi: renderAbsensi, penggajian: renderPenggajian, keuangan: renderKeuangan, pengaturan: renderPengaturan }[S.page];
+  const fn0 = { beranda: renderBeranda, murid: renderMurid, guru: renderGuru, kelas: renderKelas, jadwal: renderJadwal, bayar: renderBayar, broadcast: renderBroadcast, absensi: renderAbsensi, penggajian: renderPenggajian, keuangan: renderKeuangan, konser: renderKonser, pengaturan: renderPengaturan }[S.page];
   if (fn0) fn0();
 }
 async function loadRefs() {
-  const [st, te, se] = await Promise.all([api('/api/students'), api('/api/teachers'), api('/api/settings')]);
+  const [st, te, se, ev] = await Promise.all([api('/api/students'), api('/api/teachers'), api('/api/settings'), api('/api/events')]);
   if (st.ok) S.students = st.students;
   if (te.ok) S.teachers = te.teachers;
+  if (ev.ok) S.events = ev.events;
   if (se.ok) { S.settings = se.settings; S.classRules = se.classRules; S.hpRules = se.hpRules; S.tariffList = se.tariffList || S.tariffList || []; }
 }
 
-const MENUS = [['beranda', 'Beranda'], ['murid', 'Murid'], ['guru', 'Guru'], ['kelas', 'Kelas'], ['jadwal', 'Jadwal'], ['bayar', 'Bayar'], ['broadcast', 'Broadcast'], ['absensi', 'Absensi'], ['penggajian', 'Penggajian'], ['keuangan', 'Keuangan'], ['pengaturan', 'Pengaturan']];
+const MENUS = [['beranda', 'Beranda'], ['murid', 'Murid'], ['guru', 'Guru'], ['kelas', 'Kelas'], ['jadwal', 'Jadwal'], ['bayar', 'Bayar'], ['broadcast', 'Broadcast'], ['absensi', 'Absensi'], ['penggajian', 'Penggajian'], ['keuangan', 'Keuangan'], ['konser', 'Konser'], ['pengaturan', 'Pengaturan']];
 function renderSidebar() {
   if (S.settings) $('#sideSchoolName').textContent = S.settings.schoolName || 'Synonym Music Course';
   const sideLogo = $('#sideLogo'); if (sideLogo) sideLogo.src = logoSrc();
@@ -211,7 +213,7 @@ function go(page) {
   document.body.classList.remove('print-slip');
   closeDrawer();
   renderSidebar();
-  const fn = { beranda: renderBeranda, murid: renderMurid, guru: renderGuru, kelas: renderKelas, jadwal: renderJadwal, bayar: renderBayar, broadcast: renderBroadcast, absensi: renderAbsensi, penggajian: renderPenggajian, keuangan: renderKeuangan, pengaturan: renderPengaturan }[page];
+  const fn = { beranda: renderBeranda, murid: renderMurid, guru: renderGuru, kelas: renderKelas, jadwal: renderJadwal, bayar: renderBayar, broadcast: renderBroadcast, absensi: renderAbsensi, penggajian: renderPenggajian, keuangan: renderKeuangan, konser: renderKonser, pengaturan: renderPengaturan }[page];
   if (fn) fn();
 }
 function monthPicker() {
@@ -2864,7 +2866,7 @@ async function renderKeuangan() {
         ${showIncome ? `<h4 style="margin-top:4px">Pemasukan (${S.month}) — ${rp(j.incomeTotal)}</h4>
         ${j.payments.length ? `<table class="rtable"><tr><th>Kwitansi</th><th>Murid</th><th>Kelas</th><th>Nominal</th><th>Metode</th><th></th></tr>${j.payments.map(p => `<tr><td data-label="Kwitansi">${p.receipt}</td><td data-label="Murid">${esc((S.students.find(s => s.id === p.studentId) || {}).name || '')}</td><td data-label="Kelas">${esc(p.class || '')}</td><td data-label="Nominal">${rp(p.amount)}</td><td data-label="Metode">${p.method}</td><td data-label="">${p.viaTeacherId && p.viaDestination === 'guru' ? '<span class="badge amber">Dipegang guru</span>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pemasukan.</p>'}` : ''}
         ${showExpense ? `<h4 style="margin-top:16px">Pengeluaran (${S.month}) — ${rp(j.expenseTotal)}</h4>
-        ${j.expenses.length ? `<table class="rtable"><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${j.expenses.map(e => `<tr><td data-label="Tanggal">${e.date || ''}</td><td data-label="Kategori">${esc(e.category)}</td><td data-label="Keterangan">${expandableText(e.description)}</td><td data-label="Nominal">${rp(e.amount)}</td><td data-label="Dari">${e.method}</td><td data-label="">${e.auto ? '<span class="muted">Otomatis</span>' : `<button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran.</p>'}
+        ${j.expenses.length ? `<table class="rtable"><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${j.expenses.map(e => `<tr><td data-label="Tanggal">${e.date || ''}</td><td data-label="Kategori">${esc(e.category)}</td><td data-label="Keterangan">${expandableText(e.description)}${e.eventId && eventName(e.eventId) ? `<br><span class="badge">${esc(eventName(e.eventId))}</span>` : ''}</td><td data-label="Nominal">${rp(e.amount)}</td><td data-label="Dari">${e.method}</td><td data-label="">${e.auto ? '<span class="muted">Otomatis</span>' : `<button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran.</p>'}
         ${j.adminPaid ? `<p class="muted" style="margin-top:8px">Termasuk gaji admin yang sudah dibayar: ${rp(j.adminPaid)}</p>` : ''}` : ''}
       </div>`;
     // --- Tab Laporan Bulanan ---
@@ -2885,28 +2887,6 @@ async function renderKeuangan() {
       </div>`;
     $('#finBox').innerHTML = S.finTab === 'io' ? ioHtml : S.finTab === 'laporan' ? laporanHtml : ringkasanHtml;
     refreshExpandableText();
-    // ---- Tambah Pengeluaran (popup) ----
-    const openExpenseModal = e => {
-      openModal(`<h3>${e ? 'Ubah Pengeluaran' : 'Tambah Pengeluaran'}</h3>
-        <div class="row">
-          <div><label>Kategori</label><select id="exCat"><option ${e && e.category === 'Operasional' ? 'selected' : ''}>Operasional</option><option ${e && e.category === 'Sewa Tempat' ? 'selected' : ''}>Sewa Tempat</option><option ${e && e.category === 'Peralatan' ? 'selected' : ''}>Peralatan</option><option ${e && e.category === 'Fee Pendamping' ? 'selected' : ''}>Fee Pendamping</option><option ${e && e.category === 'Fee Crew' ? 'selected' : ''}>Fee Crew</option><option ${e && e.category === 'Konsumsi' ? 'selected' : ''}>Konsumsi</option><option ${e && e.category === 'Konser' ? 'selected' : ''}>Konser</option><option ${e && e.category === 'Tambahan Lain' ? 'selected' : ''}>Tambahan Lain</option><option ${e && e.category === 'Lainnya' ? 'selected' : ''}>Lainnya</option></select></div>
-          <div><label>Keterangan</label><input id="exDesc" placeholder="mis. Beli spidol" value="${e ? esc(e.description) : ''}"></div>
-          <div><label>Nominal (Rp)</label><input id="exAmt" type="number" min="0" value="${e ? e.amount : ''}"></div>
-          <div><label>Dibayar dari</label><select id="exMethod"><option value="tunai" ${e && e.method === 'tunai' ? 'selected' : ''}>Kas Tunai</option><option value="transfer" ${e && e.method === 'transfer' ? 'selected' : ''}>Rekening</option></select></div>
-          <div><label>Tanggal</label><input id="exDate" type="date" value="${e ? (e.date || '') : todayStr()}"></div>
-        </div>
-        <p class="muted">Kategori Biaya Admin Bank dan Gaji Guru tidak bisa dibuat manual.</p>
-        <div style="margin-top:14px" class="row"><button class="btn" id="exSave">Simpan Pengeluaran</button><button class="btn ghost" id="exCancel">Batal</button></div>
-        <div id="exErr"></div>`);
-      $('#exCancel').onclick = () => closeModal();
-      $('#exSave').onclick = async () => {
-        const payload = { category: $('#exCat').value, description: $('#exDesc').value, amount: Number($('#exAmt').value), method: $('#exMethod').value, date: $('#exDate').value };
-        const r = e ? await api(`/api/expenses/${e.id}`, 'PUT', payload) : await api('/api/expenses', 'POST', payload);
-        if (!r.ok) return errBox($('#exErr'), r.error);
-        closeModal();
-        load();
-      };
-    };
     // ---- Pindah Dana (popup tambah/ubah) ----
     const openTransferModal = t => {
       openModal(`<h3>${t ? 'Ubah Pindah Dana' : 'Pindah Dana'}</h3>
@@ -2933,12 +2913,12 @@ async function renderKeuangan() {
       document.querySelectorAll('#finKindTabs button').forEach(b => b.onclick = () => { S.finKind = b.dataset.kind; load(); });
       $('#finDlXlsx').onclick = () => downloadFile(`/api/finance/report?month=${S.month}&kind=${finKind}&format=xlsx`, `laporan-keuangan-${S.month}-${finKind}.xlsx`);
       $('#finDlCsv').onclick = () => downloadFile(`/api/finance/report?month=${S.month}&kind=${finKind}&format=csv`, `laporan-keuangan-${S.month}-${finKind}.csv`);
-      $('#exAddBtn').onclick = () => openExpenseModal(null);
+      $('#exAddBtn').onclick = () => openExpenseModal(null, { onSaved: load });
       // ---- Ubah / hapus pengeluaran ----
       document.querySelectorAll('[data-expedit]').forEach(b => b.onclick = () => {
         const e = j.expenses.find(x => x.id === b.dataset.expedit);
         if (!e) return;
-        openExpenseModal(e);
+        openExpenseModal(e, { onSaved: load });
       });
       document.querySelectorAll('[data-exp]').forEach(b => b.onclick = async () => { if (!confirm('Hapus pengeluaran ini?')) return; await api(`/api/expenses/${b.dataset.exp}`, 'DELETE'); load(); });
     }
@@ -3005,6 +2985,151 @@ async function renderKeuangan() {
     }
   };
   bindMonth(load);
+  await load();
+}
+
+// ---------- Konser ----------
+const fmtDateID = d => {
+  if (!d) return '';
+  const p = String(d).split('-');
+  const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  return p.length === 3 ? `${Number(p[2])} ${BLN[Number(p[1]) - 1] || ''} ${p[0]}` : d;
+};
+const staffLabel = s => {
+  if (!s) return '';
+  if (s.kind === 'teacher') return (S.teachers.find(t => t.id === s.teacherId) || {}).name || s.name || '';
+  if (s.kind === 'admin') return 'Admin';
+  return s.name || '';
+};
+const staffText = ev => (ev.staff || []).map(staffLabel).filter(Boolean).join(', ') || '—';
+const eventName = id => ((S.events || []).find(v => v.id === id) || {}).name || '';
+
+// ---------- Pengeluaran (dipakai Keuangan & Konser) ----------
+// openExpenseModal(e, opts): e = pengeluaran yang diubah (null = baru).
+// opts.presetEventId = acara yang sudah dipilih; opts.onSaved = dipanggil
+// setelah simpan berhasil (untuk muat ulang tampilan pemanggil).
+function openExpenseModal(e, opts) {
+  opts = opts || {};
+  const evs = S.events || [];
+  const selEvent = e ? (e.eventId || '') : (opts.presetEventId || '');
+  openModal(`<h3>${e ? 'Ubah Pengeluaran' : 'Tambah Pengeluaran'}</h3>
+    <div class="row">
+      <div><label>Kategori</label><select id="exCat"><option ${e && e.category === 'Operasional' ? 'selected' : ''}>Operasional</option><option ${e && e.category === 'Sewa Tempat' ? 'selected' : ''}>Sewa Tempat</option><option ${e && e.category === 'Peralatan' ? 'selected' : ''}>Peralatan</option><option ${e && e.category === 'Fee Pendamping' ? 'selected' : ''}>Fee Pendamping</option><option ${e && e.category === 'Fee Crew' ? 'selected' : ''}>Fee Crew</option><option ${e && e.category === 'Konsumsi' ? 'selected' : ''}>Konsumsi</option><option ${e && e.category === 'Konser' ? 'selected' : ''}>Konser</option><option ${e && e.category === 'Tambahan Lain' ? 'selected' : ''}>Tambahan Lain</option><option ${e && e.category === 'Lainnya' ? 'selected' : ''}>Lainnya</option></select></div>
+      <div><label>Acara/Konser</label><select id="exEvent"><option value="">— Tanpa acara —</option>${evs.map(v => `<option value="${v.id}" ${v.id === selEvent ? 'selected' : ''}>${esc(v.name)} · ${v.date}</option>`).join('')}</select></div>
+      <div><label>Keterangan</label><input id="exDesc" placeholder="mis. Beli spidol" value="${e ? esc(e.description) : ''}"></div>
+      <div><label>Nominal (Rp)</label><input id="exAmt" type="number" min="0" value="${e ? e.amount : ''}"></div>
+      <div><label>Dibayar dari</label><select id="exMethod"><option value="tunai" ${e && e.method === 'tunai' ? 'selected' : ''}>Kas Tunai</option><option value="transfer" ${e && e.method === 'transfer' ? 'selected' : ''}>Rekening</option></select></div>
+      <div><label>Tanggal</label><input id="exDate" type="date" value="${e ? (e.date || '') : todayStr()}"></div>
+    </div>
+    <p class="muted">Kategori Biaya Admin Bank dan Gaji Guru tidak bisa dibuat manual.</p>
+    <div style="margin-top:14px" class="row"><button class="btn" id="exSave">Simpan Pengeluaran</button><button class="btn ghost" id="exCancel">Batal</button></div>
+    <div id="exErr"></div>`);
+  $('#exCancel').onclick = () => closeModal();
+  $('#exSave').onclick = async () => {
+    const payload = { category: $('#exCat').value, eventId: $('#exEvent').value || null, description: $('#exDesc').value, amount: Number($('#exAmt').value), method: $('#exMethod').value, date: $('#exDate').value };
+    const r = e ? await api(`/api/expenses/${e.id}`, 'PUT', payload) : await api('/api/expenses', 'POST', payload);
+    if (!r.ok) return errBox($('#exErr'), r.error);
+    closeModal();
+    if (opts.onSaved) opts.onSaved();
+  };
+}
+
+// Form Tambah/Ubah Acara (popup). Yang bertugas: centang guru (nama + NIG)
+// + Admin + kolom teks bebas untuk crew SMC lain. Crew luar (sound,
+// perlengkapan) tidak perlu nama — cukup dicatat sebagai pengeluaran acara.
+function openEventModal(ev, onSaved) {
+  const staff = ev ? (ev.staff || []) : [];
+  const teacherChecked = id => staff.some(s => s.kind === 'teacher' && s.teacherId === id);
+  const adminChecked = staff.some(s => s.kind === 'admin');
+  const crewText = staff.filter(s => s.kind === 'crew').map(s => s.name).join(', ');
+  openModal(`<h3>${ev ? 'Ubah Acara' : 'Tambah Acara'}</h3>
+    <div class="row">
+      <div><label>Nama acara *</label><input id="evName" placeholder="mis. Konser Piano Desember" value="${ev ? esc(ev.name) : ''}"></div>
+      <div><label>Tanggal *</label><input id="evDate" type="date" value="${ev ? ev.date : todayStr()}"></div>
+      <div><label>Lokasi</label><input id="evLoc" placeholder="mis. Aula SMC" value="${ev ? esc(ev.location || '') : ''}"></div>
+    </div>
+    <div style="margin-top:12px"><label>Yang bertugas (mereka yang dapat fee hari itu)</label>
+      <div class="checklist">
+        <label><input type="checkbox" class="evStaffT" value="ADMIN" ${adminChecked ? 'checked' : ''}> Admin</label>
+        ${S.teachers.map(t => `<label><input type="checkbox" class="evStaffT" value="${t.id}" ${teacherChecked(t.id) ? 'checked' : ''}> ${esc(t.name)} (${esc(t.nig)})</label>`).join('')}
+      </div>
+      <div style="margin-top:8px"><label>Crew SMC lain (bukan guru — pisahkan nama dengan koma)</label><input id="evCrew" placeholder="mis. Budi, Sari" value="${esc(crewText)}"></div>
+      <p class="muted">Crew luar seperti sound dan perlengkapan tidak perlu nama — cukup dicatat sebagai pengeluaran acara. Fee yang bertugas dicatat sebagai pengeluaran acara (Fee Pendamping / Fee Crew) dan tidak masuk hitungan gaji bulanan.</p>
+    </div>
+    <div style="margin-top:14px" class="row"><button class="btn" id="evSave">${ev ? 'Simpan Perubahan' : 'Tambah Acara'}</button><button class="btn ghost" id="evCancel">Batal</button></div>
+    <div id="evErr"></div>`);
+  $('#evCancel').onclick = () => closeModal();
+  $('#evSave').onclick = async () => {
+    const st = [];
+    document.querySelectorAll('.evStaffT:checked').forEach(c => {
+      if (c.value === 'ADMIN') st.push({ kind: 'admin', name: 'Admin' });
+      else { const t = S.teachers.find(x => x.id === c.value); if (t) st.push({ kind: 'teacher', teacherId: t.id, name: t.name }); }
+    });
+    $('#evCrew').value.split(',').map(s => s.trim()).filter(Boolean).forEach(n => st.push({ kind: 'crew', name: n }));
+    const payload = { name: $('#evName').value.trim(), date: $('#evDate').value, location: $('#evLoc').value.trim(), staff: st };
+    const r = ev ? await api(`/api/events/${ev.id}`, 'PUT', payload) : await api('/api/events', 'POST', payload);
+    if (!r.ok) return errBox($('#evErr'), r.error);
+    const j = await api('/api/events');
+    if (j.ok) S.events = j.events;
+    closeModal();
+    if (onSaved) onSaved();
+  };
+}
+
+async function renderKonser() {
+  const m = $('#main');
+  S.konserEventId = null;
+  const load = async () => {
+    const j = await api('/api/events');
+    if (!j.ok) { m.innerHTML = `<h2>Konser</h2><div class="err">${esc(j.error)}</div>`; return; }
+    S.events = j.events || [];
+    m.innerHTML = `<h2>Konser</h2>
+      <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Acara &amp; Konser</h3><button class="btn" id="evAddBtn">+ Tambah Acara</button></div>
+      <p class="muted">Pengeluaran konser dicatat per acara supaya data rapi per konser. Dua acara di tanggal yang sama tetap tercatat sendiri-sendiri. Fee yang bertugas hari itu dicatat sebagai pengeluaran acara dan tidak masuk hitungan gaji bulanan.</p>
+      <div id="evList" style="margin-top:12px"></div></div>`;
+    $('#evAddBtn').onclick = () => openEventModal(null, () => load());
+    const list = $('#evList');
+    if (!S.events.length) { list.innerHTML = '<p class="muted">Belum ada acara. Ketuk "+ Tambah Acara" untuk membuat acara pertama.</p>'; return; }
+    list.innerHTML = `<div class="cardgrid">${S.events.map(ev => `
+      <div class="card ev-card" data-ev="${ev.id}">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(ev.name)}</b><span class="badge">${fmtDateID(ev.date)}</span></div>
+        ${ev.location ? `<div class="muted">${esc(ev.location)}</div>` : ''}
+        <div class="kv"><span>Bertugas</span><b>${esc(staffText(ev))}</b></div>
+        <div class="kv"><span>Pengeluaran</span><b>${ev.count || 0} item</b></div>
+        <div class="kv"><span>Total</span><b>${rp(ev.total || 0)}</b></div>
+      </div>`).join('')}</div>`;
+    list.querySelectorAll('[data-ev]').forEach(c => c.onclick = () => { S.konserEventId = c.dataset.ev; renderKonserDetail(); });
+  };
+  const renderKonserDetail = async () => {
+    const j = await api(`/api/events/${S.konserEventId}`);
+    if (!j.ok) { S.konserEventId = null; return load(); }
+    const ev = j.event; const exps = j.expenses || [];
+    m.innerHTML = `<h2>Konser</h2>
+      <p><button class="btn ghost small" id="evBack">← Semua Acara</button></p>
+      <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap"><div><h3 style="margin:0">${esc(ev.name)}</h3><p class="muted" style="margin:4px 0 0">${fmtDateID(ev.date)}${ev.location ? ` · ${esc(ev.location)}` : ''}</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" id="evEditBtn">Ubah Acara</button><button class="btn danger small" id="evDelBtn">Hapus Acara</button></div></div>
+      <div class="kv" style="margin-top:10px"><span>Bertugas</span><b>${esc(staffText(ev))}</b></div>
+      <div class="kv"><span>Total pengeluaran</span><b>${rp(ev.total || 0)}</b></div>
+      <div style="margin:12px 0"><button class="btn" id="evExpAddBtn">+ Tambah Pengeluaran</button></div>
+      ${exps.length ? `<table class="rtable"><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${exps.map(e => `<tr><td data-label="Tanggal">${e.date || ''}</td><td data-label="Kategori">${esc(e.category)}</td><td data-label="Keterangan">${expandableText(e.description)}</td><td data-label="Nominal">${rp(e.amount)}</td><td data-label="Dari">${e.method}</td><td data-label=""><button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran di acara ini.</p>'}
+      </div>`;
+    refreshExpandableText();
+    $('#evBack').onclick = () => { S.konserEventId = null; load(); };
+    $('#evEditBtn').onclick = () => openEventModal(ev, () => renderKonserDetail());
+    $('#evDelBtn').onclick = async () => {
+      if (!confirm(`Hapus acara "${ev.name}"? Pengeluarannya tetap tersimpan sebagai pengeluaran biasa (tautan acara dilepas).`)) return;
+      await api(`/api/events/${ev.id}`, 'DELETE');
+      S.konserEventId = null;
+      load();
+    };
+    $('#evExpAddBtn').onclick = () => openExpenseModal(null, { presetEventId: ev.id, onSaved: () => renderKonserDetail() });
+    document.querySelectorAll('[data-expedit]').forEach(b => b.onclick = () => {
+      const e = exps.find(x => x.id === b.dataset.expedit);
+      if (!e) return;
+      openExpenseModal(e, { onSaved: () => renderKonserDetail() });
+    });
+    document.querySelectorAll('[data-exp]').forEach(b => b.onclick = async () => { if (!confirm('Hapus pengeluaran ini?')) return; await api(`/api/expenses/${b.dataset.exp}`, 'DELETE'); renderKonserDetail(); });
+  };
   await load();
 }
 
