@@ -294,5 +294,14 @@ html.dark .lv-howto li{border-color:#0f172a}
 /* ---- Menu Konser: kartu acara bisa diklik + daftar centang petugas ---- */
 .ev-card{cursor:pointer;transition:transform .15s,box-shadow .15s}
 .ev-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(109,93,246,.20)}
-.checklist{display:flex;flex-direction:column;gap:6px;margin-top:6px}
-.checklist label{display:flex;gap:8px;align-items:center;font-weight:400}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.chips .muted{font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--teal-soft);color:var(--ink);border-radius:999px;padding:4px 4px 4px 10px;font-size:13px;font-weight:600}
+.chip button{border:0;background:none;cursor:pointer;font-size:15px;line-height:1;padding:2px 6px;color:var(--mut);border-radius:50%}
+.chip button:hover{color:var(--red)}
+.staffpick{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.staffpick input{border:0;width:100%;padding:10px 12px;border-radius:0}
+.staffres{max-height:180px;overflow-y:auto;border-top:1px solid var(--line)}
+.staffres button{display:block;width:100%;text-align:left;padding:10px 12px;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;font:inherit;color:var(--ink)}
+.staffres button:last-child{border-bottom:0}
+.staffres button:hover{background:var(--teal-soft)}

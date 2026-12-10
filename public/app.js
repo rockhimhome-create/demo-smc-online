@@ -3038,10 +3038,8 @@ function openExpenseModal(e, opts) {
 // + Admin + kolom teks bebas untuk crew SMC lain. Crew luar (sound,
 // perlengkapan) tidak perlu nama — cukup dicatat sebagai pengeluaran acara.
 function openEventModal(ev, onSaved) {
-  const staff = ev ? (ev.staff || []) : [];
-  const teacherChecked = id => staff.some(s => s.kind === 'teacher' && s.teacherId === id);
-  const adminChecked = staff.some(s => s.kind === 'admin');
-  const crewText = staff.filter(s => s.kind === 'crew').map(s => s.name).join(', ');
+  const sel = (ev ? (ev.staff || []) : []).filter(s => s.kind !== 'crew').map(s => ({ ...s }));
+  const crewText = (ev ? (ev.staff || []) : []).filter(s => s.kind === 'crew').map(s => s.name).join(', ');
   openModal(`<h3>${ev ? 'Ubah Acara' : 'Tambah Acara'}</h3>
     <div class="row">
       <div><label>Nama acara *</label><input id="evName" placeholder="mis. Konser Piano Desember" value="${ev ? esc(ev.name) : ''}"></div>
@@ -3049,22 +3047,38 @@ function openEventModal(ev, onSaved) {
       <div><label>Lokasi</label><input id="evLoc" placeholder="mis. Aula SMC" value="${ev ? esc(ev.location || '') : ''}"></div>
     </div>
     <div style="margin-top:12px"><label>Yang bertugas (mereka yang dapat fee hari itu)</label>
-      <div class="checklist">
-        <label><input type="checkbox" class="evStaffT" value="ADMIN" ${adminChecked ? 'checked' : ''}> Admin</label>
-        ${S.teachers.map(t => `<label><input type="checkbox" class="evStaffT" value="${t.id}" ${teacherChecked(t.id) ? 'checked' : ''}> ${esc(t.name)} (${esc(t.nig)})</label>`).join('')}
-      </div>
+      <div id="evStaffChips" class="chips"></div>
+      <div class="staffpick"><input id="evStaffQ" placeholder="Cari nama guru atau Admin…" autocomplete="off"><div id="evStaffRes" class="staffres"></div></div>
       <div style="margin-top:8px"><label>Crew SMC lain (bukan guru — pisahkan nama dengan koma)</label><input id="evCrew" placeholder="mis. Budi, Sari" value="${esc(crewText)}"></div>
       <p class="muted">Crew luar seperti sound dan perlengkapan tidak perlu nama — cukup dicatat sebagai pengeluaran acara. Fee yang bertugas dicatat sebagai pengeluaran acara (Fee Pendamping / Fee Crew) dan tidak masuk hitungan gaji bulanan.</p>
     </div>
     <div style="margin-top:14px" class="row"><button class="btn" id="evSave">${ev ? 'Simpan Perubahan' : 'Tambah Acara'}</button><button class="btn ghost" id="evCancel">Batal</button></div>
     <div id="evErr"></div>`);
   $('#evCancel').onclick = () => closeModal();
-  $('#evSave').onclick = async () => {
-    const st = [];
-    document.querySelectorAll('.evStaffT:checked').forEach(c => {
-      if (c.value === 'ADMIN') st.push({ kind: 'admin', name: 'Admin' });
-      else { const t = S.teachers.find(x => x.id === c.value); if (t) st.push({ kind: 'teacher', teacherId: t.id, name: t.name }); }
+  // Pemilih petugas: cari nama, ketuk untuk menambah (chip), ketuk × untuk melepas.
+  const staffLabel = s => s.kind === 'admin' ? 'Admin' : `${s.name}${s.teacherId ? ` (${(S.teachers.find(t => t.id === s.teacherId) || {}).nig || ''})` : ''}`;
+  const candidates = () => {
+    const q = ($('#evStaffQ').value || '').trim().toLowerCase();
+    const all = [{ kind: 'admin', name: 'Admin' }, ...S.teachers.map(t => ({ kind: 'teacher', teacherId: t.id, name: t.name, nig: t.nig }))];
+    return all.filter(c => {
+      if (sel.some(s => (s.kind === 'admin' && c.kind === 'admin') || (s.kind === 'teacher' && s.teacherId === c.teacherId))) return false;
+      if (!q) return true;
+      return (c.name + ' ' + (c.nig || '')).toLowerCase().includes(q);
     });
+  };
+  const drawChips = () => {
+    $('#evStaffChips').innerHTML = sel.length ? sel.map((s, i) => `<span class="chip">${esc(staffLabel(s))}<button type="button" data-rm="${i}" aria-label="Hapus">×</button></span>`).join('') : '<span class="muted">Belum ada yang dipilih.</span>';
+    document.querySelectorAll('#evStaffChips [data-rm]').forEach(b => b.onclick = () => { sel.splice(Number(b.dataset.rm), 1); drawChips(); drawRes(); });
+  };
+  const drawRes = () => {
+    const list = candidates();
+    $('#evStaffRes').innerHTML = list.length ? list.map((c, i) => `<button type="button" data-add="${i}">${esc(c.kind === 'admin' ? 'Admin' : `${c.name} (${c.nig || ''})`)}</button>`).join('') : '<div class="muted" style="padding:10px 12px">Tidak ada yang cocok.</div>';
+    document.querySelectorAll('#evStaffRes [data-add]').forEach(b => b.onclick = () => { sel.push(list[Number(b.dataset.add)]); drawChips(); drawRes(); });
+  };
+  $('#evStaffQ').oninput = drawRes;
+  drawChips(); drawRes();
+  $('#evSave').onclick = async () => {
+    const st = sel.map(s => ({ ...s }));
     $('#evCrew').value.split(',').map(s => s.trim()).filter(Boolean).forEach(n => st.push({ kind: 'crew', name: n }));
     const payload = { name: $('#evName').value.trim(), date: $('#evDate').value, location: $('#evLoc').value.trim(), staff: st };
     const r = ev ? await api(`/api/events/${ev.id}`, 'PUT', payload) : await api('/api/events', 'POST', payload);
