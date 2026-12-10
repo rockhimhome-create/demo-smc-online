@@ -13,7 +13,11 @@ const XLSX = require('xlsx');
 
 const PORT = parseInt(process.env.PORT || '8092', 10);
 const DIR = __dirname;
-const DATA_FILE = path.join(DIR, 'data', 'db.json');
+// Penyimpanan tetap (persistent storage): bila env DATA_DIR di-set (mis. Volume
+// Railway yang di-mount di /data), data dibaca/ditulis di sana supaya tidak hilang
+// saat redeploy. Bila tidak di-set, perilaku lokal tidak berubah sama sekali.
+const DATA_DIR = process.env.DATA_DIR || path.join(DIR, 'data');
+const DATA_FILE = path.join(DATA_DIR, 'db.json');
 const PUBLIC_DIR = path.join(DIR, 'public');
 
 const RUPIAH = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
@@ -264,6 +268,16 @@ function saveDb(db) {
   const tmp = DATA_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
   fs.renameSync(tmp, DATA_FILE);
+}
+// Bila DATA_DIR menunjuk ke tempat lain dan db.json di sana belum ada, salin
+// seed dari repo ke sana SEBELUM loadDb() — supaya Volume yang masih kosong
+// langsung berisi data contoh, bukan mulai dari nol. Bila penyalinan gagal,
+// abaikan saja: loadDb() tetap memakai fallback seed() seperti biasa.
+if (DATA_DIR !== path.join(DIR, 'data') && !fs.existsSync(DATA_FILE)) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.copyFileSync(path.join(DIR, 'data', 'db.json'), DATA_FILE);
+  } catch { /* abaikan: loadDb() akan memakai seed() */ }
 }
 let db = loadDb();
 

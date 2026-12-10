@@ -312,6 +312,12 @@ ulang di Railway.
   user `nokey`, SSH `-R 80:localhost:8091` via `bin/ssh_proxy.py`)
   **dihapus 2026-12-10 atas permintaan Oim** — skripnya masih ada di
   `bin/run_tunnel.sh` tapi tidak lagi dijalankan atau diawasi.
+- Penyimpanan tetap: server membaca env `DATA_DIR` (bawaan `data/`
+  di dalam repo). Di Railway, pasang Volume yang di-mount di `/data`
+  dan set `DATA_DIR=/data` supaya data tidak hilang saat redeploy;
+  saat Volume masih kosong, seed `data/db.json` dari repo disalin
+  otomatis sebelum server membaca data. Tanpa `DATA_DIR`, perilaku
+  lokal tidak berubah.
   Cloudflare quick tunnel & localtunnel & tunnelmole **tidak bisa**
   dipakai di VM ini (proxy egress memblokir api.trycloudflare.com;
   klien localtunnel/tunnelmole tidak memakai proxy).
