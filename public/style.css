@@ -282,4 +282,9 @@ html.dark .lv-howto li{border-color:#0f172a}
   table.rtable.nums tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px}
   table.rtable.nums tr:first-child{display:none}
   table.rtable.nums tr td:first-child{grid-column:1/-1}
+  /* Sel aksi (tanpa label) di grid angka selebar kartu, supaya tombol tidak terjepit setengah kolom. */
+  table.rtable.nums tr td[data-label=""]{grid-column:1/-1}
+  /* Nilai baris .kv (Akun Admin, detail murid/guru) boleh membungkus di HP,
+     supaya kartu tidak meluber gara-gara satu nilai panjang. */
+  .kv b{white-space:normal;overflow-wrap:anywhere;flex:1;min-width:0}
 }

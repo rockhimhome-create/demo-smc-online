@@ -703,10 +703,10 @@ function renderKelas() {
       }).join('')}
     </div>
     <div class="card"><h3>Murid ${cls}${S.kelasTeacher ? ` — diajar ${esc((teachers.find(t => t.id === S.kelasTeacher) || {}).name || '')}` : ''} (${shownF.length})</h3>
-      ${shownF.length ? `<table><tr><th>NIM</th><th>Nama</th><th>Guru</th><th>Jenis</th><th></th></tr>
+      ${shownF.length ? `<table class="rtable"><tr><th>NIM</th><th>Nama</th><th>Guru</th><th>Jenis</th><th></th></tr>
       ${shownF.map(s => {
         const e = s.enrollments.find(x => x.class === cls);
-        return `<tr><td>${s.nim}</td><td><b>${esc(s.name)}</b><br><span class="muted">${esc(s.phone || '-')}</span></td><td>${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '')}</td><td>${TYPES[e.type]}</td><td><button class="btn ghost small" data-profile="${s.id}">Profil</button></td></tr>`;
+        return `<tr><td data-label="NIM">${s.nim}</td><td data-label="Nama"><b>${esc(s.name)}</b><br><span class="muted">${esc(s.phone || '-')}</span></td><td data-label="Guru">${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '')}</td><td data-label="Jenis">${TYPES[e.type]}</td><td data-label=""><button class="btn ghost small" data-profile="${s.id}">Profil</button></td></tr>`;
       }).join('')}</table>` : '<p class="muted">Tidak ada murid yang cocok.</p>'}
     </div>`;
   $('#kBack').onclick = () => { S.kelasClass = null; S.kelasTeacher = null; renderKelas(); };
@@ -1682,9 +1682,9 @@ async function renderBayar() {
       const srt = S.histSort || 'terbaru';
       const list = j.payments.filter(p => !q || p.studentName.toLowerCase().includes(q) || (p.studentNim || '').toLowerCase().includes(q) || p.class.toLowerCase().includes(q))
         .sort((a, b) => srt === 'smc' ? (a.receipt || '').localeCompare(b.receipt || '') : srt === 'terlama' ? ((a.date || '') + (a.receipt || '')).localeCompare((b.date || '') + (b.receipt || '')) : ((b.date || '') + (b.receipt || '')).localeCompare((a.date || '') + (a.receipt || '')));
-      $('#histList').innerHTML = list.length ? `<table style="margin-top:10px">
+      $('#histList').innerHTML = list.length ? `<table class="rtable" style="margin-top:10px">
         <tr><th>Kwitansi</th><th>Murid</th><th>Kelas</th><th>Nominal</th><th>Metode</th><th>Tanggal</th><th></th></tr>
-        ${list.map(p => `<tr><td>${p.receipt}${p.groupCode ? `<br><span class="muted">${p.groupCode}</span>` : ''}</td><td>${esc(p.studentName)}<br><span class="muted">${p.studentNim}</span></td><td>${p.class}</td><td>${rp(p.amount)}</td><td>${p.method}</td><td>${p.date}</td><td>
+        ${list.map(p => `<tr><td data-label="Kwitansi">${p.receipt}${p.groupCode ? `<br><span class="muted">${p.groupCode}</span>` : ''}</td><td data-label="Murid">${esc(p.studentName)}<br><span class="muted">${p.studentNim}</span></td><td data-label="Kelas">${p.class}</td><td data-label="Nominal">${rp(p.amount)}</td><td data-label="Metode">${p.method}</td><td data-label="Tanggal">${p.date}</td><td data-label="">
           ${p.hasProof ? '<span class="badge">Ada bukti terlampir</span><br>' : ''}
           ${p.viaTeacherId ? '<span class="badge amber">Lewat guru</span><br>' : ''}
           <button class="btn ghost small" data-receipt="${p.receipt}">Kwitansi</button>
@@ -1936,9 +1936,9 @@ async function renderBayar() {
     else if (sort === 'abjad') rows.sort((a, b) => a.studentName.localeCompare(b.studentName));
     else if (sort === 'nim') rows.sort((a, b) => a.nim.localeCompare(b.nim));
     else if (sort === 'terbaru') rows.sort((a, b) => (b.lastPayDate || '').localeCompare(a.lastPayDate || ''));
-    $('#billList').innerHTML = rows.length ? `<table>
+    $('#billList').innerHTML = rows.length ? `<table class="rtable nums">
       <tr><th>Murid</th><th>Kelas</th><th>Tagihan</th><th>Sudah Bayar</th><th>Sisa</th><th>Tunggakan</th><th>Status</th><th></th></tr>
-      ${rows.map(r => `<tr><td><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td>${r.class}<br><span class="muted">${TYPES[r.type]}</span></td><td>${rp(r.tariff)}</td><td>${rp(r.paid)}${r.creditApplied ? `<br><span class="muted">Kelebihan bayar dipakai ${rp(r.creditApplied)}</span>` : ''}</td><td><b>${rp(r.remaining)}</b></td><td>${rp(r.arrears || 0)}${r.arrearsMonths ? `<br><span class="badge red">${esc(arrearsText(r))}</span>` : ''}</td><td>${r.status === 'lunas' ? '<span class="badge">Lunas</span>' : r.status === 'tunggakan' ? '<span class="badge red">Tunggakan</span>' : '<span class="badge amber">Belum Bayar</span>'}</td><td>
+      ${rows.map(r => `<tr><td data-label="Murid"><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td data-label="Kelas">${r.class}<br><span class="muted">${TYPES[r.type]}</span></td><td data-label="Tagihan">${rp(r.tariff)}</td><td data-label="Sudah Bayar">${rp(r.paid)}${r.creditApplied ? `<br><span class="muted">Kelebihan bayar dipakai ${rp(r.creditApplied)}</span>` : ''}</td><td data-label="Sisa"><b>${rp(r.remaining)}</b></td><td data-label="Tunggakan">${rp(r.arrears || 0)}${r.arrearsMonths ? `<br><span class="badge red">${esc(arrearsText(r))}</span>` : ''}</td><td data-label="Status">${r.status === 'lunas' ? '<span class="badge">Lunas</span>' : r.status === 'tunggakan' ? '<span class="badge red">Tunggakan</span>' : '<span class="badge amber">Belum Bayar</span>'}</td><td data-label="">
         ${r.remaining > 0 ? `<button class="btn ghost small" data-billpay="${r.studentId}|${r.class}">Bayar</button> ` : ''}
         ${r.remaining > 0 ? `<a class="btn ghost small" target="_blank" href="${waLink(r.phone, `Halo ${r.studentName}, tagihan les ${r.class} bulan ${S.month} sebesar ${rp(r.remaining)} belum dibayar. Mohon segera dibayarkan. Terima kasih — Synonym Music Course.`)}">Tagih via WhatsApp</a>` : ''}
       </td></tr>`).join('')}
@@ -2526,11 +2526,11 @@ async function loadRulesPanel(panel, onChanged) {
   };
   panel.innerHTML = `<div class="card" style="background:#f8fafc"><h3>Aturan Gaji</h3>
     <h4>Pembagian per Kelas &amp; Guru (Reguler)</h4>
-    ${rj.classRules.length ? `<table class="fit"><tr><th>Kelas</th><th>Guru</th><th>Pembagian</th><th></th></tr>
-      ${rj.classRules.map(r => `<tr><td>${r.class}</td><td>${esc(r.teacherName)} (${r.teacherNig})</td><td>${(r.mode === 'percent' || r.mode === 'persen') ? fmtPct(r.value) : rp(r.value)}</td><td><button class="btn ghost small" data-rule-edit="class|${r.id}">Ubah</button> <button class="btn danger small" data-rule-del="class|${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada aturan khusus reguler — memakai persen guru umum.</p>'}
+    ${rj.classRules.length ? `<table class="fit rtable"><tr><th>Kelas</th><th>Guru</th><th>Pembagian</th><th></th></tr>
+      ${rj.classRules.map(r => `<tr><td data-label="Kelas">${r.class}</td><td data-label="Guru">${esc(r.teacherName)} (${r.teacherNig})</td><td data-label="Pembagian">${(r.mode === 'percent' || r.mode === 'persen') ? fmtPct(r.value) : rp(r.value)}</td><td data-label=""><button class="btn ghost small" data-rule-edit="class|${r.id}">Ubah</button> <button class="btn danger small" data-rule-del="class|${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada aturan khusus reguler — memakai persen guru umum.</p>'}
     <h4 style="margin-top:14px">Home Privat — Tarif &amp; Pembagian per Guru</h4>
-    ${rj.hpRules.length ? `<table class="fit"><tr><th>Kelas</th><th>Guru</th><th>Lokasi</th><th>Tarif</th><th>Bagian Guru</th><th></th></tr>
-      ${rj.hpRules.map(r => `<tr><td>${r.class}</td><td>${esc(r.teacherName)} (${r.teacherNig})</td><td>${r.location === 'luar' ? 'Luar kota' : 'Dalam kota'}</td><td>${rp(r.tariff)}</td><td>${rp(r.teacherAmount)}</td><td><button class="btn ghost small" data-rule-edit="hp|${r.id}">Ubah</button> <button class="btn danger small" data-rule-del="hp|${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada aturan Home Privat.</p>'}
+    ${rj.hpRules.length ? `<table class="fit rtable"><tr><th>Kelas</th><th>Guru</th><th>Lokasi</th><th>Tarif</th><th>Bagian Guru</th><th></th></tr>
+      ${rj.hpRules.map(r => `<tr><td data-label="Kelas">${r.class}</td><td data-label="Guru">${esc(r.teacherName)} (${r.teacherNig})</td><td data-label="Lokasi">${r.location === 'luar' ? 'Luar kota' : 'Dalam kota'}</td><td data-label="Tarif">${rp(r.tariff)}</td><td data-label="Bagian Guru">${rp(r.teacherAmount)}</td><td data-label=""><button class="btn ghost small" data-rule-edit="hp|${r.id}">Ubah</button> <button class="btn danger small" data-rule-del="hp|${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada aturan Home Privat.</p>'}
     <div style="margin-top:14px"><button class="btn small" id="ruleAddBtn">+ Tambah Aturan</button></div>
   </div>`;
   // ---- Tambah Aturan (popup) ----
@@ -2690,9 +2690,9 @@ async function renderPenggajian() {
         const groups = {};
         list.forEach(s => { (groups[s.period] = groups[s.period] || []).push(s); });
         const total = list.reduce((a, s) => a + s.amount, 0);
-        $('#slipList').innerHTML = `<p class="muted" style="margin-top:10px">${list.length} slip · Total ${rp(total)}</p>` + Object.keys(groups).sort().reverse().map(per => `<h4 style="margin-top:12px">${per} — ${rp(groups[per].reduce((a, s) => a + s.amount, 0))}</h4><table>
+        $('#slipList').innerHTML = `<p class="muted" style="margin-top:10px">${list.length} slip · Total ${rp(total)}</p>` + Object.keys(groups).sort().reverse().map(per => `<h4 style="margin-top:12px">${per} — ${rp(groups[per].reduce((a, s) => a + s.amount, 0))}</h4><table class="rtable">
             <tr><th>No Slip</th><th>Penerima</th><th>Jumlah</th><th>Metode</th><th>Tanggal</th><th></th></tr>
-            ${groups[per].map(s => `<tr><td>${s.slipNo}</td><td>${esc(s.recipientName)}</td><td>${rp(s.amount)}</td><td>${s.method}</td><td>${s.payDate}</td><td><button class="btn ghost small" data-slip="${s.id}">Lihat</button></td></tr>`).join('')}</table>`).join('');
+            ${groups[per].map(s => `<tr><td data-label="No Slip">${s.slipNo}</td><td data-label="Penerima">${esc(s.recipientName)}</td><td data-label="Jumlah">${rp(s.amount)}</td><td data-label="Metode">${s.method}</td><td data-label="Tanggal">${s.payDate}</td><td data-label=""><button class="btn ghost small" data-slip="${s.id}">Lihat</button></td></tr>`).join('')}</table>`).join('');
         document.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => showSlipDetail(b.dataset.slip));
       };
       $('#slipQ').oninput = draw;
@@ -2852,9 +2852,9 @@ async function renderKeuangan() {
           <span class="muted">Unduhan mengikuti filter &amp; bulan yang dipilih.</span>
         </div>
         ${showIncome ? `<h4 style="margin-top:4px">Pemasukan (${S.month}) — ${rp(j.incomeTotal)}</h4>
-        ${j.payments.length ? `<table><tr><th>Kwitansi</th><th>Murid</th><th>Kelas</th><th>Nominal</th><th>Metode</th><th></th></tr>${j.payments.map(p => `<tr><td>${p.receipt}</td><td>${esc((S.students.find(s => s.id === p.studentId) || {}).name || '')}</td><td>${esc(p.class || '')}</td><td>${rp(p.amount)}</td><td>${p.method}</td><td>${p.viaTeacherId && p.viaDestination === 'guru' ? '<span class="badge amber">Dipegang guru</span>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pemasukan.</p>'}` : ''}
+        ${j.payments.length ? `<table class="rtable"><tr><th>Kwitansi</th><th>Murid</th><th>Kelas</th><th>Nominal</th><th>Metode</th><th></th></tr>${j.payments.map(p => `<tr><td data-label="Kwitansi">${p.receipt}</td><td data-label="Murid">${esc((S.students.find(s => s.id === p.studentId) || {}).name || '')}</td><td data-label="Kelas">${esc(p.class || '')}</td><td data-label="Nominal">${rp(p.amount)}</td><td data-label="Metode">${p.method}</td><td data-label="">${p.viaTeacherId && p.viaDestination === 'guru' ? '<span class="badge amber">Dipegang guru</span>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pemasukan.</p>'}` : ''}
         ${showExpense ? `<h4 style="margin-top:16px">Pengeluaran (${S.month}) — ${rp(j.expenseTotal)}</h4>
-        ${j.expenses.length ? `<table><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${j.expenses.map(e => `<tr><td>${e.date || ''}</td><td>${esc(e.category)}</td><td>${expandableText(e.description)}</td><td>${rp(e.amount)}</td><td>${e.method}</td><td>${e.auto ? '<span class="muted">Otomatis</span>' : `<button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran.</p>'}
+        ${j.expenses.length ? `<table class="rtable"><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${j.expenses.map(e => `<tr><td data-label="Tanggal">${e.date || ''}</td><td data-label="Kategori">${esc(e.category)}</td><td data-label="Keterangan">${expandableText(e.description)}</td><td data-label="Nominal">${rp(e.amount)}</td><td data-label="Dari">${e.method}</td><td data-label="">${e.auto ? '<span class="muted">Otomatis</span>' : `<button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran.</p>'}
         ${j.adminPaid ? `<p class="muted" style="margin-top:8px">Termasuk gaji admin yang sudah dibayar: ${rp(j.adminPaid)}</p>` : ''}` : ''}
       </div>`;
     // --- Tab Laporan Bulanan ---
@@ -3237,8 +3237,8 @@ async function renderPengTabTarif(body) {
         <button data-tariftab="home_privat_dalam_kota" class="${tarifTab === 'home_privat_dalam_kota' ? 'active' : ''}">Home Privat Dalam Kota (${counts.home_privat_dalam_kota || 0})</button>
         <button data-tariftab="home_privat_luar_kota" class="${tarifTab === 'home_privat_luar_kota' ? 'active' : ''}">Home Privat Luar Kota (${counts.home_privat_luar_kota || 0})</button>
       </div>
-      ${list.length ? `<table class="fit"><tr><th>Kelas</th><th>Jenis</th><th>Guru</th><th>Tarif / bulan</th><th>Setelah diskon ${discLabel}</th><th></th></tr>
-        ${list.map(r => `<tr><td>${esc(r.class)}</td><td>${esc(TYPES[r.type] || r.type)}</td><td>${teacherLabel(r)}</td><td><b>${rp(r.amount)}</b></td><td>${rp(discPrice(r.amount))}</td><td style="white-space:nowrap"><button class="btn ghost small" data-tariff-edit="${r.id}">Ubah</button> <button class="btn danger small" data-tariff-del="${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada baris tarif untuk jenis ini — penagihan memakai tarif bawaan.</p>'}
+      ${list.length ? `<table class="fit rtable"><tr><th>Kelas</th><th>Jenis</th><th>Guru</th><th>Tarif / bulan</th><th>Setelah diskon ${discLabel}</th><th></th></tr>
+        ${list.map(r => `<tr><td data-label="Kelas">${esc(r.class)}</td><td data-label="Jenis">${esc(TYPES[r.type] || r.type)}</td><td data-label="Guru">${teacherLabel(r)}</td><td data-label="Tarif / bulan"><b>${rp(r.amount)}</b></td><td data-label="Setelah diskon ${discLabel}">${rp(discPrice(r.amount))}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-tariff-edit="${r.id}">Ubah</button> <button class="btn danger small" data-tariff-del="${r.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada baris tarif untuk jenis ini — penagihan memakai tarif bawaan.</p>'}
       <div style="margin-top:12px"><button class="btn" id="tariffAddBtn">+ Tambah Tarif</button></div>
       <div id="tariffMsg"></div>
     </div>
