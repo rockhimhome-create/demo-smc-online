@@ -207,3 +207,15 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
 .lv-howto li{padding:8px 0 8px 30px;position:relative;font-size:14px;border-bottom:1px solid #f1f5f9;counter-increment:lv}
 .lv-howto li:last-child{border-bottom:0}
 .lv-howto li::before{content:counter(lv);position:absolute;left:0;top:8px;width:22px;height:22px;border-radius:8px;background:#ede9fe;color:#6d5df6;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+
+/* ---- Bar bawah HP gaya Learnova: 5 menu utama, hanya di HP (<1024px) ---- */
+.bottombar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 20px rgba(15,23,42,.08);padding:6px 4px calc(6px + env(safe-area-inset-bottom, 0px))}
+.bottombar button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;color:#64748b;padding:4px 2px;min-width:0}
+.bottombar button svg{width:22px;height:22px}
+.bottombar button span{white-space:nowrap}
+.bottombar button.active{color:#6d5df6}
+@media(max-width:1023px){
+  .bottombar{display:flex}
+  /* Ruang bawah supaya bar tidak menutupi konten terakhir. */
+  .main{padding-bottom:78px}
+}
