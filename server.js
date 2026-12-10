@@ -520,6 +520,10 @@ function findConflict({ date, time, sessions, room, teacherId, studentId, exclud
   const candidates = [];
   for (const t of db.templates.filter(x => x.day === day)) {
     if (exclude && exclude.templateId === t.id) continue;
+    // Kemunculan template yang dilewati di tanggal ini (dihapus/dipindah)
+    // tidak menempati apa-apa — kalau tidak, jadwal yang baru dihapus akan
+    // tetap memblokir pembuatan jadwal baru di jam yang sama.
+    if ((db.slotOverrides || []).some(o => o.key === `tpl-${t.id}-${date}`)) continue;
     candidates.push({ time: t.time, sessions: t.sessions, room: t.room, teacherId: t.teacherId, studentId: t.studentId, studentName: (db.students.find(s => s.id === t.studentId) || {}).name || '(murid dihapus)', class: t.class });
   }
   for (const s of db.manualSlots.filter(x => x.date === date)) {
@@ -531,6 +535,25 @@ function findConflict({ date, time, sessions, room, teacherId, studentId, exclud
     const ce = cs + (Number(c.sessions) || 1) * 45;
     if (!(start < ce && cs < end)) continue; // yang tepat bersambung boleh
     const label = `${c.time} · ${c.studentName} · ${c.class} · ${c.room}`;
+    const span = `${toTime(Math.max(start, cs))}–${toTime(Math.min(end, ce))}`;
+    if (c.room === room) return { kind: 'room', message: `Ruangan ${room} sudah dipakai ${label} (bentrok ${span}).` };
+    if (c.teacherId === teacherId) return { kind: 'teacher', message: `Guru sudah mengajar ${label} (bentrok ${span}).` };
+    if (c.studentId === studentId) return { kind: 'student', message: `Murid sudah punya jadwal ${label} (bentrok ${span}).` };
+  }
+  return null;
+}
+// Bentrok satu kandidat terhadap daftar slot lain (dipakai batch & terapkan
+// template — kandidatnya belum tersimpan di db sehingga findConflict /
+// findTemplateConflict tidak bisa dipakai untuk itu).
+function conflictWithList({ day, time, sessions, room, teacherId, studentId }, list) {
+  const start = toMinutes(time);
+  const end = start + (Number(sessions) || 1) * 45;
+  for (const c of list) {
+    if (day != null && c.day != null && c.day !== day) continue;
+    const cs = toMinutes(c.time);
+    const ce = cs + (Number(c.sessions) || 1) * 45;
+    if (!(start < ce && cs < end)) continue; // yang tepat bersambung boleh
+    const label = c.label || `${c.time} · ${c.studentName || ''} · ${c.class || ''} · ${c.room}`;
     const span = `${toTime(Math.max(start, cs))}–${toTime(Math.min(end, ce))}`;
     if (c.room === room) return { kind: 'room', message: `Ruangan ${room} sudah dipakai ${label} (bentrok ${span}).` };
     if (c.teacherId === teacherId) return { kind: 'teacher', message: `Guru sudah mengajar ${label} (bentrok ${span}).` };
@@ -899,19 +922,45 @@ async function handleApi(req, res, url) {
       },
     });
   }
+// Validasi isian guru (seperti aplikasi asli): alamat max 300 karakter,
+// catatan max 500 karakter, status hanya aktif/nonaktif.
+function validateTeacherFields(body, defaultStatus, defaultIsOwner) {
+  const address = (body.address ?? '').toString().trim();
+  const notes = (body.notes ?? '').toString().trim();
+  if (address.length > 300) return { error: 'Alamat maksimal 300 karakter.' };
+  if (notes.length > 500) return { error: 'Catatan maksimal 500 karakter.' };
+  const status = body.status === undefined ? defaultStatus : String(body.status);
+  if (status !== 'aktif' && status !== 'nonaktif') return { error: 'Status harus Aktif atau Nonaktif.' };
+  const isOwner = body.isOwner === undefined ? defaultIsOwner : (body.isOwner === true || body.isOwner === 'true' || body.isOwner === 1);
+  return { address, notes, status, isOwner };
+}
+// Sinkronkan tautan guru-owner di koleksi owners (label "Juga owner" di kartu
+// guru dan "Juga mengajar" di kartu owner diturunkan dari koleksi ini).
+function syncOwnerLink(teacherId, wantOwner) {
+  const linked = isOwner(teacherId);
+  if (wantOwner && !linked) {
+    db.counters.owner = (db.counters.owner || 0) + 1;
+    db.owners.push({ id: 'OW' + db.counters.owner, teacherId });
+  } else if (!wantOwner && linked) {
+    db.owners = db.owners.filter(o => o.teacherId !== teacherId);
+  }
+}
   if (p === '/api/teachers' && req.method === 'GET') return send(res, 200, { ok: true, teachers: db.teachers.map(teacherView) });
   if (p === '/api/teachers' && req.method === 'POST') {
     const name = (body.name || '').trim();
     if (!name) return send(res, 400, { ok: false, error: 'Nama guru wajib diisi.' });
     const classes = Array.isArray(body.classes) ? [...new Set(body.classes.filter(c => CLASSES.includes(c)))] : [];
     if (!classes.length) return send(res, 400, { ok: false, error: 'Pilih minimal satu kelas yang diajar.' });
+    const v = validateTeacherFields(body, 'aktif', false);
+    if (v.error) return send(res, 400, { ok: false, error: v.error });
     // NIG otomatis dari counter (tidak dipakai ulang walau guru dihapus).
     const maxNig = db.teachers.reduce((a, t) => Math.max(a, parseInt(String(t.nig).replace(/\D/g, ''), 10) || 0), 0);
     db.counters.teacher = Math.max(db.counters.teacher || 0, maxNig) + 1;
-    const t = { id: newId(), nig: 'SMC-G' + String(db.counters.teacher).padStart(3, '0'), name, classes, phone: (body.phone || '').trim(), status: 'aktif' };
+    const t = { id: newId(), nig: 'SMC-G' + String(db.counters.teacher).padStart(3, '0'), name, classes, phone: (body.phone || '').trim(), status: v.status, address: v.address, notes: v.notes };
     db.teachers.push(t);
+    syncOwnerLink(t.id, v.isOwner);
     saveDb(db);
-    return send(res, 200, { ok: true, teacher: t });
+    return send(res, 200, { ok: true, teacher: teacherView(t) });
   }
   const teacherMatch = p.match(/^\/api\/teachers\/([A-Za-z0-9]+)$/);
   if (teacherMatch) {
@@ -928,10 +977,16 @@ async function handleApi(req, res, url) {
       if (!name) return send(res, 400, { ok: false, error: 'Nama guru wajib diisi.' });
       const classes = Array.isArray(body.classes) ? [...new Set(body.classes.filter(c => CLASSES.includes(c)))] : [];
       if (!classes.length) return send(res, 400, { ok: false, error: 'Pilih minimal satu kelas yang diajar.' });
+      const v = validateTeacherFields(body, t.status || 'aktif', isOwner(t.id));
+      if (v.error) return send(res, 400, { ok: false, error: v.error });
       const removed = t.classes.filter(c => !classes.includes(c));
       t.name = name;
       t.phone = (body.phone || '').trim();
       t.classes = classes;
+      t.status = v.status;
+      t.address = v.address;
+      t.notes = v.notes;
+      syncOwnerLink(t.id, v.isOwner);
       // Bersihkan penugasan yang tidak valid (seperti aplikasi asli): murid
       // yang lesnya di kelas yang tidak lagi diajar guru ini kehilangan
       // pendaftaran kelas itu, begitu pula jadwalnya.
@@ -948,7 +1003,7 @@ async function handleApi(req, res, url) {
         db.manualSlots = db.manualSlots.filter(x => !(x.teacherId === t.id && removed.includes(x.class)));
       }
       saveDb(db);
-      return send(res, 200, { ok: true, teacher: t, cleanedEnrollments, cleanedTemplates });
+      return send(res, 200, { ok: true, teacher: teacherView(t), cleanedEnrollments, cleanedTemplates });
     }
     if (req.method === 'DELETE') {
       const taught = db.students.filter(s => s.enrollments.some(e => e.teacherId === t.id)).length;
@@ -1557,12 +1612,124 @@ async function handleApi(req, res, url) {
     saveDb(db);
     return send(res, 200, { ok: true });
   }
+  // Ubah template mingguan (validasi bentrok sama seperti tambah template,
+  // template yang diubah dikecualikan dari pengecekan).
+  if (tplMatch && req.method === 'PUT') {
+    const t = db.templates.find(x => x.id === tplMatch[1]);
+    if (!t) return send(res, 404, { ok: false, error: 'Template tidak ditemukan.' });
+    const st = db.students.find(s => s.id === body.studentId);
+    if (!st || !st.active) return send(res, 400, { ok: false, error: 'Pilih murid aktif dulu.' });
+    const enr = st.enrollments.find(e => e.class === body.class);
+    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+    if (body.teacherId !== enr.teacherId) return send(res, 400, { ok: false, error: `Guru kelas ${body.class} untuk ${st.name} adalah ${((db.teachers.find(x => x.id === enr.teacherId) || {}).name || '(tidak ada)')}.` });
+    const day = Number(body.day);
+    if (isNaN(day) || day < 0 || day > 6) return send(res, 400, { ok: false, error: 'Hari tidak valid.' });
+    const sessions = Number(body.sessions) || 1;
+    if (sessions < 1 || sessions > 4) return send(res, 400, { ok: false, error: 'Jumlah sesi harus 1–4.' });
+    if (!/^\d{2}:\d{2}$/.test(body.time || '')) return send(res, 400, { ok: false, error: 'Jam tidak valid (HH:MM).' });
+    const room = body.room || 'Ruangan A';
+    if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
+    const conflict = findTemplateConflict({ day, time: body.time, sessions, room, teacherId: enr.teacherId, studentId: st.id, excludeId: t.id });
+    if (conflict) return send(res, 400, { ok: false, error: conflict.message });
+    Object.assign(t, { day, studentId: st.id, class: enr.class, teacherId: enr.teacherId, time: body.time, sessions, room });
+    saveDb(db);
+    return send(res, 200, { ok: true, template: t });
+  }
+  // Buat template semua kelas murid sekaligus: validasi SEMUA baris dulu,
+  // bila satu baris gagal tidak ada yang tersimpan.
+  if (p === '/api/templates/batch' && req.method === 'POST') {
+    const st = db.students.find(s => s.id === body.studentId);
+    if (!st || !st.active) return send(res, 400, { ok: false, error: 'Pilih murid aktif dulu.' });
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (!rows.length) return send(res, 400, { ok: false, error: 'Tidak ada baris jadwal.' });
+    const checked = [];
+    for (const [i, r] of rows.entries()) {
+      const label = `Baris ${i + 1}`;
+      const enr = st.enrollments.find(e => e.class === r.class);
+      if (!enr) return send(res, 400, { ok: false, error: `${label}: ${st.name} tidak terdaftar di kelas ${r.class}.` });
+      const day = Number(r.day);
+      if (isNaN(day) || day < 0 || day > 6) return send(res, 400, { ok: false, error: `${label}: Hari tidak valid.` });
+      const sessions = Number(r.sessions) || 1;
+      if (sessions < 1 || sessions > 4) return send(res, 400, { ok: false, error: `${label}: Jumlah sesi harus 1–4.` });
+      if (!/^\d{2}:\d{2}$/.test(r.time || '')) return send(res, 400, { ok: false, error: `${label}: Jam tidak valid (HH:MM).` });
+      const room = r.room || 'Ruangan A';
+      if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: `${label}: Ruangan tidak dikenal.` });
+      const cand = { day, time: r.time, sessions, room, teacherId: enr.teacherId, studentId: st.id };
+      const conflict = findTemplateConflict(cand) || conflictWithList(cand, checked);
+      if (conflict) return send(res, 400, { ok: false, error: `${label}: ${conflict.message}` });
+      checked.push({ ...cand, class: enr.class, label: `${r.time} · ${st.name} · ${enr.class} · ${room}` });
+    }
+    const created = [];
+    for (const c of checked) {
+      db.counters.template += 1;
+      const t = { id: 'TPL' + db.counters.template, day: c.day, studentId: st.id, class: c.class, teacherId: c.teacherId, time: c.time, sessions: c.sessions, room: c.room };
+      db.templates.push(t);
+      created.push(t);
+    }
+    saveDb(db);
+    return send(res, 200, { ok: true, templates: created });
+  }
+  // Terapkan template mingguan ke satu tanggal tertentu. Jadwal yang pernah
+  // dihapus di tanggal itu ikut terbentuk lagi (penanda "dilewati"-nya
+  // dibersihkan), tapi template yang bentrok dengan jadwal yang sudah ada
+  // tetap dilewati.
+  if (p === '/api/templates/apply' && req.method === 'POST') {
+    const date = body.date || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
+    const day = new Date(date + 'T00:00:00').getDay();
+    db.slotOverrides = (db.slotOverrides || []).filter(o => !(o.key.endsWith('-' + date) && o.action === 'deleted'));
+    const manual = db.manualSlots.filter(x => x.date === date).map(s => ({ ...s, studentName: (db.students.find(x => x.id === s.studentId) || {}).name || '' }));
+    const accepted = [];
+    const skipped = [];
+    for (const t of db.templates.filter(x => x.day === day).sort((a, b) => a.time.localeCompare(b.time))) {
+      const st = db.students.find(s => s.id === t.studentId) || {};
+      const cand = { time: t.time, sessions: t.sessions, room: t.room, teacherId: t.teacherId, studentId: t.studentId };
+      const conflict = conflictWithList(cand, [...manual, ...accepted]);
+      const key = `tpl-${t.id}-${date}`;
+      if (conflict) {
+        if (!db.slotOverrides.some(o => o.key === key)) db.slotOverrides.push({ key, action: 'deleted' });
+        skipped.push({ templateId: t.id, studentName: st.name || '(murid dihapus)', class: t.class, time: t.time, reason: conflict.message });
+      } else {
+        accepted.push({ ...cand, class: t.class, studentName: st.name || '', label: `${t.time} · ${st.name || ''} · ${t.class} · ${t.room}` });
+      }
+    }
+    saveDb(db);
+    return send(res, 200, { ok: true, date, applied: accepted.length, skipped });
+  }
 
   if (p === '/api/schedule' && req.method === 'GET') {
     const date = url.searchParams.get('date') || TODAY();
     const slots = slotsOnDate(date);
     const att = db.attendance.filter(a => a.date === date);
     return send(res, 200, { ok: true, date, slots, attendance: att, holiday: db.holidays.find(h => h.date === date) || null });
+  }
+  // Kesiapan jadwal per murid aktif: sudah punya jadwal atau belum, dan
+  // status bayar bulan itu (lunas bila semua tagihan kelasnya lunas).
+  if (p === '/api/schedule/readiness' && req.method === 'GET') {
+    const month = url.searchParams.get('month') || MONTH_NOW();
+    const bills = billingForMonth(month);
+    const students = db.students.filter(s => s.active).map(st => {
+      const classes = st.enrollments.map(enr => {
+        const bill = bills.find(b => b.studentId === st.id && b.class === enr.class);
+        return {
+          class: enr.class, type: enr.type,
+          teacherId: enr.teacherId,
+          teacherName: (db.teachers.find(t => t.id === enr.teacherId) || {}).name || '',
+          hasSchedule: db.templates.some(t => t.studentId === st.id && t.class === enr.class) || db.manualSlots.some(s => s.studentId === st.id && s.class === enr.class),
+          paid: bill ? bill.status === 'lunas' : null,
+        };
+      });
+      const known = classes.filter(c => c.paid !== null);
+      return {
+        studentId: st.id, name: st.name, nim: st.nim, phone: st.phone,
+        hasSchedule: classes.some(c => c.hasSchedule),
+        templateCount: db.templates.filter(t => t.studentId === st.id).length,
+        manualCount: db.manualSlots.filter(s => s.studentId === st.id).length,
+        paid: known.length ? known.every(c => c.paid) : null,
+        classes,
+      };
+    });
+    return send(res, 200, { ok: true, month, students });
   }
   // Jadwal lengkap dalam satu permintaan (jadwal harian + template + tanggal merah).
   if (p === '/api/jadwal-data' && req.method === 'GET') {
@@ -1600,6 +1767,95 @@ async function handleApi(req, res, url) {
     db.manualSlots.push(m);
     saveDb(db);
     return send(res, 200, { ok: true, slot: m });
+  }
+  // Buat jadwal harian semua kelas murid sekaligus: validasi SEMUA baris
+  // dulu, bila satu baris gagal tidak ada yang tersimpan.
+  if (p === '/api/slots/batch' && req.method === 'POST') {
+    const date = body.date || TODAY();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
+    const st = db.students.find(s => s.id === body.studentId);
+    if (!st || !st.active) return send(res, 400, { ok: false, error: 'Pilih murid aktif dulu.' });
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (!rows.length) return send(res, 400, { ok: false, error: 'Tidak ada baris jadwal.' });
+    const checked = [];
+    for (const [i, r] of rows.entries()) {
+      const label = `Baris ${i + 1}`;
+      const enr = st.enrollments.find(e => e.class === r.class);
+      if (!enr) return send(res, 400, { ok: false, error: `${label}: ${st.name} tidak terdaftar di kelas ${r.class}.` });
+      const sessions = Number(r.sessions) || 1;
+      if (sessions < 1 || sessions > 4) return send(res, 400, { ok: false, error: `${label}: Jumlah sesi harus 1–4.` });
+      if (!/^\d{2}:\d{2}$/.test(r.time || '')) return send(res, 400, { ok: false, error: `${label}: Jam tidak valid (HH:MM).` });
+      const room = r.room || 'Ruangan A';
+      if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: `${label}: Ruangan tidak dikenal.` });
+      const cand = { time: r.time, sessions, room, teacherId: enr.teacherId, studentId: st.id };
+      const conflict = findConflict({ date, ...cand }) || conflictWithList(cand, checked);
+      if (conflict) return send(res, 400, { ok: false, error: `${label}: ${conflict.message}` });
+      checked.push({ ...cand, class: enr.class, label: `${r.time} · ${st.name} · ${enr.class} · ${room}` });
+    }
+    const created = [];
+    for (const c of checked) {
+      db.counters.slot += 1;
+      const m = { id: 'M' + db.counters.slot, date, studentId: st.id, class: c.class, teacherId: c.teacherId, time: c.time, sessions: c.sessions, room: c.room };
+      db.manualSlots.push(m);
+      created.push(m);
+    }
+    saveDb(db);
+    return send(res, 200, { ok: true, slots: created });
+  }
+  // Ubah / hapus satu jadwal harian. Kunci bisa id slot manual ('M1') atau
+  // kunci kemunculan template ('tpl-TPL1-2026-12-07'). Mengubah kemunculan
+  // template menggantinya dengan slot manual di tanggal itu (template
+  // mingguan tidak berubah); menghapusnya menandai dilewati supaya
+  // pembentukan otomatis tidak menghidupkannya lagi di tanggal itu.
+  const slotMatch = p.match(/^\/api\/slots\/([A-Za-z0-9-]+)$/);
+  if (slotMatch && req.method === 'PUT') {
+    const key = slotMatch[1];
+    const time = body.time || '';
+    const sessions = Number(body.sessions) || 1;
+    const room = body.room || 'Ruangan A';
+    if (!/^\d{2}:\d{2}$/.test(time)) return send(res, 400, { ok: false, error: 'Jam tidak valid (HH:MM).' });
+    if (sessions < 1 || sessions > 4) return send(res, 400, { ok: false, error: 'Jumlah sesi harus 1–4.' });
+    if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
+    if (key.startsWith('tpl-')) {
+      const m = key.match(/^tpl-([A-Za-z0-9]+)-(\d{4}-\d{2}-\d{2})$/);
+      if (!m) return send(res, 400, { ok: false, error: 'Jadwal tidak ditemukan.' });
+      const t = db.templates.find(x => x.id === m[1]);
+      if (!t) return send(res, 400, { ok: false, error: 'Jadwal tidak ditemukan.' });
+      const date = m[2];
+      const conflict = findConflict({ date, time, sessions, room, teacherId: t.teacherId, studentId: t.studentId, exclude: { templateId: t.id } });
+      if (conflict) return send(res, 400, { ok: false, error: conflict.message });
+      if (!db.slotOverrides.some(o => o.key === key)) db.slotOverrides.push({ key, action: 'deleted' });
+      db.attendance = db.attendance.filter(a => !(a.date === date && a.slotKey === key));
+      db.counters.slot += 1;
+      const s = { id: 'M' + db.counters.slot, date, studentId: t.studentId, class: t.class, teacherId: t.teacherId, time, sessions, room };
+      db.manualSlots.push(s);
+      saveDb(db);
+      return send(res, 200, { ok: true, slot: s });
+    }
+    const s = db.manualSlots.find(x => x.id === key);
+    if (!s) return send(res, 400, { ok: false, error: 'Jadwal tidak ditemukan.' });
+    const conflict = findConflict({ date: s.date, time, sessions, room, teacherId: s.teacherId, studentId: s.studentId, exclude: { slotId: s.id } });
+    if (conflict) return send(res, 400, { ok: false, error: conflict.message });
+    Object.assign(s, { time, sessions, room });
+    saveDb(db);
+    return send(res, 200, { ok: true, slot: s });
+  }
+  if (slotMatch && req.method === 'DELETE') {
+    const key = slotMatch[1];
+    if (key.startsWith('tpl-')) {
+      const m = key.match(/^tpl-([A-Za-z0-9]+)-(\d{4}-\d{2}-\d{2})$/);
+      if (!m || !db.templates.some(x => x.id === m[1])) return send(res, 400, { ok: false, error: 'Jadwal tidak ditemukan.' });
+      if (!db.slotOverrides.some(o => o.key === key)) db.slotOverrides.push({ key, action: 'deleted' });
+      db.attendance = db.attendance.filter(a => !(a.date === m[2] && a.slotKey === key));
+      saveDb(db);
+      return send(res, 200, { ok: true });
+    }
+    const s = db.manualSlots.find(x => x.id === key);
+    if (!s) return send(res, 400, { ok: false, error: 'Jadwal tidak ditemukan.' });
+    db.manualSlots = db.manualSlots.filter(x => x.id !== key);
+    db.attendance = db.attendance.filter(a => a.slotKey !== `man-${key}`);
+    saveDb(db);
+    return send(res, 200, { ok: true });
   }
   // Pindah Jadwal: pertemuan asal dicatat izin/sakit (tanpa mengurangi sisa
   // pertemuan), jadwal pengganti langsung dibuat.

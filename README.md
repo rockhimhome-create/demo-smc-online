@@ -246,6 +246,45 @@ GitHub dan diverifikasi di Railway:
 Fase 2 (kesenjangan menengah) dan Fase 3 (tampilan/kecil) menyusul
 setelah Fase 1 terverifikasi di Railway.
 
+## Perbaikan 2026-12-10 (Guru + Jadwal — dari catatan Oim)
+
+Atas perintah Oim, dua kelompok kekurangan yang ia temukan sendiri
+diperbaiki dan diuji lokal (21 cek koordinator, 0 gagal; cek visual
+Playwright 390px + 1280px tanpa horizontal overflow):
+
+**Form Tambah/Ubah Guru** — kini sama lengkapnya dengan aplikasi asli:
+Alamat, Catatan, Status Aktif/Nonaktif (bawaan Aktif), dan tautan ke
+Owner ("Bukan owner" / "Juga owner"; menautkan membuat entri owner,
+melepas tautan menghapusnya — konsisten dengan seksi Owner di
+Pengaturan). Detail Guru menampilkan alamat/catatan/status; daftar guru
+memberi lencana "Nonaktif" dan "Juga owner". Validasi server: nama
+wajib, minimal satu kelas, alamat max 300 karakter, catatan max 500
+karakter, status hanya aktif/nonaktif. Guru contoh yang sudah owner
+(Rina Hartati, Agus Salim) tetap tertaut.
+
+**Menu Jadwal** — 7 kekurangan + kerapian tampilan:
+1. Ubah jadwal harian (tombol Ubah + PUT, validasi bentrok).
+2. Hapus jadwal harian (tombol Hapus + DELETE; jadwal dari template
+   ditandai dilewati supaya tidak hidup lagi di tanggal itu).
+3. Ubah template mingguan (tombol Ubah + PUT, validasi bentrok).
+4. Buat jadwal/template semua kelas sekaligus (checkbox, satu baris
+   per kelas, simpan sekali; bila satu baris gagal, tidak ada yang
+   tersimpan).
+5. Tab Ketersediaan Ruangan per tanggal (jam terisi dan jam kosong
+   08:00–21:00).
+6. Pemilih murid yang belum punya jadwal + lencana Sudah/Belum Bayar
+   bulan itu di form Buat Jadwal.
+7. Terapkan Template ke Tanggal manual (jadwal yang pernah dihapus
+   hidup lagi; yang bentrok tetap dilewati).
+8. Halaman Jadwal kini memakai **tab di atas**: Jadwal Harian |
+   Template Mingguan | Tanggal Merah | Ketersediaan Ruangan (form Buat
+   Jadwal ikut di tab Jadwal Harian), mengikuti pola tab Murid/Bayar/
+   Penggajian.
+
+Catatan: sinkronisasi libur nasional tidak berubah kodenya; di VM ini
+pengambilan dari sumber internet gagal (404), jadi perlu diverifikasi
+ulang di Railway.
+
 ## Yang disederhanakan / belum ada (vs aplikasi asli)
 
 - Satu akun admin bersama (tidak ada akun per staf).
