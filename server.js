@@ -2988,10 +2988,10 @@ const server = http.createServer(async (req, res) => {
     const compressible = ['.js', '.css', '.html', '.svg', '.json'].includes(ext);
     if (compressible && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
       const buf = zlib.gzipSync(fs.readFileSync(full));
-      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Content-Encoding': 'gzip', 'Content-Length': buf.length });
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Content-Encoding': 'gzip', 'Content-Length': buf.length, 'Cache-Control': 'no-cache' });
       return res.end(buf);
     }
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     fs.createReadStream(full).pipe(res);
   } catch (e) {
     console.error(e);
