@@ -318,3 +318,17 @@ html.dark .lv-howto li{border-color:#0f172a}
 .staffres button{display:block;width:100%;text-align:left;padding:10px 12px;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;font:inherit;color:var(--ink)}
 .staffres button:last-child{border-bottom:0}
 .staffres button:hover{background:var(--teal-soft)}
+
+/* ---- Laporan Bulanan: diagram batang CSS murni ---- */
+.bar-row{display:grid;grid-template-columns:170px 1fr 190px;gap:10px;align-items:center;padding:6px 0}
+.bar-label{font-size:14px;overflow-wrap:anywhere}
+.bar-track{background:var(--side2);border:1px solid var(--line);border-radius:999px;height:18px;overflow:hidden}
+.bar-fill{background:var(--teal);height:100%;border-radius:999px;min-width:0}
+.bar-val{font-weight:700;font-size:14px;text-align:right;overflow-wrap:anywhere}
+@media(max-width:640px){
+  .bar-row{grid-template-columns:1fr;gap:4px}
+  .bar-val{text-align:left}
+}
+@media print{
+  .bar-fill{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

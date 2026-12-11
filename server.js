@@ -1961,6 +1961,75 @@ function syncOwnerLink(teacherId, wantOwner) {
     const month = url.searchParams.get('month') || MONTH_NOW();
     return send(res, 200, { ok: true, ...financeForMonth(month) });
   }
+  // ----- Laporan Bulanan: ringkasan satu bulan dalam SATU panggilan -----
+  // GET /api/monthly-report?month=YYYY-MM
+  // Menggabungkan financeForMonth + payrollForMonth dengan pengelompokan
+  // tambahan (per kelas/metode/kategori, murid baru & aktif, kehadiran).
+  // Pembayaran lewat guru yang uangnya dipegang guru TIDAK masuk kas, jadi
+  // disaring keluar dari pengelompokan pemasukan supaya totalnya cocok
+  // dengan incomeTotal dari financeForMonth.
+  if (p === '/api/monthly-report' && req.method === 'GET') {
+    let month = url.searchParams.get('month') || MONTH_NOW();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) month = MONTH_NOW();
+    const fin = financeForMonth(month);
+    const pay = payrollForMonth(month);
+    const cashPays = fin.payments.filter(x => !(x.viaTeacherId && x.viaDestination === 'guru'));
+    const groupSum = (rows, keyFn) => {
+      const m = {};
+      for (const r of rows) {
+        const k = keyFn(r);
+        if (!m[k]) m[k] = { key: k, amount: 0, count: 0 };
+        m[k].amount += Number(r.amount) || 0;
+        m[k].count += 1;
+      }
+      return Object.values(m).sort((a, b) => b.amount - a.amount);
+    };
+    const incomeByClass = groupSum(cashPays, x => x.class || '(Tanpa kelas)').map(g => ({ class: g.key, amount: g.amount, count: g.count }));
+    const METHOD_LABELS = { tunai: 'Tunai', transfer: 'Transfer', qris: 'QRIS' };
+    const incomeByMethod = groupSum(cashPays, x => x.method || 'lainnya').map(g => ({ method: g.key, label: METHOD_LABELS[g.key] || (g.key ? g.key.charAt(0).toUpperCase() + g.key.slice(1) : 'Lainnya'), amount: g.amount, count: g.count }));
+    const expenseByCategory = groupSum(fin.expenses, x => x.category || 'Lainnya').map(g => ({ category: g.key, amount: g.amount, count: g.count }));
+    // Murid baru bulan ini: punya enrollment dengan since===month (sekali per murid).
+    const newStudents = db.students.filter(s => (s.enrollments || []).some(e => e.since === month))
+      .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: (s.enrollments || []).filter(e => e.since === month).map(e => e.class) }));
+    const activeByClass = {};
+    for (const s of db.students.filter(s => s.active)) {
+      for (const e of s.enrollments || []) activeByClass[e.class] = (activeByClass[e.class] || 0) + 1;
+    }
+    const inactive = db.students.filter(s => !s.active)
+      .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: (s.enrollments || []).map(e => e.class) }));
+    const attRows = (db.attendance || []).filter(a => (a.date || '').startsWith(month));
+    const attendance = { total: attRows.length, Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0, Libur: 0 };
+    for (const a of attRows) if (attendance[a.status] !== undefined) attendance[a.status] += 1;
+    const payroll = {
+      regTotal: pay.lines.reduce((a, l) => a + (l.reg ? l.reg.salary : 0), 0),
+      hpTotal: pay.lines.reduce((a, l) => a + (l.hp ? l.hp.salary : 0), 0),
+      teacherTotal: pay.totalSalary,
+      teacherPaid: pay.lines.reduce((a, l) => a + l.paid, 0),
+      teacherRemaining: pay.totalRemaining,
+      adminSalary: pay.admin.salary, adminPaid: pay.admin.paid, adminRemaining: pay.admin.remaining,
+      totalDue: pay.totalDue,
+    };
+    return send(res, 200, {
+      ok: true, month,
+      finance: {
+        incomeTotal: fin.incomeTotal, incomeTunai: fin.incomeTunai, incomeRek: fin.incomeRek,
+        expenseTotal: fin.expenseTotal, expenseTunai: fin.expenseTunai, expenseRek: fin.expenseRek,
+        surplus: fin.surplus, total: fin.total, tunai: fin.tunai, rekening: fin.rekening,
+        openingCash: fin.openingCash, openingBank: fin.openingBank,
+        viaTeacherTotal: fin.viaTeacherTotal, viaTeacherCount: fin.viaTeacherCount, adminPaid: fin.adminPaid,
+      },
+      incomeByClass, incomeByMethod, expenseByCategory,
+      students: {
+        newStudents,
+        activeByClass: Object.entries(activeByClass).map(([cls, count]) => ({ class: cls, count })).sort((a, b) => b.count - a.count),
+        inactive, inactiveNote: 'Data tidak mencatat tanggal murid berhenti, jadi murid nonaktif di sini adalah yang berstatus nonaktif saat ini — tidak bisa dipetakan ke bulan tertentu.',
+        activeCount: db.students.filter(s => s.active).length, totalCount: db.students.length,
+      },
+      attendance, payroll,
+      arrears: fin.arrears, arrearsTotal: fin.arrearsTotal, arrearsCount: fin.arrearsCount,
+      credits: fin.credits, creditTotal: fin.creditTotal,
+    });
+  }
   // ----- laporan keuangan (unduhan): mengikuti filter & bulan -----
   // GET /api/finance/report?month=YYYY-MM&kind=income|expense|all&format=xlsx|csv
   // kind=all -> xlsx berisi dua sheet terpisah (Pemasukan & Pengeluaran);

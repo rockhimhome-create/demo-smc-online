@@ -172,7 +172,7 @@ async function showApp() {
   // Render halaman awal langsung (bukan lewat go()): go() menutup laci,
   // sehingga bila pengguna membuka Menu selama bootstrap, lacinya akan
   // tertutup sendiri begitu bootstrap selesai.
-  const fn0 = { beranda: renderBeranda, murid: renderMurid, guru: renderGuru, kelas: renderKelas, jadwal: renderJadwal, bayar: renderBayar, broadcast: renderBroadcast, absensi: renderAbsensi, penggajian: renderPenggajian, keuangan: renderKeuangan, konser: renderKonser, pengaturan: renderPengaturan }[S.page];
+  const fn0 = { beranda: renderBeranda, murid: renderMurid, guru: renderGuru, kelas: renderKelas, jadwal: renderJadwal, bayar: renderBayar, broadcast: renderBroadcast, absensi: renderAbsensi, penggajian: renderPenggajian, keuangan: renderKeuangan, laporan: renderLaporanBulanan, konser: renderKonser, pengaturan: renderPengaturan }[S.page];
   if (fn0) fn0();
 }
 async function loadRefs() {
@@ -183,7 +183,7 @@ async function loadRefs() {
   if (se.ok) { S.settings = se.settings; S.classRules = se.classRules; S.hpRules = se.hpRules; S.tariffList = se.tariffList || S.tariffList || []; }
 }
 
-const MENUS = [['beranda', 'Beranda'], ['murid', 'Murid'], ['guru', 'Guru'], ['kelas', 'Kelas'], ['jadwal', 'Jadwal'], ['bayar', 'Bayar'], ['broadcast', 'Broadcast'], ['absensi', 'Absensi'], ['penggajian', 'Penggajian'], ['keuangan', 'Keuangan'], ['konser', 'Konser'], ['pengaturan', 'Pengaturan']];
+const MENUS = [['beranda', 'Beranda'], ['murid', 'Murid'], ['guru', 'Guru'], ['kelas', 'Kelas'], ['jadwal', 'Jadwal'], ['bayar', 'Bayar'], ['broadcast', 'Broadcast'], ['absensi', 'Absensi'], ['penggajian', 'Penggajian'], ['keuangan', 'Keuangan'], ['laporan', 'Laporan Bulanan'], ['konser', 'Konser'], ['pengaturan', 'Pengaturan']];
 function renderSidebar() {
   if (S.settings) $('#sideSchoolName').textContent = S.settings.schoolName || 'Synonym Music Course';
   const sideLogo = $('#sideLogo'); if (sideLogo) sideLogo.src = logoSrc();
@@ -213,7 +213,7 @@ function go(page) {
   document.body.classList.remove('print-slip');
   closeDrawer();
   renderSidebar();
-  const fn = { beranda: renderBeranda, murid: renderMurid, guru: renderGuru, kelas: renderKelas, jadwal: renderJadwal, bayar: renderBayar, broadcast: renderBroadcast, absensi: renderAbsensi, penggajian: renderPenggajian, keuangan: renderKeuangan, konser: renderKonser, pengaturan: renderPengaturan }[page];
+  const fn = { beranda: renderBeranda, murid: renderMurid, guru: renderGuru, kelas: renderKelas, jadwal: renderJadwal, bayar: renderBayar, broadcast: renderBroadcast, absensi: renderAbsensi, penggajian: renderPenggajian, keuangan: renderKeuangan, laporan: renderLaporanBulanan, konser: renderKonser, pengaturan: renderPengaturan }[page];
   if (fn) fn();
 }
 function monthPicker() {
@@ -2983,6 +2983,90 @@ async function renderKeuangan() {
         load();
       });
     }
+  };
+  bindMonth(load);
+  await load();
+}
+
+// ---------- Laporan Bulanan (menu sendiri) ----------
+// Satu panggilan /api/monthly-report untuk semua 9 bagian halaman ini.
+async function renderLaporanBulanan() {
+  const m = $('#main');
+  m.innerHTML = `<h2>Laporan Bulanan</h2>
+    <div class="card noprint"><div class="row" style="align-items:flex-end"><div style="flex:1;min-width:160px">${monthPicker()}</div><div style="flex:0 0 auto"><button class="btn" id="lapPrintBtn">Cetak</button></div></div></div>
+    <div id="lapBox"><div class="skel">Memuat laporan bulanan…</div></div>`;
+  $('#lapPrintBtn').onclick = () => window.print();
+  const bar = (label, amount, max, sub) => {
+    const pct = max > 0 ? Math.round(amount / max * 100) : 0;
+    return `<div class="bar-row"><div class="bar-label">${esc(label)}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div><div class="bar-val">${rp(amount)}${sub ? ` <span class="muted">${esc(sub)}</span>` : ''}</div></div>`;
+  };
+  const load = async () => {
+    const j = await api(`/api/monthly-report?month=${S.month}`);
+    if (!j.ok) { $('#lapBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+    const f = j.finance, p = j.payroll, a = j.attendance;
+    const maxInOut = Math.max(f.incomeTotal, f.expenseTotal, 0);
+    const maxCat = Math.max(0, ...j.expenseByCategory.map(c => c.amount));
+    const att = [['Hadir', a.Hadir], ['Izin', a.Izin], ['Sakit', a.Sakit], ['Alpa', a.Alpa], ['Libur', a.Libur]];
+    $('#lapBox').innerHTML = `
+    <div class="card"><h3>Ringkasan Keuangan (${S.month})</h3>
+      <div class="grid g3">
+        <div class="card"><div class="muted">Pemasukan</div><div class="big">${rp(f.incomeTotal)}</div></div>
+        <div class="card"><div class="muted">Pengeluaran</div><div class="big">${rp(f.expenseTotal)}</div></div>
+        <div class="card"><div class="muted">${f.surplus >= 0 ? 'Surplus' : 'Defisit'}</div><div class="big">${rp(Math.abs(f.surplus || 0))}</div><div class="muted">${f.surplus >= 0 ? 'Pemasukan lebih besar dari pengeluaran' : 'Pengeluaran lebih besar dari pemasukan'}</div></div>
+        <div class="card"><div class="muted">Saldo kas kumulatif</div><div class="big">${rp(f.total)}</div><div class="muted">Sampai akhir ${S.month}</div></div>
+        <div class="card"><div class="muted">Kas Tunai</div><div class="big">${rp(f.tunai)}</div></div>
+        <div class="card"><div class="muted">Rekening</div><div class="big">${rp(f.rekening)}</div></div>
+      </div>
+    </div>
+    <div class="card"><h3>Diagram</h3>
+      <h4>Pemasukan vs Pengeluaran</h4>
+      ${bar('Pemasukan', f.incomeTotal, maxInOut)}
+      ${bar('Pengeluaran', f.expenseTotal, maxInOut)}
+      <h4 style="margin-top:14px">Pengeluaran per kategori</h4>
+      ${j.expenseByCategory.length ? j.expenseByCategory.map(c => bar(c.category, c.amount, maxCat, c.count + ' pengeluaran')).join('') : '<p class="muted">Tidak ada pengeluaran bulan ini.</p>'}
+    </div>
+    <div class="card"><h3>Pemasukan per Kelas</h3>
+      ${j.incomeByClass.length ? `<table class="rtable"><tr><th>Kelas</th><th>Jumlah Pembayaran</th><th>Nominal</th></tr>${j.incomeByClass.map(r => `<tr><td data-label="Kelas">${esc(r.class)}</td><td data-label="Jumlah Pembayaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</table><div class="kv" style="margin-top:8px"><span>Total pemasukan masuk kas</span><b>${rp(f.incomeTotal)}</b></div>` : '<p class="muted">Tidak ada pemasukan bulan ini.</p>'}
+      ${f.viaTeacherTotal ? `<p class="muted" style="margin-top:8px">Di luar total di atas: ${rp(f.viaTeacherTotal)} dari ${f.viaTeacherCount} pembayaran lewat guru masih dipegang guru (tidak masuk kas).</p>` : ''}
+    </div>
+    <div class="card"><h3>Pemasukan per Metode</h3>
+      ${j.incomeByMethod.length ? `<table class="rtable"><tr><th>Metode</th><th>Jumlah Pembayaran</th><th>Nominal</th></tr>${j.incomeByMethod.map(r => `<tr><td data-label="Metode">${esc(r.label)}</td><td data-label="Jumlah Pembayaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</table><div class="kv" style="margin-top:8px"><span>Total pemasukan masuk kas</span><b>${rp(f.incomeTotal)}</b></div>` : '<p class="muted">Tidak ada pemasukan bulan ini.</p>'}
+    </div>
+    <div class="card"><h3>Pengeluaran per Kategori</h3>
+      ${j.expenseByCategory.length ? `<table class="rtable"><tr><th>Kategori</th><th>Jumlah Pengeluaran</th><th>Nominal</th></tr>${j.expenseByCategory.map(r => `<tr><td data-label="Kategori">${esc(r.category)}</td><td data-label="Jumlah Pengeluaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</table><div class="kv" style="margin-top:8px"><span>Total pengeluaran</span><b>${rp(f.expenseTotal)}</b></div>` : '<p class="muted">Tidak ada pengeluaran bulan ini.</p>'}
+    </div>
+    <div class="card"><h3>Murid</h3>
+      <h4>Murid baru bulan ini (${j.students.newStudents.length})</h4>
+      ${j.students.newStudents.length ? j.students.newStudents.map(s => `<div class="kv"><span>${esc(s.name)} (${esc(s.nim)}) · ${esc(s.classes.join(', '))}</span><b>Baru</b></div>`).join('') : '<p class="muted">Tidak ada murid baru bulan ini.</p>'}
+      <h4 style="margin-top:14px">Murid aktif per kelas (${j.students.activeCount} murid aktif)</h4>
+      ${j.students.activeByClass.length ? `<table class="rtable"><tr><th>Kelas</th><th>Murid Aktif</th></tr>${j.students.activeByClass.map(r => `<tr><td data-label="Kelas">${esc(r.class)}</td><td data-label="Murid Aktif">${r.count}</td></tr>`).join('')}</table>` : '<p class="muted">Tidak ada murid aktif.</p>'}
+      <h4 style="margin-top:14px">Murid nonaktif saat ini (${j.students.inactive.length})</h4>
+      ${j.students.inactive.length ? j.students.inactive.map(s => `<div class="kv"><span>${esc(s.name)} (${esc(s.nim)})${s.classes.length ? ' · ' + esc(s.classes.join(', ')) : ''}</span><b>Nonaktif</b></div>`).join('') : '<p class="muted">Tidak ada murid nonaktif.</p>'}
+      <p class="muted" style="margin-top:8px">${esc(j.students.inactiveNote)}</p>
+    </div>
+    <div class="card"><h3>Kehadiran Bulan Ini (${a.total} catatan)</h3>
+      <div class="grid g3">
+        ${att.map(([label, n]) => `<div class="card"><div class="muted">${label}</div><div class="big">${n}</div></div>`).join('')}
+        <div class="card"><div class="muted">Total</div><div class="big">${a.total}</div></div>
+      </div>
+      ${a.total ? '' : '<p class="muted">Tidak ada catatan kehadiran bulan ini.</p>'}
+    </div>
+    <div class="card"><h3>Penggajian (${S.month})</h3>
+      <div class="kv"><span>Total gaji guru — Reguler</span><b>${rp(p.regTotal)}</b></div>
+      <div class="kv"><span>Total gaji guru — Home Privat</span><b>${rp(p.hpTotal)}</b></div>
+      <div class="kv"><span>Total gaji guru</span><b>${rp(p.teacherTotal)}</b></div>
+      <div class="kv"><span>Gaji guru sudah dibayar</span><b>${rp(p.teacherPaid)}</b></div>
+      <div class="kv"><span>Sisa gaji guru harus dibayar</span><b>${rp(p.teacherRemaining)}</b></div>
+      <div class="kv"><span>Gaji admin</span><b>${rp(p.adminSalary)}</b></div>
+      <div class="kv"><span>Gaji admin sudah dibayar</span><b>${rp(p.adminPaid)}</b></div>
+      <div class="kv"><span>Sisa gaji admin</span><b>${rp(p.adminRemaining)}</b></div>
+    </div>
+    <div class="card"><h3>Tunggakan — ${rp(j.arrearsTotal)} (${j.arrearsCount} tagihan)</h3>
+      ${j.arrears.length ? j.arrears.map(x => `<div class="kv"><span>${esc(x.studentName)} (${esc(x.nim)}) · ${esc(x.class)}${x.arrearsMonths ? ` · menunggak ${x.arrearsMonths} bulan sejak ${esc(x.firstArrearsMonth || '')}` : ''}</span><b>${rp(x.arrears)}</b></div>`).join('') : '<p class="muted">Tidak ada murid yang menunggak.</p>'}
+    </div>
+    <div class="card"><h3>Kelebihan Bayar / Kredit Murid — ${rp(j.creditTotal || 0)}</h3>
+      ${(j.credits || []).length ? j.credits.map(c => `<div class="kv"><span>${esc(c.studentName)} (${esc(c.nim)}) · ${esc(c.class)}</span><b>${rp(c.amount)}</b></div>`).join('') : '<p class="muted">Tidak ada kelebihan bayar.</p>'}
+    </div>`;
   };
   bindMonth(load);
   await load();
