@@ -3037,11 +3037,11 @@ async function renderLaporanBulanan() {
     </div>
     <div class="card"><h3>Murid</h3>
       <h4>Murid baru bulan ini (${j.students.newStudents.length})</h4>
-      ${j.students.newStudents.length ? j.students.newStudents.map(s => `<div class="kv"><span>${esc(s.name)} (${esc(s.nim)}) · ${esc(s.classes.join(', '))}</span><b>Baru</b></div>`).join('') : '<p class="muted">Tidak ada murid baru bulan ini.</p>'}
+      ${j.students.newStudents.length ? j.students.newStudents.map(s => `<div class="kv"><span>${esc(s.name)} (${esc(s.nim)}) · ${esc(s.classes.join(', '))}</span><b style="white-space:nowrap">Baru</b></div>`).join('') : '<p class="muted">Tidak ada murid baru bulan ini.</p>'}
       <h4 style="margin-top:14px">Murid aktif per kelas (${j.students.activeCount} murid aktif)</h4>
       ${j.students.activeByClass.length ? `<table class="rtable"><tr><th>Kelas</th><th>Murid Aktif</th></tr>${j.students.activeByClass.map(r => `<tr><td data-label="Kelas">${esc(r.class)}</td><td data-label="Murid Aktif">${r.count}</td></tr>`).join('')}</table>` : '<p class="muted">Tidak ada murid aktif.</p>'}
       <h4 style="margin-top:14px">Murid nonaktif saat ini (${j.students.inactive.length})</h4>
-      ${j.students.inactive.length ? j.students.inactive.map(s => `<div class="kv"><span>${esc(s.name)} (${esc(s.nim)})${s.classes.length ? ' · ' + esc(s.classes.join(', ')) : ''}</span><b>Nonaktif</b></div>`).join('') : '<p class="muted">Tidak ada murid nonaktif.</p>'}
+      ${j.students.inactive.length ? j.students.inactive.map(s => `<div class="kv"><span>${esc(s.name)} (${esc(s.nim)})${s.classes.length ? ' · ' + esc(s.classes.join(', ')) : ''}</span><b style="white-space:nowrap">Nonaktif</b></div>`).join('') : '<p class="muted">Tidak ada murid nonaktif.</p>'}
       <p class="muted" style="margin-top:8px">${esc(j.students.inactiveNote)}</p>
     </div>
     <div class="card"><h3>Kehadiran Bulan Ini (${a.total} catatan)</h3>
