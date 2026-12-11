@@ -64,8 +64,11 @@ function checkSecret(secret, stored) {
 const newId = () => crypto.randomBytes(8).toString('hex');
 const newCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
-// ---------- seed (murid + pembayaran contoh fiktif; guru/owner memakai nama asli atas perintah Oim) ----------
-function seed() {
+// ---------- seed: data contoh (murid + pembayaran contoh fiktif; guru/owner memakai nama asli atas perintah Oim) ----------
+// seed() = data contoh (dipakai reset-demo bawaan + salinan awal DATA_DIR).
+// emptySeed() = kondisi kosong seperti reset 2026-12-11 (murid 0, keuangan 0;
+// guru/owner/tarif/aturan/ruangan/libur tetap) — dipakai tombol Reset Demo.
+function emptySeed() {
   const teachers = [
     { id: 'T01', nig: 'SMC-G001', name: 'Danu', classes: ['Drum'], phone: '081200010001', status: 'aktif' },
     { id: 'T02', nig: 'SMC-G002', name: 'Alex', classes: ['Drum'], phone: '081200010002', status: 'aktif' },
@@ -210,6 +213,199 @@ function seed() {
   };
 }
 
+function seed() {
+  const teachers = [
+    { id: 'T01', nig: 'SMC-G001', name: 'Danu', classes: ['Drum'], phone: '081200010001', status: 'aktif' },
+    { id: 'T02', nig: 'SMC-G002', name: 'Alex', classes: ['Drum'], phone: '081200010002', status: 'aktif' },
+    { id: 'T03', nig: 'SMC-G003', name: 'Halim', classes: ['Drum'], phone: '081200010003', status: 'aktif' },
+    { id: 'T04', nig: 'SMC-G004', name: 'Apray', classes: ['Vokal'], phone: '081200010004', status: 'aktif' },
+    { id: 'T05', nig: 'SMC-G005', name: 'Ari Nugroho', classes: ['Biola'], phone: '081200010005', status: 'aktif' },
+    { id: 'T06', nig: 'SMC-G006', name: 'Ary Pran', classes: ['Gitar'], phone: '081200010006', status: 'aktif' },
+    { id: 'T07', nig: 'SMC-G007', name: 'Fonso', classes: ['Piano'], phone: '081200010007', status: 'aktif' },
+    { id: 'T08', nig: 'SMC-G008', name: 'Angga', classes: ['Piano'], phone: '081200010008', status: 'aktif' },
+    { id: 'T09', nig: 'SMC-G009', name: 'Jojo', classes: ['Piano', 'Bass'], phone: '081200010009', status: 'aktif' },
+  ];
+  const students = [
+    { id: 'S01', nim: 'SMC-0001', name: 'Alya Rahma', phone: '081200020001', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }] },
+    { id: 'S02', nim: 'SMC-0002', name: 'Galih Pratama', phone: '081200020002', active: true, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
+    { id: 'S03', nim: 'SMC-0003', name: 'Citra Kirana', phone: '081200020003', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }] },
+    { id: 'S04', nim: 'SMC-0004', name: 'Rendra Wijaya', phone: '081200020004', active: true, enrollments: [{ class: 'Drum', teacherId: 'T01', type: 'reguler', since: '2026-12' }] },
+    { id: 'S05', nim: 'SMC-0005', name: 'Tiara Anggraini', phone: '081200020005', active: true, enrollments: [{ class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
+    { id: 'S06', nim: 'SMC-0006', name: 'Arka Nugraha', phone: '081200020006', active: true, enrollments: [{ class: 'Bass', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
+    { id: 'S07', nim: 'SMC-0007', name: 'Kirana Putri', phone: '081200020007', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_dalam_kota', since: '2026-12' }] },
+    { id: 'S08', nim: 'SMC-0008', name: 'Bagas Prasetyo', phone: '081200020008', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_luar_kota', since: '2026-12' }] },
+    { id: 'S09', nim: 'SMC-0009', name: 'Nadia Safitri', phone: '081200020009', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }, { class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
+    { id: 'S10', nim: 'SMC-0010', name: 'Fajar Ramadhan', phone: '081200020010', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler', since: '2026-12' }, { class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
+    { id: 'S11', nim: 'SMC-0011', name: 'Sinta Maharani', phone: '081200020011', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }, { class: 'Piano', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
+    { id: 'S12', nim: 'SMC-0012', name: 'Dimas Anggara', phone: '081200020012', active: false, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
+  ];
+  return {
+    settings: {
+      schoolName: 'Synonym Music Course',
+      address: 'Jl. Melati No. 12, Yogyakarta (alamat contoh)',
+      email: 'demo@synonymmusic.example',
+      whatsapp: '081200000000',
+      logo: null,
+      tariffs: { regular: 275000, biola: 350000, hp_dalam: 350000, hp_luar: 500000 },
+      teacherPercent: 50,
+      ownerPercent: 90.09,
+      discountPercent: 27.27272727,
+      adminSalary: 2000000,
+      biayaPendaftaran: 100000,
+      rooms: ['Ruangan A', 'Ruangan B', 'Ruangan C', 'Ruangan D', 'Ruangan E', 'Ruangan F'],
+    },
+    // Daftar tarif (Butir 5): satu baris per Kelas + Jenis; teacherId null =
+    // tarif umum kelas itu, terisi = tarif khusus guru itu di kombinasi tsb.
+    // Seed disamakan dengan tarif lama supaya tagihan contoh tidak berubah:
+    // Reguler 275.000 (Biola 350.000), HP dalam kota 350.000, HP luar 500.000.
+    tariffList: [
+      { id: 'TF01', class: 'Drum', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF02', class: 'Vokal', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF03', class: 'Biola', type: 'reguler', amount: 350000, teacherId: null },
+      { id: 'TF04', class: 'Gitar', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF05', class: 'Piano', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF06', class: 'Bass', type: 'reguler', amount: 275000, teacherId: null },
+      { id: 'TF07', class: 'Drum', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF08', class: 'Vokal', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF09', class: 'Biola', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF10', class: 'Gitar', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF11', class: 'Piano', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF12', class: 'Bass', type: 'home_privat_dalam_kota', amount: 350000, teacherId: null },
+      { id: 'TF13', class: 'Drum', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF14', class: 'Vokal', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF15', class: 'Biola', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF16', class: 'Gitar', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF17', class: 'Piano', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+      { id: 'TF18', class: 'Bass', type: 'home_privat_luar_kota', amount: 500000, teacherId: null },
+    ],
+    classRules: [
+      { id: 'CR1', class: 'Biola', teacherId: 'T05', mode: 'percent', value: 75 },
+      // Guru-owner (aturan Rupiah Rp250.000/murid, seperti aturan owner di aplikasi asli).
+      { id: 'CR2', class: 'Piano', teacherId: 'T07', mode: 'rupiah', value: 250000 },
+      { id: 'CR3', class: 'Gitar', teacherId: 'T06', mode: 'rupiah', value: 250000 },
+      { id: 'CR4', class: 'Vokal', teacherId: 'T04', mode: 'rupiah', value: 250000 },
+      // Aturan eksplisit 50% (angkanya sama dengan persen umum; dibuat Oim di aplikasi asli).
+      { id: 'CR5', class: 'Drum', teacherId: 'T01', mode: 'percent', value: 50 },
+      { id: 'CR6', class: 'Drum', teacherId: 'T02', mode: 'percent', value: 50 },
+      { id: 'CR7', class: 'Drum', teacherId: 'T03', mode: 'percent', value: 50 },
+      { id: 'CR8', class: 'Piano', teacherId: 'T08', mode: 'percent', value: 50 },
+      { id: 'CR9', class: 'Piano', teacherId: 'T09', mode: 'percent', value: 50 },
+      { id: 'CR10', class: 'Bass', teacherId: 'T09', mode: 'percent', value: 50 },
+    ],
+    // Owner (nama asli SMC, atas perintah Oim): Fonso, Apray, Ary Pran.
+    owners: [
+      { id: 'OW1', teacherId: 'T07' },
+      { id: 'OW2', teacherId: 'T04' },
+      { id: 'OW3', teacherId: 'T06' },
+    ],
+    hpRules: [
+      { id: 'HR1', class: 'Piano', teacherId: 'T08', location: 'dalam', teacherAmount: 175000, tariff: 350000 },
+      { id: 'HR2', class: 'Piano', teacherId: 'T08', location: 'luar', teacherAmount: 300000, tariff: 500000 },
+      { id: 'HR3', class: 'Piano', teacherId: 'T07', location: 'dalam', teacherAmount: 325000, tariff: 350000 },
+    ],
+    users: [{
+      username: 'Admin', name: 'Admin Demo',
+      passwordHash: hashSecret('demo123'),
+      securityQuestion: 'Apa warna favorit admin demo?',
+      securityAnswerHash: hashSecret('biru'),
+    }],
+    teachers,
+    students,
+    payments: [
+      { id: 'P01', receipt: 'SMC-BYR-0001', studentId: 'S01', class: 'Piano', teacherId: 'T07', amount: 275000, method: 'tunai', date: '2026-12-03', period: '2026-12', note: '' },
+      { id: 'P02', receipt: 'SMC-BYR-0002', studentId: 'S02', class: 'Gitar', teacherId: 'T06', amount: 275000, method: 'transfer', date: '2026-12-04', period: '2026-12', note: '' },
+      { id: 'P03', receipt: 'SMC-BYR-0003', studentId: 'S03', class: 'Biola', teacherId: 'T05', amount: 350000, method: 'tunai', date: '2026-12-05', period: '2026-12', note: '' },
+      { id: 'P04', receipt: 'SMC-BYR-0004', studentId: 'S05', class: 'Vokal', teacherId: 'T04', amount: 275000, method: 'tunai', date: '2026-12-06', period: '2026-12', note: '' },
+      { id: 'P05', receipt: 'SMC-BYR-0005', studentId: 'S07', class: 'Piano', teacherId: 'T08', amount: 350000, method: 'transfer', date: '2026-12-07', period: '2026-12', note: 'Home Privat dalam kota' },
+      { id: 'P06', receipt: 'SMC-BYR-0006', studentId: 'S09', class: 'Piano', teacherId: 'T07', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: '' },
+      { id: 'P07', receipt: 'SMC-BYR-0007', studentId: 'S10', class: 'Drum', teacherId: 'T02', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: '' },
+      { id: 'P08', receipt: 'SMC-BYR-0008', studentId: 'S11', class: 'Biola', teacherId: 'T05', amount: 350000, method: 'transfer', date: '2026-12-09', period: '2026-12', note: '' },
+      // Bayar lewat guru: uang dipegang guru (tidak masuk kas). Bagian guru
+      // Rp137.500 tercatat sudah diterima, bagian SMC Rp137.500 jadi potongan gaji.
+      { id: 'P09', receipt: 'SMC-BYR-0009', studentId: 'S04', class: 'Drum', teacherId: 'T01', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: 'Dibayar lewat guru', viaTeacherId: 'T01', viaDestination: 'guru', viaTeacherShare: 137500, viaSchoolShare: 137500 },
+      { id: 'P10', receipt: 'SMC-BYR-0010', studentId: 'S06', class: 'Bass', teacherId: 'T09', amount: 275000, method: 'transfer', date: '2026-12-09', period: '2026-12', note: '' },
+    ],
+    expenses: [
+      { id: 'E01', category: 'Peralatan', description: 'Beli kabel audio (contoh)', amount: 150000, method: 'tunai', date: '2026-12-02' },
+      { id: 'E02', category: 'Operasional', description: 'Beli spidol & kertas (contoh)', amount: 75000, method: 'tunai', date: '2026-12-07' },
+    ],
+    // Acara/konser (Menu Konser): wadah pengeluaran per acara. Seed kosong.
+    events: [],
+    transfers: [],
+    // day: 0=Minggu..6=Sabtu ; time: "HH:MM" ; sessions: jumlah sesi 45 menit
+    templates: [
+      { id: 'TPL1', day: 1, studentId: 'S01', class: 'Piano', teacherId: 'T07', time: '15:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL2', day: 2, studentId: 'S02', class: 'Gitar', teacherId: 'T06', time: '16:00', sessions: 1, room: 'Ruangan B' },
+      { id: 'TPL3', day: 3, studentId: 'S03', class: 'Biola', teacherId: 'T05', time: '14:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL4', day: 4, studentId: 'S04', class: 'Drum', teacherId: 'T01', time: '15:00', sessions: 1, room: 'Ruangan C' },
+      { id: 'TPL5', day: 5, studentId: 'S05', class: 'Vokal', teacherId: 'T04', time: '16:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL6', day: 6, studentId: 'S06', class: 'Bass', teacherId: 'T09', time: '10:00', sessions: 1, room: 'Ruangan B' },
+      { id: 'TPL7', day: 2, studentId: 'S09', class: 'Gitar', teacherId: 'T06', time: '17:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL8', day: 3, studentId: 'S10', class: 'Vokal', teacherId: 'T04', time: '16:00', sessions: 1, room: 'Ruangan C' },
+      { id: 'TPL9', day: 4, studentId: 'S11', class: 'Piano', teacherId: 'T09', time: '16:00', sessions: 1, room: 'Ruangan A' },
+      { id: 'TPL10', day: 1, studentId: 'S07', class: 'Piano', teacherId: 'T08', time: '17:00', sessions: 1, room: 'Ruangan B' },
+    ],
+    manualSlots: [
+      { id: 'M1', date: '2026-12-09', studentId: 'S09', class: 'Gitar', teacherId: 'T06', time: '18:00', sessions: 1, room: 'Ruangan A' },
+    ],
+    // Jadwal template yang dipindah/dihapus untuk tanggal tertentu
+    // ({key: 'tpl-TPL1-2026-12-16', action: 'moved'|'deleted'}).
+    slotOverrides: [],
+    attendance: [
+      { date: '2026-12-07', slotKey: 'tpl-TPL1-2026-12-07', studentId: 'S01', status: 'Hadir' },
+      { date: '2026-12-07', slotKey: 'tpl-TPL10-2026-12-07', studentId: 'S07', status: 'Hadir' },
+      { date: '2026-12-08', slotKey: 'tpl-TPL2-2026-12-08', studentId: 'S02', status: 'Hadir' },
+    ],
+    // Slip gaji contoh: Alex lunas penuh, Apray dibayar sebagian.
+    slips: [
+      { id: 'SL01', slipNo: 'SMC-GJI-0001', period: '2026-12', recipientKind: 'guru', teacherId: 'T02', recipientName: 'Alex', amount: 137500, method: 'tunai', payDate: '2026-12-08' },
+      { id: 'SL02', slipNo: 'SMC-GJI-0002', period: '2026-12', recipientKind: 'guru', teacherId: 'T04', recipientName: 'Apray', amount: 250000, method: 'transfer', payDate: '2026-12-09' },
+    ],
+    sessions: [],
+    resetStates: {},
+    holidays: [
+      { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto' },
+      { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto' },
+      { id: 'H03', date: '2026-01-01', name: 'Tahun Baru 2026 Masehi', source: 'auto' },
+      { id: 'H04', date: '2026-01-16', name: 'Isra Mikraj Nabi Muhammad S.A.W.', source: 'auto' },
+      { id: 'H05', date: '2026-02-16', name: 'Tahun Baru Imlek 2577 Kongzili', source: 'auto' },
+      { id: 'H06', date: '2026-02-17', name: 'Tahun Baru Imlek 2577 Kongzili', source: 'auto' },
+      { id: 'H07', date: '2026-03-18', name: 'Hari Suci Nyepi (Tahun Baru Saka 1948)', source: 'auto' },
+      { id: 'H08', date: '2026-03-19', name: 'Hari Suci Nyepi (Tahun Baru Saka 1948)', source: 'auto' },
+      { id: 'H09', date: '2026-03-20', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H10', date: '2026-03-21', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H11', date: '2026-03-22', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H12', date: '2026-03-23', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H13', date: '2026-03-24', name: 'Idul Fitri 1447 Hijriah', source: 'auto' },
+      { id: 'H14', date: '2026-04-03', name: 'Wafat Yesus Kristus', source: 'auto' },
+      { id: 'H15', date: '2026-04-05', name: 'Kebangkitan Yesus Kristus (Paskah)', source: 'auto' },
+      { id: 'H16', date: '2026-05-01', name: 'Hari Buruh Internasional', source: 'auto' },
+      { id: 'H17', date: '2026-05-14', name: 'Kenaikan Yesus Kristus', source: 'auto' },
+      { id: 'H18', date: '2026-05-15', name: 'Kenaikan Yesus Kristus', source: 'auto' },
+      { id: 'H19', date: '2026-05-27', name: 'Idul Adha 1447 Hijriah', source: 'auto' },
+      { id: 'H20', date: '2026-05-28', name: 'Idul Adha 1447 Hijriah', source: 'auto' },
+      { id: 'H21', date: '2026-05-31', name: 'Hari Raya Waisak 2570 BE', source: 'auto' },
+      { id: 'H22', date: '2026-06-01', name: 'Hari Lahir Pancasila', source: 'auto' },
+      { id: 'H23', date: '2026-06-16', name: '1 Muharam Tahun Baru Islam 1448 Hijriah', source: 'auto' },
+      { id: 'H24', date: '2026-08-17', name: 'Proklamasi Kemerdekaan', source: 'auto' },
+      { id: 'H25', date: '2026-08-25', name: 'Maulid Nabi Muhammad S.A.W.', source: 'auto' },
+    ],
+    broadcasts: [
+      { id: 'BC1', code: 'SMC-BC-0001', title: 'Pengingat Pembayaran', message: 'Halo, ini pengingat pembayaran les bulan Desember 2026. Mohon segera dibayarkan. Terima kasih — Synonym Music Course.', createdAt: '2026-12-07', recipients: [
+        { studentId: 'S01', sent: true }, { studentId: 'S02', sent: true }, { studentId: 'S03', sent: false },
+        { studentId: 'S04', sent: false }, { studentId: 'S05', sent: false }, { studentId: 'S06', sent: false },
+        { studentId: 'S07', sent: false }, { studentId: 'S08', sent: false }, { studentId: 'S09', sent: false },
+        { studentId: 'S10', sent: false }, { studentId: 'S11', sent: false },
+      ] },
+    ],
+    credits: [],
+    // Saldo awal & biaya admin bank contoh (bisa diubah di Keuangan).
+    finance: { openingCash: 1000000, openingBank: 500000 },
+    bankFee: { mode: 'rupiah', value: 10000, effectiveFrom: '2026-12' },
+    bankFeeCharges: {},
+    counters: { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
+  };
+}
 // ---------- store ----------
 function loadDb() {
   try {
@@ -2212,33 +2408,82 @@ function syncOwnerLink(teacherId, wantOwner) {
     const fin = financeForMonth(MONTH_NOW());
     return send(res, 200, { ok: true, mode, value, effectiveFrom: db.bankFee.effectiveFrom, currentMonthFee: fin.bankFee.amount, currentMonthBase: fin.bankFee.base });
   }
+  // ---------- Biaya admin / bunga per transaksi ----------
+  // Bukan setting Pengaturan: admin mengisi nominalnya di tiap form
+  // transaksi keluar yang dibayar via transfer (Pengeluaran, Bayar Gaji).
+  // Bila > 0, server membuat catatan pengeluaran TERPISAH dari Rekening
+  // berkategori "Biaya Admin / Bunga" yang tertaut ke sumbernya (feeFor).
+  // Catatan itu ikut berubah/dihapus mengikuti sumbernya dan tidak bisa
+  // dibuat/diubah/dihapus manual (pola sama seperti Biaya Admin Bank).
+  const RE_BANK_FEE_CAT = /biaya[_\s-]?admin[_\s-]?bank/i;
+  const RE_ADMIN_FEE_CAT = /biaya[\s_\-]*admin[\s_\-]*(\/[\s_\-]*)?bunga/i;
+  const TRANSFER_FEE_CATEGORY = 'Biaya Admin / Bunga';
+  const isAutoExpenseCategory = cat => RE_BANK_FEE_CAT.test(cat) || RE_ADMIN_FEE_CAT.test(cat);
+  const autoCategoryError = cat => RE_BANK_FEE_CAT.test(cat)
+    ? 'Biaya Admin Bank tercatat otomatis dari pengaturan, tidak bisa dibuat manual.'
+    : 'Biaya Admin / Bunga tercatat otomatis dari transaksi sumbernya, tidak bisa dibuat manual.';
+  const normTransferFee = v => { const n = Math.floor(Number(v) || 0); return n > 0 ? n : 0; };
+  const findFeeExpense = (kind, id) => (db.expenses || []).find(e => e.feeFor && e.feeFor.kind === kind && e.feeFor.id === id);
+  // Sinkronkan catatan biaya tertaut: buat/perbarui bila metode transfer &
+  // biaya > 0, hapus bila tidak. source: {kind, id, date, method, fee, label}.
+  function syncTransferFee(source) {
+    const fee = source.method === 'transfer' ? normTransferFee(source.fee) : 0;
+    const old = findFeeExpense(source.kind, source.id);
+    if (fee <= 0) {
+      if (old) db.expenses = db.expenses.filter(e => e.id !== old.id);
+      return null;
+    }
+    if (old) {
+      old.amount = fee;
+      old.date = source.date || old.date;
+      old.description = 'Biaya admin / bunga — ' + source.label;
+      return old.id;
+    }
+    db.counters.expense += 1;
+    const rec = {
+      id: newId(), category: TRANSFER_FEE_CATEGORY,
+      description: 'Biaya admin / bunga — ' + source.label,
+      amount: fee, method: 'transfer', date: source.date || TODAY(),
+      eventId: null, feeFor: { kind: source.kind, id: source.id }, auto: true,
+    };
+    db.expenses.push(rec);
+    return rec.id;
+  }
   if (p === '/api/expenses' && req.method === 'POST') {
     const amount = Number(body.amount);
     if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
     const cat = String(body.category || 'Lainnya');
-    if (/biaya[_\s-]?admin[_\s-]?bank/i.test(cat)) return send(res, 400, { ok: false, error: 'Biaya Admin Bank tercatat otomatis dari pengaturan, tidak bisa dibuat manual.' });
+    if (isAutoExpenseCategory(cat)) return send(res, 400, { ok: false, error: autoCategoryError(cat) });
     // Tautan acara/konser (opsional): bila diisi, acaranya harus ada.
     const eventId = (body.eventId || '').toString().trim() || null;
     if (eventId && !(db.events || []).find(x => x.id === eventId)) return send(res, 400, { ok: false, error: 'Acara tidak ditemukan.' });
     db.counters.expense += 1;
     const ex = { id: newId(), category: body.category || 'Lainnya', description: (body.description || '').trim(), amount, method: body.method || 'tunai', date: body.date || TODAY(), eventId };
     db.expenses.push(ex);
+    // Biaya admin/bunga per transaksi (hanya bila via transfer).
+    ex.transferFee = ex.method === 'transfer' ? normTransferFee(body.transferFee) : 0;
+    syncTransferFee({ kind: 'expense', id: ex.id, date: ex.date, method: ex.method, fee: ex.transferFee, label: ex.description || ex.category });
     saveDb(db);
     return send(res, 200, { ok: true, expense: ex });
   }
   const expMatch = p.match(/^\/api\/expenses\/([A-Za-z0-9]+)$/);
   if (expMatch && req.method === 'DELETE') {
+    const ex = db.expenses.find(e => e.id === expMatch[1]);
+    if (ex && ex.feeFor) return send(res, 400, { ok: false, error: 'Biaya admin / bunga tercatat otomatis dari transaksi sumbernya — hapus dari pengeluaran/gaji sumbernya.' });
     db.expenses = db.expenses.filter(e => e.id !== expMatch[1]);
+    // Hapus catatan biaya admin/bunga yang tertaut ke pengeluaran ini.
+    db.expenses = db.expenses.filter(e => !(e.feeFor && e.feeFor.kind === 'expense' && e.feeFor.id === expMatch[1]));
     saveDb(db);
     return send(res, 200, { ok: true });
   }
-  // Ubah pengeluaran (tetap tolak kategori Biaya Admin Bank seperti POST).
+  // Ubah pengeluaran (tetap tolak kategori otomatis seperti POST).
   if (expMatch && req.method === 'PUT') {
     const ex = db.expenses.find(e => e.id === expMatch[1]);
     if (!ex) return send(res, 404, { ok: false, error: 'Pengeluaran tidak ditemukan.' });
+    if (ex.feeFor) return send(res, 400, { ok: false, error: 'Biaya admin / bunga tercatat otomatis dari transaksi sumbernya — ubah dari pengeluaran/gaji sumbernya.' });
     if (body.category !== undefined) {
       const cat = String(body.category || 'Lainnya');
-      if (/biaya[_\s-]?admin[_\s-]?bank/i.test(cat)) return send(res, 400, { ok: false, error: 'Biaya Admin Bank tercatat otomatis dari pengaturan, tidak bisa dibuat manual.' });
+      if (isAutoExpenseCategory(cat)) return send(res, 400, { ok: false, error: autoCategoryError(cat) });
       ex.category = cat;
     }
     if (body.description !== undefined) ex.description = String(body.description || '').trim();
@@ -2260,6 +2505,10 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (eventId && !(db.events || []).find(x => x.id === eventId)) return send(res, 400, { ok: false, error: 'Acara tidak ditemukan.' });
       ex.eventId = eventId;
     }
+    // Biaya admin/bunga mengikuti metode & nominal terbaru (0 / bukan
+    // transfer = catatan tertaut dihapus oleh syncTransferFee).
+    ex.transferFee = ex.method === 'transfer' ? normTransferFee(body.transferFee !== undefined ? body.transferFee : ex.transferFee) : 0;
+    syncTransferFee({ kind: 'expense', id: ex.id, date: ex.date, method: ex.method, fee: ex.transferFee, label: ex.description || ex.category });
     saveDb(db);
     return send(res, 200, { ok: true, expense: ex });
   }
@@ -2989,6 +3238,8 @@ function syncOwnerLink(teacherId, wantOwner) {
   if (slipMatch && req.method === 'DELETE') {
     const idx = db.slips.findIndex(s => s.id === slipMatch[1] || s.slipNo === slipMatch[1]);
     if (idx < 0) return send(res, 404, { ok: false, error: 'Slip tidak ditemukan.' });
+    // Hapus catatan biaya admin/bunga yang tertaut ke slip ini.
+    db.expenses = db.expenses.filter(e => !(e.feeFor && e.feeFor.kind === 'slip' && e.feeFor.id === db.slips[idx].id));
     db.slips.splice(idx, 1);
     saveDb(db);
     return send(res, 200, { ok: true });
@@ -3018,15 +3269,22 @@ function syncOwnerLink(teacherId, wantOwner) {
     const month = body.month || MONTH_NOW();
     const amount = Number(body.amount);
     if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
+    const method = body.method || 'tunai';
+    // Biaya admin/bunga per transaksi (hanya bila via transfer). Gaji guru
+    // sendiri tetap tidak masuk Keuangan; biayanya TETAP tercatat sebagai
+    // pengeluaran Rekening. Gaji admin via transfer: gaji + biaya sama-sama
+    // mengurangi Rekening.
+    const transferFee = method === 'transfer' ? normTransferFee(body.transferFee) : 0;
     db.counters.slip += 1;
     const slip = {
       id: newId(), slipNo: 'SMC-GJI-' + String(db.counters.slip).padStart(4, '0'),
       period: month, recipientKind: body.recipientKind || 'guru',
       teacherId: body.teacherId || null,
       recipientName: body.recipientKind === 'admin' ? 'Admin' : (db.teachers.find(t => t.id === body.teacherId) || {}).name || 'Guru',
-      amount, method: body.method || 'tunai', payDate: TODAY(),
+      amount, method, payDate: TODAY(), transferFee,
     };
     db.slips.push(slip);
+    syncTransferFee({ kind: 'slip', id: slip.id, date: slip.payDate, method, fee: transferFee, label: 'gaji ' + slip.recipientName });
     saveDb(db);
     return send(res, 200, { ok: true, slip });
   }
@@ -3051,10 +3309,15 @@ function syncOwnerLink(teacherId, wantOwner) {
     saveDb(db);
     return send(res, 200, { ok: true, message: 'Password berhasil diubah. Semua sesi sudah dicabut — silakan masuk lagi.' });
   }
+  // Reset demo: bawaan (tanpa body / empty:false) kembali ke data contoh
+  // (seed). Tombol Reset Demo di Pengaturan memakai {empty:true} -> kembali
+  // ke kondisi kosong seperti reset 2026-12-11 (murid 0, keuangan 0).
+  // Selalu mencabut semua sesi login — klien harus masuk lagi.
   if (p === '/api/reset-demo' && req.method === 'POST') {
-    db = seed();
+    const empty = body.empty === true;
+    db = empty ? emptySeed() : seed();
     saveDb(db);
-    return send(res, 200, { ok: true, message: 'Data demo dikembalikan ke data contoh awal.' });
+    return send(res, 200, { ok: true, message: empty ? 'Data demo dikosongkan (murid 0, keuangan 0).' : 'Data demo dikembalikan ke data contoh awal.' });
   }
 
   return send(res, 404, { ok: false, error: 'Rute tidak dikenal.' });

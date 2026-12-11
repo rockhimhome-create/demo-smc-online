@@ -2312,6 +2312,7 @@ async function showSlipDetail(id) {
     <div class="kv"><span>Penerima</span><b>${esc(d.teacherName)}${d.nig ? ` (${d.nig})` : ''}</b></div>
     <div class="kv"><span>Metode</span><b>${slip.method}</b></div>
     <div class="kv"><span>Tanggal bayar</span><b>${slip.payDate}</b></div>
+    ${(slip.transferFee || 0) > 0 ? `<div class="kv noprint"><span>Biaya admin / bunga (Rekening)</span><b>${rp(slip.transferFee)}</b></div>` : ''}
     <h4 style="margin-top:12px">Rincian per kelas</h4>
     ${groups.length ? groups.map((g, gi) => `<div class="kv"><span>${esc(g.class)} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)}</span><b>${rp(g.teacherAmount * g.items.length)}</b></div><div class="muted" style="font-size:12px">Tarif ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}${g.shareNote ? ` · ${esc(g.shareNote)}` : ''}</div><div style="margin:4px 0 8px"><button class="btn ghost small noprint" data-slipgrp="${gi}" data-count="${g.items.length}">Lihat rincian (${g.items.length} murid)</button></div><div id="slipGrp${gi}" style="display:none">${g.items.map(s => `<div class="kv"><span>${esc(s.studentName)} · ${s.class} · ${TYPES[s.type] || s.type}</span><b>${rp(s.teacherAmount)}</b></div><div class="muted" style="font-size:12px">Tarif ${rp(s.tariff)} · bagian guru ${rp(s.teacherAmount)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${esc(s.shareNote)}` : ''}</div>`).join('')}</div>`).join('') : '<p class="muted">Tidak ada rincian murid (gaji admin).</p>'}
     <div class="kv" style="margin-top:8px"><span>Dasar tagihan</span><b>${rp(d.basis)}</b></div>
@@ -2797,13 +2798,27 @@ async function renderPenggajian() {
         <div class="kv total"><span>Sisa yang harus dibayar</span><b>${rp(remaining)}</b></div>
         <label>Nominal dibayar (Rp)</label><input type="number" id="payAmt" min="0" value="${remaining}">
         <label>Metode</label><select id="payMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select>
+        <div id="payFeeWrap" style="display:none;margin-top:10px"><label>Biaya admin / bunga (Rp)</label><input type="number" id="payFee" min="0" value=""><p class="muted">Diisi bila ada biaya admin bank atau bunga, kosongkan bila tidak ada. Biaya dicatat otomatis sebagai pengeluaran dari Rekening (kategori "Biaya Admin / Bunga").</p></div>
+        <div id="payTotalLine"></div>
         <div style="margin-top:14px" class="row"><button class="btn" id="paySave">Simpan &amp; Buat Slip</button><button class="btn ghost" id="payCancel">Batal</button></div>
         <div id="payErr"></div>`);
       $('#payCancel').onclick = () => closeModal();
+      // Field biaya admin/bunga hanya tampil bila dibayar via transfer.
+      const updPayFee = () => {
+        const isTf = $('#payMethod').value === 'transfer';
+        $('#payFeeWrap').style.display = isTf ? '' : 'none';
+        const amt = Number($('#payAmt').value) || 0;
+        const fee = isTf ? (Number($('#payFee').value) || 0) : 0;
+        $('#payTotalLine').innerHTML = isTf ? `<div class="kv total"><span>Total keluar (Rekening)</span><b>${rp(amt + fee)}</b></div>` : '';
+      };
+      $('#payMethod').onchange = updPayFee;
+      $('#payAmt').oninput = updPayFee;
+      $('#payFee').oninput = updPayFee;
+      updPayFee();
       $('#paySave').onclick = async () => {
         const amount = Number($('#payAmt').value);
         const method = $('#payMethod').value;
-        const j2 = await api('/api/payroll/pay', 'POST', { recipientKind: isAdmin ? 'admin' : 'guru', teacherId: isAdmin ? null : id, month: S.month, amount, method });
+        const j2 = await api('/api/payroll/pay', 'POST', { recipientKind: isAdmin ? 'admin' : 'guru', teacherId: isAdmin ? null : id, month: S.month, amount, method, transferFee: Number($('#payFee').value) || 0 });
         if (!j2.ok) return errBox($('#payErr'), j2.error);
         closeModal();
         await load();
@@ -3124,13 +3139,29 @@ function openExpenseModal(e, opts) {
       <div><label>Nominal (Rp)</label><input id="exAmt" type="number" min="0" value="${e ? e.amount : ''}"></div>
       <div><label>Dibayar dari</label><select id="exMethod"><option value="tunai" ${e && e.method === 'tunai' ? 'selected' : ''}>Kas Tunai</option><option value="transfer" ${e && e.method === 'transfer' ? 'selected' : ''}>Rekening</option></select></div>
       <div><label>Tanggal</label><input id="exDate" type="date" value="${e ? (e.date || '') : todayStr()}"></div>
+      <div id="exFeeWrap" style="display:none"><label>Biaya admin / bunga (Rp)</label><input id="exFee" type="number" min="0" value="${e ? (e.transferFee || '') : ''}"></div>
     </div>
-    <p class="muted">Kategori Biaya Admin Bank dan Gaji Guru tidak bisa dibuat manual.</p>
+    <p class="muted" id="exFeeHint" style="display:none">Diisi bila ada biaya admin bank atau bunga, kosongkan bila tidak ada. Biaya dicatat otomatis sebagai pengeluaran dari Rekening (kategori "Biaya Admin / Bunga").</p>
+    <div id="exTotalLine"></div>
+    <p class="muted">Kategori Biaya Admin Bank, Biaya Admin / Bunga, dan Gaji Guru tidak bisa dibuat manual.</p>
     <div style="margin-top:14px" class="row"><button class="btn" id="exSave">Simpan Pengeluaran</button><button class="btn ghost" id="exCancel">Batal</button></div>
     <div id="exErr"></div>`);
   $('#exCancel').onclick = () => closeModal();
+  // Field biaya admin/bunga hanya tampil bila dibayar via transfer.
+  const updExFee = () => {
+    const isTf = $('#exMethod').value === 'transfer';
+    $('#exFeeWrap').style.display = isTf ? '' : 'none';
+    $('#exFeeHint').style.display = isTf ? '' : 'none';
+    const amt = Number($('#exAmt').value) || 0;
+    const fee = isTf ? (Number($('#exFee').value) || 0) : 0;
+    $('#exTotalLine').innerHTML = isTf ? `<div class="kv total"><span>Total keluar (Rekening)</span><b>${rp(amt + fee)}</b></div>` : '';
+  };
+  $('#exMethod').onchange = updExFee;
+  $('#exAmt').oninput = updExFee;
+  $('#exFee').oninput = updExFee;
+  updExFee();
   $('#exSave').onclick = async () => {
-    const payload = { category: $('#exCat').value, eventId: $('#exEvent').value || null, description: $('#exDesc').value, amount: Number($('#exAmt').value), method: $('#exMethod').value, date: $('#exDate').value };
+    const payload = { category: $('#exCat').value, eventId: $('#exEvent').value || null, description: $('#exDesc').value, amount: Number($('#exAmt').value), method: $('#exMethod').value, date: $('#exDate').value, transferFee: Number($('#exFee').value) || 0 };
     const r = e ? await api(`/api/expenses/${e.id}`, 'PUT', payload) : await api('/api/expenses', 'POST', payload);
     if (!r.ok) return errBox($('#exErr'), r.error);
     closeModal();
@@ -3311,9 +3342,9 @@ function renderPengTabAkun(body) {
       <p class="muted">Mengganti password akan mencabut semua sesi — Anda akan kembali ke halaman masuk.</p>
       <div style="margin-top:12px"><button class="btn" id="cpEditBtn">Ganti Password</button></div>
     </div>
-    <div class="card"><h3>Data Demo</h3>
-      <p class="muted">Kembalikan semua data ke data contoh awal (murid, pembayaran, jadwal, dan lain-lain akan dihapus lalu diisi ulang contoh).</p>
-      <button class="btn danger" id="resetDemoBtn">Reset Data Demo</button>
+    <div class="card"><h3>Reset Demo</h3>
+      <p class="muted">Kosongkan semua data demo kembali ke nol — seperti awal (murid 0, keuangan 0). Guru, owner, tarif, aturan gaji, ruangan, dan tanggal merah tetap dipertahankan.</p>
+      <button class="btn danger" id="resetDemoBtn">Reset Demo</button>
     </div>`;
   // ---- Ubah Akun Admin / Data Sekolah (popup) ----
   // Catatan: server demo tidak punya endpoint untuk mengubah nama/username
@@ -3450,11 +3481,43 @@ function renderPengTabAkun(body) {
       setTimeout(() => { closeModal(); showLogin(); }, 1500);
     };
   };
-  $('#resetDemoBtn').onclick = async () => {
-    if (!confirm('Kembalikan data demo ke awal? Semua perubahan akan hilang.')) return;
-    await api('/api/reset-demo', 'POST');
-    await loadRefs();
-    go('beranda');
+  // ---- Reset Demo (KHUSUS demo — jangan pernah ada di aplikasi asli) ----
+  // Mengosongkan demo seperti reset 2026-12-11: murid 0, keuangan 0,
+  // saldo awal 0/0, biaya admin bank 0, nomor kembali ke 0001; guru, owner,
+  // tarif, aturan gaji, ruangan, dan tanggal merah tetap. Reset mencabut
+  // semua sesi login, jadi setelah berhasil kembali ke halaman masuk.
+  $('#resetDemoBtn').onclick = () => {
+    const mbody = openModal(`<h3>Reset Demo — Kosongkan Semua Data</h3>
+      <p><b>Yang akan DIHAPUS:</b></p>
+      <ul>
+        <li>Semua murid</li>
+        <li>Semua pembayaran (SPP dan biaya pendaftaran)</li>
+        <li>Semua pengeluaran</li>
+        <li>Semua slip / pembayaran gaji (guru dan admin)</li>
+        <li>Potongan biaya admin bank yang sudah tercatat</li>
+        <li>Semua jadwal (template mingguan + jadwal harian) dan absensi</li>
+        <li>Saldo awal kembali ke Rp0</li>
+        <li>Nomor kembali ke awal (SMC-0001, SMC-BYR-0001, SMC-GJI-0001)</li>
+      </ul>
+      <p><b>Yang TETAP dipertahankan:</b> 9 guru, 3 owner, tarif, aturan gaji (Reguler + Home Privat), ruangan, dan tanggal merah.</p>
+      <p class="muted">Reset ini mencabut sesi login — Anda akan kembali ke halaman masuk.</p>
+      <label>Ketik RESET untuk mengonfirmasi</label>
+      <input id="resetConfirmInput" placeholder="RESET" autocomplete="off">
+      <div style="margin-top:14px" class="row"><button class="btn danger" id="resetConfirmBtn" disabled>Ya, Kosongkan Demo</button><button class="btn ghost" id="resetCancelBtn">Batal</button></div>
+      <div id="resetMsg"></div>`);
+    const input = mbody.querySelector('#resetConfirmInput');
+    const confirmBtn = mbody.querySelector('#resetConfirmBtn');
+    input.oninput = () => { confirmBtn.disabled = input.value.trim() !== 'RESET'; };
+    input.focus();
+    mbody.querySelector('#resetCancelBtn').onclick = () => closeModal();
+    confirmBtn.onclick = async () => {
+      confirmBtn.disabled = true;
+      const j = await api('/api/reset-demo', 'POST', { empty: true });
+      if (!mbody.isConnected) return;
+      if (!j.ok) { confirmBtn.disabled = false; return errBox(mbody.querySelector('#resetMsg'), j.error); }
+      closeModal();
+      showLogin();
+    };
   };
 }
 
