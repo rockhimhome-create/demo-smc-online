@@ -78,9 +78,9 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
 .sidebar::-webkit-scrollbar-track{background:transparent}
 .sidebar::-webkit-scrollbar-thumb{background:rgba(109,93,246,.35);border-radius:3px}
 .sidebar::-webkit-scrollbar-thumb:hover{background:rgba(109,93,246,.55)}
-/* Desktop (≥1024px): sidebar menyatu dengan halaman — tanpa pemisah visual, tetap diam di tempat. */
+/* Desktop (≥1024px): sidebar menyatu dengan halaman — mengikuti guliran halaman, tanpa gulir sendiri; kredit di kaki sidebar jatuh di paling bawah halaman. */
 @media(min-width:1024px){
-  .sidebar{background:var(--bg);height:calc(100vh - 37px)}
+  .sidebar{background:var(--bg);position:static;height:auto;overflow-y:visible}
   .side-head{border-bottom-color:transparent}
   .side-foot{border-top-color:transparent}
   .sidebar nav button:hover{background:rgba(109,93,246,.08)}
