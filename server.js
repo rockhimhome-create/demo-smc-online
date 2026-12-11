@@ -77,20 +77,7 @@ function seed() {
     { id: 'T08', nig: 'SMC-G008', name: 'Angga', classes: ['Piano'], phone: '081200010008', status: 'aktif' },
     { id: 'T09', nig: 'SMC-G009', name: 'Jojo', classes: ['Piano', 'Bass'], phone: '081200010009', status: 'aktif' },
   ];
-  const students = [
-    { id: 'S01', nim: 'SMC-0001', name: 'Alya Rahma', phone: '081200020001', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }] },
-    { id: 'S02', nim: 'SMC-0002', name: 'Galih Pratama', phone: '081200020002', active: true, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
-    { id: 'S03', nim: 'SMC-0003', name: 'Citra Kirana', phone: '081200020003', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }] },
-    { id: 'S04', nim: 'SMC-0004', name: 'Rendra Wijaya', phone: '081200020004', active: true, enrollments: [{ class: 'Drum', teacherId: 'T01', type: 'reguler', since: '2026-12' }] },
-    { id: 'S05', nim: 'SMC-0005', name: 'Tiara Anggraini', phone: '081200020005', active: true, enrollments: [{ class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
-    { id: 'S06', nim: 'SMC-0006', name: 'Arka Nugraha', phone: '081200020006', active: true, enrollments: [{ class: 'Bass', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
-    { id: 'S07', nim: 'SMC-0007', name: 'Kirana Putri', phone: '081200020007', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_dalam_kota', since: '2026-12' }] },
-    { id: 'S08', nim: 'SMC-0008', name: 'Bagas Prasetyo', phone: '081200020008', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_luar_kota', since: '2026-12' }] },
-    { id: 'S09', nim: 'SMC-0009', name: 'Nadia Safitri', phone: '081200020009', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }, { class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
-    { id: 'S10', nim: 'SMC-0010', name: 'Fajar Ramadhan', phone: '081200020010', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler', since: '2026-12' }, { class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
-    { id: 'S11', nim: 'SMC-0011', name: 'Sinta Maharani', phone: '081200020011', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }, { class: 'Piano', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
-    { id: 'S12', nim: 'SMC-0012', name: 'Dimas Anggara', phone: '081200020012', active: false, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
-  ];
+  const students = [];
   return {
     settings: {
       schoolName: 'Synonym Music Course',
@@ -103,6 +90,7 @@ function seed() {
       ownerPercent: 90.09,
       discountPercent: 27.27272727,
       adminSalary: 2000000,
+      biayaPendaftaran: 100000,
       rooms: ['Ruangan A', 'Ruangan B', 'Ruangan C', 'Ruangan D', 'Ruangan E', 'Ruangan F'],
     },
     // Daftar tarif (Butir 5): satu baris per Kelas + Jenis; teacherId null =
@@ -162,56 +150,20 @@ function seed() {
     }],
     teachers,
     students,
-    payments: [
-      { id: 'P01', receipt: 'SMC-BYR-0001', studentId: 'S01', class: 'Piano', teacherId: 'T07', amount: 275000, method: 'tunai', date: '2026-12-03', period: '2026-12', note: '' },
-      { id: 'P02', receipt: 'SMC-BYR-0002', studentId: 'S02', class: 'Gitar', teacherId: 'T06', amount: 275000, method: 'transfer', date: '2026-12-04', period: '2026-12', note: '' },
-      { id: 'P03', receipt: 'SMC-BYR-0003', studentId: 'S03', class: 'Biola', teacherId: 'T05', amount: 350000, method: 'tunai', date: '2026-12-05', period: '2026-12', note: '' },
-      { id: 'P04', receipt: 'SMC-BYR-0004', studentId: 'S05', class: 'Vokal', teacherId: 'T04', amount: 275000, method: 'tunai', date: '2026-12-06', period: '2026-12', note: '' },
-      { id: 'P05', receipt: 'SMC-BYR-0005', studentId: 'S07', class: 'Piano', teacherId: 'T08', amount: 350000, method: 'transfer', date: '2026-12-07', period: '2026-12', note: 'Home Privat dalam kota' },
-      { id: 'P06', receipt: 'SMC-BYR-0006', studentId: 'S09', class: 'Piano', teacherId: 'T07', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: '' },
-      { id: 'P07', receipt: 'SMC-BYR-0007', studentId: 'S10', class: 'Drum', teacherId: 'T02', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: '' },
-      { id: 'P08', receipt: 'SMC-BYR-0008', studentId: 'S11', class: 'Biola', teacherId: 'T05', amount: 350000, method: 'transfer', date: '2026-12-09', period: '2026-12', note: '' },
-      // Bayar lewat guru: uang dipegang guru (tidak masuk kas). Bagian guru
-      // Rp137.500 tercatat sudah diterima, bagian SMC Rp137.500 jadi potongan gaji.
-      { id: 'P09', receipt: 'SMC-BYR-0009', studentId: 'S04', class: 'Drum', teacherId: 'T01', amount: 275000, method: 'tunai', date: '2026-12-08', period: '2026-12', note: 'Dibayar lewat guru', viaTeacherId: 'T01', viaDestination: 'guru', viaTeacherShare: 137500, viaSchoolShare: 137500 },
-      { id: 'P10', receipt: 'SMC-BYR-0010', studentId: 'S06', class: 'Bass', teacherId: 'T09', amount: 275000, method: 'transfer', date: '2026-12-09', period: '2026-12', note: '' },
-    ],
-    expenses: [
-      { id: 'E01', category: 'Peralatan', description: 'Beli kabel audio (contoh)', amount: 150000, method: 'tunai', date: '2026-12-02' },
-      { id: 'E02', category: 'Operasional', description: 'Beli spidol & kertas (contoh)', amount: 75000, method: 'tunai', date: '2026-12-07' },
-    ],
+    payments: [],
+    expenses: [],
     // Acara/konser (Menu Konser): wadah pengeluaran per acara. Seed kosong.
     events: [],
     transfers: [],
     // day: 0=Minggu..6=Sabtu ; time: "HH:MM" ; sessions: jumlah sesi 45 menit
-    templates: [
-      { id: 'TPL1', day: 1, studentId: 'S01', class: 'Piano', teacherId: 'T07', time: '15:00', sessions: 1, room: 'Ruangan A' },
-      { id: 'TPL2', day: 2, studentId: 'S02', class: 'Gitar', teacherId: 'T06', time: '16:00', sessions: 1, room: 'Ruangan B' },
-      { id: 'TPL3', day: 3, studentId: 'S03', class: 'Biola', teacherId: 'T05', time: '14:00', sessions: 1, room: 'Ruangan A' },
-      { id: 'TPL4', day: 4, studentId: 'S04', class: 'Drum', teacherId: 'T01', time: '15:00', sessions: 1, room: 'Ruangan C' },
-      { id: 'TPL5', day: 5, studentId: 'S05', class: 'Vokal', teacherId: 'T04', time: '16:00', sessions: 1, room: 'Ruangan A' },
-      { id: 'TPL6', day: 6, studentId: 'S06', class: 'Bass', teacherId: 'T09', time: '10:00', sessions: 1, room: 'Ruangan B' },
-      { id: 'TPL7', day: 2, studentId: 'S09', class: 'Gitar', teacherId: 'T06', time: '17:00', sessions: 1, room: 'Ruangan A' },
-      { id: 'TPL8', day: 3, studentId: 'S10', class: 'Vokal', teacherId: 'T04', time: '16:00', sessions: 1, room: 'Ruangan C' },
-      { id: 'TPL9', day: 4, studentId: 'S11', class: 'Piano', teacherId: 'T09', time: '16:00', sessions: 1, room: 'Ruangan A' },
-      { id: 'TPL10', day: 1, studentId: 'S07', class: 'Piano', teacherId: 'T08', time: '17:00', sessions: 1, room: 'Ruangan B' },
-    ],
-    manualSlots: [
-      { id: 'M1', date: '2026-12-09', studentId: 'S09', class: 'Gitar', teacherId: 'T06', time: '18:00', sessions: 1, room: 'Ruangan A' },
-    ],
+    templates: [],
+    manualSlots: [],
     // Jadwal template yang dipindah/dihapus untuk tanggal tertentu
     // ({key: 'tpl-TPL1-2026-12-16', action: 'moved'|'deleted'}).
     slotOverrides: [],
-    attendance: [
-      { date: '2026-12-07', slotKey: 'tpl-TPL1-2026-12-07', studentId: 'S01', status: 'Hadir' },
-      { date: '2026-12-07', slotKey: 'tpl-TPL10-2026-12-07', studentId: 'S07', status: 'Hadir' },
-      { date: '2026-12-08', slotKey: 'tpl-TPL2-2026-12-08', studentId: 'S02', status: 'Hadir' },
-    ],
-    // Slip gaji contoh: Alex lunas penuh, Apray dibayar sebagian.
-    slips: [
-      { id: 'SL01', slipNo: 'SMC-GJI-0001', period: '2026-12', recipientKind: 'guru', teacherId: 'T02', recipientName: 'Alex', amount: 137500, method: 'tunai', payDate: '2026-12-08' },
-      { id: 'SL02', slipNo: 'SMC-GJI-0002', period: '2026-12', recipientKind: 'guru', teacherId: 'T04', recipientName: 'Apray', amount: 250000, method: 'transfer', payDate: '2026-12-09' },
-    ],
+    attendance: [],
+    // Slip gaji: seed kosong (tidak ada slip contoh).
+    slips: [],
     sessions: [],
     resetStates: {},
     holidays: [
@@ -250,11 +202,11 @@ function seed() {
       ] },
     ],
     credits: [],
-    // Saldo awal & biaya admin bank contoh (bisa diubah di Keuangan).
-    finance: { openingCash: 1000000, openingBank: 500000 },
-    bankFee: { mode: 'rupiah', value: 10000, effectiveFrom: '2026-12' },
+    // Saldo awal 0 & biaya admin bank 0 (bisa diubah di Keuangan).
+    finance: { openingCash: 0, openingBank: 0 },
+    bankFee: { mode: 'rupiah', value: 0, effectiveFrom: null },
     bankFeeCharges: {},
-    counters: { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
+    counters: { student: 0, payment: 0, expense: 0, slip: 0, template: 0, slot: 0, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
   };
 }
 
@@ -630,12 +582,12 @@ function slotsOnDate(date) {
     if ((db.slotOverrides || []).some(o => o.key === key)) continue;
     const st = db.students.find(s => s.id === t.studentId);
     const te = db.teachers.find(x => x.id === t.teacherId);
-    out.push({ key, templateId: t.id, slotId: null, date, studentId: t.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: t.class, teacherId: t.teacherId, teacherName: te ? te.name : '', time: t.time, sessions: t.sessions, room: t.room });
+    out.push({ key, templateId: t.id, slotId: null, date, studentId: t.studentId, studentName: st ? st.name : '(murid dihapus)', studentNickname: st ? (st.nickname || '') : '', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: t.class, teacherId: t.teacherId, teacherName: te ? te.name : '', time: t.time, sessions: t.sessions, room: t.room });
   }
   for (const s of db.manualSlots.filter(x => x.date === date)) {
     const st = db.students.find(x => x.id === s.studentId);
     const te = db.teachers.find(x => x.id === s.teacherId);
-    out.push({ key: `man-${s.id}`, templateId: null, slotId: s.id, date, studentId: s.studentId, studentName: st ? st.name : '(murid dihapus)', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: s.class, teacherId: s.teacherId, teacherName: te ? te.name : '', time: s.time, sessions: s.sessions, room: s.room, replacementFor: s.replacementFor || null });
+    out.push({ key: `man-${s.id}`, templateId: null, slotId: s.id, date, studentId: s.studentId, studentName: st ? st.name : '(murid dihapus)', studentNickname: st ? (st.nickname || '') : '', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: s.class, teacherId: s.teacherId, teacherName: te ? te.name : '', time: s.time, sessions: s.sessions, room: s.room, replacementFor: s.replacementFor || null });
   }
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
@@ -893,6 +845,71 @@ function payrollForMonth(month) {
     admin: { salary: db.settings.adminSalary, paid: adminPaid, remaining: Math.max(0, db.settings.adminSalary - adminPaid) },
     totalSalary, totalRemaining: lines.reduce((a, l) => a + l.remaining, 0),
     totalDue: totalSalary + db.settings.adminSalary,
+  };
+}
+// ---------- Laporan Bulanan: komputasi bersama (dipakai layar + unduhan) ----------
+// monthlyReportData(month) mengembalikan SATU objek berisi semua 9 bagian
+// yang tampil di menu Laporan Bulanan. /api/monthly-report dan
+// /api/laporan-bulanan sama-sama memakainya supaya angka unduhan DIJAMIN
+// sama dengan angka di layar (tidak ada rumus ganda).
+function monthlyReportData(month) {
+  const fin = financeForMonth(month);
+  const pay = payrollForMonth(month);
+  const cashPays = fin.payments.filter(x => !(x.viaTeacherId && x.viaDestination === 'guru'));
+  const groupSum = (rows, keyFn) => {
+    const m = {};
+    for (const r of rows) {
+      const k = keyFn(r);
+      if (!m[k]) m[k] = { key: k, amount: 0, count: 0 };
+      m[k].amount += Number(r.amount) || 0;
+      m[k].count += 1;
+    }
+    return Object.values(m).sort((a, b) => b.amount - a.amount);
+  };
+  const incomeByClass = groupSum(cashPays, x => x.kind === 'pendaftaran' ? 'Pendaftaran' : (x.class || '(Tanpa kelas)')).map(g => ({ class: g.key, amount: g.amount, count: g.count }));
+  const METHOD_LABELS = { tunai: 'Tunai', transfer: 'Transfer', qris: 'QRIS' };
+  const incomeByMethod = groupSum(cashPays, x => x.method || 'lainnya').map(g => ({ method: g.key, label: METHOD_LABELS[g.key] || (g.key ? g.key.charAt(0).toUpperCase() + g.key.slice(1) : 'Lainnya'), amount: g.amount, count: g.count }));
+  const expenseByCategory = groupSum(fin.expenses, x => x.category || 'Lainnya').map(g => ({ category: g.key, amount: g.amount, count: g.count }));
+  // Murid baru bulan ini: punya enrollment dengan since===month (sekali per murid).
+  const newStudents = db.students.filter(s => (s.enrollments || []).some(e => e.since === month))
+    .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: (s.enrollments || []).filter(e => e.since === month).map(e => e.class) }));
+  const activeByClass = {};
+  for (const s of db.students.filter(s => s.active)) {
+    for (const e of s.enrollments || []) activeByClass[e.class] = (activeByClass[e.class] || 0) + 1;
+  }
+  const inactive = db.students.filter(s => !s.active)
+    .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: (s.enrollments || []).map(e => e.class) }));
+  const attRows = (db.attendance || []).filter(a => (a.date || '').startsWith(month));
+  const attendance = { total: attRows.length, Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0, Libur: 0 };
+  for (const a of attRows) if (attendance[a.status] !== undefined) attendance[a.status] += 1;
+  const payroll = {
+    regTotal: pay.lines.reduce((a, l) => a + (l.reg ? l.reg.salary : 0), 0),
+    hpTotal: pay.lines.reduce((a, l) => a + (l.hp ? l.hp.salary : 0), 0),
+    teacherTotal: pay.totalSalary,
+    teacherPaid: pay.lines.reduce((a, l) => a + l.paid, 0),
+    teacherRemaining: pay.totalRemaining,
+    adminSalary: pay.admin.salary, adminPaid: pay.admin.paid, adminRemaining: pay.admin.remaining,
+    totalDue: pay.totalDue,
+  };
+  return {
+    month,
+    finance: {
+      incomeTotal: fin.incomeTotal, incomeTunai: fin.incomeTunai, incomeRek: fin.incomeRek,
+      expenseTotal: fin.expenseTotal, expenseTunai: fin.expenseTunai, expenseRek: fin.expenseRek,
+      surplus: fin.surplus, total: fin.total, tunai: fin.tunai, rekening: fin.rekening,
+      openingCash: fin.openingCash, openingBank: fin.openingBank,
+      viaTeacherTotal: fin.viaTeacherTotal, viaTeacherCount: fin.viaTeacherCount, adminPaid: fin.adminPaid,
+    },
+    incomeByClass, incomeByMethod, expenseByCategory,
+    students: {
+      newStudents,
+      activeByClass: Object.entries(activeByClass).map(([cls, count]) => ({ class: cls, count })).sort((a, b) => b.count - a.count),
+      inactive, inactiveNote: 'Data tidak mencatat tanggal murid berhenti, jadi murid nonaktif di sini adalah yang berstatus nonaktif saat ini — tidak bisa dipetakan ke bulan tertentu.',
+      activeCount: db.students.filter(s => s.active).length, totalCount: db.students.length,
+    },
+    attendance, payroll,
+    arrears: fin.arrears, arrearsTotal: fin.arrearsTotal, arrearsCount: fin.arrearsCount,
+    credits: fin.credits, creditTotal: fin.creditTotal,
   };
 }
 // Tagihan per murid+kelas untuk satu bulan (dipakai halaman Bayar).
@@ -1412,6 +1429,11 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (isNaN(adminSalary) || adminSalary < 0) return send(res, 400, { ok: false, error: 'Gaji admin harus 0 atau lebih.' });
       db.settings.adminSalary = Math.round(adminSalary);
     }
+    if (body.biayaPendaftaran !== undefined) {
+      const biayaPendaftaran = Number(body.biayaPendaftaran);
+      if (!Number.isInteger(biayaPendaftaran) || biayaPendaftaran < 0) return send(res, 400, { ok: false, error: 'Biaya pendaftaran harus bilangan bulat 0 atau lebih.' });
+      db.settings.biayaPendaftaran = biayaPendaftaran;
+    }
     saveDb(db);
     return send(res, 200, { ok: true, settings: db.settings, tariffList: tariffListView() });
   }
@@ -1423,7 +1445,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     let list = db.students;
     if (q) {
       const qd = normDigits(q);
-      list = list.filter(s => s.name.toLowerCase().includes(q) || s.nim.toLowerCase().includes(q) || (qd.length >= 3 && normDigits(s.phone).includes(qd)));
+      list = list.filter(s => s.name.toLowerCase().includes(q) || (s.nickname || '').toLowerCase().includes(q) || s.nim.toLowerCase().includes(q) || (qd.length >= 3 && normDigits(s.phone).includes(qd)));
     }
     if (cls) list = list.filter(s => s.enrollments.some(e => e.class === cls));
     return send(res, 200, { ok: true, students: list });
@@ -1448,6 +1470,7 @@ function syncOwnerLink(teacherId, wantOwner) {
   function studentExtra(body, cur) {
     const cap = (v, curV, n) => String(v ?? curV ?? '').trim().slice(0, n);
     return {
+      nickname: cap(body.nickname, cur && cur.nickname, 60),
       parent: cap(body.parent, cur && cur.parent, 120),
       address: cap(body.address, cur && cur.address, 300),
       birthDate: cap(body.birthDate, cur && cur.birthDate, 10),
@@ -1483,8 +1506,30 @@ function syncOwnerLink(teacherId, wantOwner) {
       enrollments: body.enrollments.map(e => ({ class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', since: MONTH_NOW() })),
     };
     db.students.push(st);
+    // Biaya administrasi pendaftaran (hanya Tambah Murid manual, bukan
+    // impor): dicatat sebagai pemasukan kind 'pendaftaran' — tanpa nomor
+    // kwitansi dan tanpa menaikkan counters.payment. Masuk total Keuangan
+    // lewat monthFlows (semua payments ber-period bulan itu), tapi class
+    // kosong sehingga ledgerFor/billingForMonth/penggajian mengabaikannya.
+    let regFee = null;
+    if (body.chargeRegFee === true) {
+      const fee = (db.settings.biayaPendaftaran ?? 100000);
+      if (Number(fee) > 0) {
+        const method = ['tunai', 'transfer', 'qris', 'lainnya'].includes(body.regFeeMethod) ? body.regFeeMethod : 'tunai';
+        regFee = {
+          id: newId(), kind: 'pendaftaran', studentId: st.id, class: '', teacherId: null,
+          amount: Math.round(Number(fee)), method,
+          date: TODAY(), period: MONTH_NOW(),
+          description: 'Biaya administrasi pendaftaran — ' + name,
+          note: '', receipt: null, groupCode: null, pairId: null,
+          viaTeacherId: null, viaDestination: null, viaTeacherShare: 0, viaSchoolShare: 0,
+          proof: null,
+        };
+        db.payments.push(regFee);
+      }
+    }
     saveDb(db);
-    return send(res, 200, { ok: true, student: st });
+    return send(res, 200, { ok: true, student: st, regFee });
   }
   // Template & ekspor (harus sebelum /api/students/:id).
   // Format 22 kolom persis seperti aplikasi asli:
@@ -1492,7 +1537,7 @@ function syncOwnerLink(teacherId, wantOwner) {
   // Status, Kelas, Guru Drum, Guru Vokal, Guru Biola, Guru Gitar, Guru
   // Piano, Guru Bass, Jenis Drum, Jenis Vokal, Jenis Biola, Jenis Gitar,
   // Jenis Piano, Jenis Bass, Catatan.
-  const STUDENT_EXPORT_HEADERS = ['NIM', 'Nama', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), ...CLASSES.map(c => 'Jenis ' + c), 'Catatan'];
+  const STUDENT_EXPORT_HEADERS = ['NIM', 'Nama', 'Nama Panggilan', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), ...CLASSES.map(c => 'Jenis ' + c), 'Catatan'];
   function studentExportRow(s) {
     const teacherFor = cls => {
       const e = s.enrollments.find(x => x.class === cls);
@@ -1505,7 +1550,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       return e.type === 'home_privat_dalam_kota' ? 'Home Privat Dalam Kota' : e.type === 'home_privat_luar_kota' ? 'Home Privat Luar Kota' : 'Reguler';
     };
     return [
-      s.nim, s.name, s.phone || '', s.parent || '', s.address || '',
+      s.nim, s.name, s.nickname || '', s.phone || '', s.parent || '', s.address || '',
       s.birthDate || '', s.joinDate || '', s.active ? 'Aktif' : 'Nonaktif',
       s.enrollments.map(e => e.class).join(', '),
       ...CLASSES.map(teacherFor),
@@ -1529,8 +1574,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(petunjuk), 'Petunjuk');
     const rows = [
       STUDENT_EXPORT_HEADERS,
-      ['(kosong — NIM otomatis)', 'Contoh Murid', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'SMC-G001', '', '', '', '', '', 'Reguler', '', ''],
-      ['(kosong — NIM otomatis)', 'Contoh Murid Dua', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'SMC-G003', 'SMC-G001', '', '', '', '', 'Reguler', 'Reguler', '', ''],
+      ['(kosong — NIM otomatis)', 'Contoh Murid', 'Contoh', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'SMC-G001', '', '', '', '', '', 'Reguler', '', ''],
+      ['(kosong — NIM otomatis)', 'Contoh Murid Dua', '', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'SMC-G003', 'SMC-G001', '', '', '', '', 'Reguler', 'Reguler', '', ''],
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Murid');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
@@ -1583,7 +1628,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     const header = rows[0].map(h => String(h).toLowerCase().trim());
     const ci = name => header.findIndex(h => h.includes(name));
     const exact = name => header.findIndex(h => h === name);
-    const iName = ci('nama'), iPhone = header.findIndex(h => h.includes('hp') || h.includes('telepon') || h.includes('wa'));
+    const iName = exact('nama'), iNickname = exact('nama panggilan'), iPhone = header.findIndex(h => h.includes('hp') || h.includes('telepon') || h.includes('wa'));
     const iClass = ci('kelas'), iStatus = ci('status');
     const iParent = ci('orang tua'), iAddress = ci('alamat'), iNotes = ci('catatan') >= 0 ? ci('catatan') : ci('keterangan');
     const iBirth = ci('tanggal lahir'), iJoin = ci('tanggal bergabung');
@@ -1636,7 +1681,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       db.counters.student += 1;
       db.students.push({
         id: newId(), nim: 'SMC-' + String(db.counters.student).padStart(4, '0'),
-        name, phone: iPhone >= 0 ? String(row[iPhone] || '').trim() : '',
+        name, nickname: iNickname >= 0 ? String(row[iNickname] || '').trim().slice(0, 60) : '', phone: iPhone >= 0 ? String(row[iPhone] || '').trim() : '',
         parent: iParent >= 0 ? String(row[iParent] || '').trim().slice(0, 120) : '',
         address: iAddress >= 0 ? String(row[iAddress] || '').trim().slice(0, 300) : '',
         birthDate, joinDate: joinDate || TODAY(),
@@ -1657,7 +1702,9 @@ function syncOwnerLink(teacherId, wantOwner) {
       const reasons = [];
       if (!st.active) reasons.push('Murid nonaktif');
       const everAttended = db.attendance.some(a => a.studentId === st.id && a.status === 'Hadir');
-      const everPaid = db.payments.some(x => x.studentId === st.id);
+      // Biaya pendaftaran TIDAK dihitung dari "pernah bayar" — murid yang
+      // baru membayar biaya pendaftaran saja belum membayar SPP.
+      const everPaid = db.payments.some(x => x.studentId === st.id && x.kind !== 'pendaftaran');
       // Tunggakan dihitung langsung dari buku besar per kelas (ledgerFor),
       // bukan dari billingForMonth — tagihan bulanan hanya mencakup murid
       // aktif, padahal murid nonaktif di tab ini pun bisa menunggak.
@@ -1683,7 +1730,10 @@ function syncOwnerLink(teacherId, wantOwner) {
     const month = url.searchParams.get('month') || MONTH_NOW();
     const billing = billingForMonth(month).filter(b => b.studentId === st.id);
     const meetings = st.enrollments.map(e => meetingsFor(st.id, e.class, month)).filter(Boolean);
-    const payments = db.payments.filter(x => x.studentId === st.id)
+    // Riwayat pembayaran murid: biaya pendaftaran disaring — bukan
+    // pembayaran SPP dan tidak punya kwitansi/kelas, jadi tampil aneh di
+    // sini (muncul di Keuangan & Laporan Bulanan sebagai pemasukan).
+    const payments = db.payments.filter(x => x.studentId === st.id && x.kind !== 'pendaftaran')
       .sort((a, b) => (b.date + b.receipt).localeCompare(a.date + a.receipt))
       .map(x => ({ ...x, teacherName: (db.teachers.find(t => t.id === x.teacherId) || {}).name || '', hasProof: !!x.proof }));
     const attendance = db.attendance.filter(a => a.studentId === st.id)
@@ -1811,7 +1861,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     const month = url.searchParams.get('month') || MONTH_NOW();
     const list = db.payments.filter(x => x.period === month).map(x => {
       const s = db.students.find(v => v.id === x.studentId) || {};
-      return { ...x, studentName: s.name || '(murid dihapus)', studentNim: s.nim || '', studentPhone: s.phone || '', hasProof: !!x.proof };
+      return { ...x, studentName: s.name || '(murid dihapus)', studentNickname: s.nickname || '', studentNim: s.nim || '', studentPhone: s.phone || '', hasProof: !!x.proof };
     });
     return send(res, 200, { ok: true, payments: list });
   }
@@ -1971,64 +2021,7 @@ function syncOwnerLink(teacherId, wantOwner) {
   if (p === '/api/monthly-report' && req.method === 'GET') {
     let month = url.searchParams.get('month') || MONTH_NOW();
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) month = MONTH_NOW();
-    const fin = financeForMonth(month);
-    const pay = payrollForMonth(month);
-    const cashPays = fin.payments.filter(x => !(x.viaTeacherId && x.viaDestination === 'guru'));
-    const groupSum = (rows, keyFn) => {
-      const m = {};
-      for (const r of rows) {
-        const k = keyFn(r);
-        if (!m[k]) m[k] = { key: k, amount: 0, count: 0 };
-        m[k].amount += Number(r.amount) || 0;
-        m[k].count += 1;
-      }
-      return Object.values(m).sort((a, b) => b.amount - a.amount);
-    };
-    const incomeByClass = groupSum(cashPays, x => x.class || '(Tanpa kelas)').map(g => ({ class: g.key, amount: g.amount, count: g.count }));
-    const METHOD_LABELS = { tunai: 'Tunai', transfer: 'Transfer', qris: 'QRIS' };
-    const incomeByMethod = groupSum(cashPays, x => x.method || 'lainnya').map(g => ({ method: g.key, label: METHOD_LABELS[g.key] || (g.key ? g.key.charAt(0).toUpperCase() + g.key.slice(1) : 'Lainnya'), amount: g.amount, count: g.count }));
-    const expenseByCategory = groupSum(fin.expenses, x => x.category || 'Lainnya').map(g => ({ category: g.key, amount: g.amount, count: g.count }));
-    // Murid baru bulan ini: punya enrollment dengan since===month (sekali per murid).
-    const newStudents = db.students.filter(s => (s.enrollments || []).some(e => e.since === month))
-      .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: (s.enrollments || []).filter(e => e.since === month).map(e => e.class) }));
-    const activeByClass = {};
-    for (const s of db.students.filter(s => s.active)) {
-      for (const e of s.enrollments || []) activeByClass[e.class] = (activeByClass[e.class] || 0) + 1;
-    }
-    const inactive = db.students.filter(s => !s.active)
-      .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: (s.enrollments || []).map(e => e.class) }));
-    const attRows = (db.attendance || []).filter(a => (a.date || '').startsWith(month));
-    const attendance = { total: attRows.length, Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0, Libur: 0 };
-    for (const a of attRows) if (attendance[a.status] !== undefined) attendance[a.status] += 1;
-    const payroll = {
-      regTotal: pay.lines.reduce((a, l) => a + (l.reg ? l.reg.salary : 0), 0),
-      hpTotal: pay.lines.reduce((a, l) => a + (l.hp ? l.hp.salary : 0), 0),
-      teacherTotal: pay.totalSalary,
-      teacherPaid: pay.lines.reduce((a, l) => a + l.paid, 0),
-      teacherRemaining: pay.totalRemaining,
-      adminSalary: pay.admin.salary, adminPaid: pay.admin.paid, adminRemaining: pay.admin.remaining,
-      totalDue: pay.totalDue,
-    };
-    return send(res, 200, {
-      ok: true, month,
-      finance: {
-        incomeTotal: fin.incomeTotal, incomeTunai: fin.incomeTunai, incomeRek: fin.incomeRek,
-        expenseTotal: fin.expenseTotal, expenseTunai: fin.expenseTunai, expenseRek: fin.expenseRek,
-        surplus: fin.surplus, total: fin.total, tunai: fin.tunai, rekening: fin.rekening,
-        openingCash: fin.openingCash, openingBank: fin.openingBank,
-        viaTeacherTotal: fin.viaTeacherTotal, viaTeacherCount: fin.viaTeacherCount, adminPaid: fin.adminPaid,
-      },
-      incomeByClass, incomeByMethod, expenseByCategory,
-      students: {
-        newStudents,
-        activeByClass: Object.entries(activeByClass).map(([cls, count]) => ({ class: cls, count })).sort((a, b) => b.count - a.count),
-        inactive, inactiveNote: 'Data tidak mencatat tanggal murid berhenti, jadi murid nonaktif di sini adalah yang berstatus nonaktif saat ini — tidak bisa dipetakan ke bulan tertentu.',
-        activeCount: db.students.filter(s => s.active).length, totalCount: db.students.length,
-      },
-      attendance, payroll,
-      arrears: fin.arrears, arrearsTotal: fin.arrearsTotal, arrearsCount: fin.arrearsCount,
-      credits: fin.credits, creditTotal: fin.creditTotal,
-    });
+    return send(res, 200, { ok: true, ...monthlyReportData(month) });
   }
   // ----- laporan keuangan (unduhan): mengikuti filter & bulan -----
   // GET /api/finance/report?month=YYYY-MM&kind=income|expense|all&format=xlsx|csv
@@ -2045,7 +2038,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     const incomeRows = fin.payments.map(pay => {
       const st = db.students.find(s => s.id === pay.studentId) || {};
       const held = pay.viaTeacherId && pay.viaDestination === 'guru';
-      return [pay.date || '', `${st.name || '(murid dihapus)'}${pay.receipt ? ' (' + pay.receipt + ')' : ''}`, pay.class || '', held ? wallet(pay.method) + ' — Dipegang guru' : wallet(pay.method), Number(pay.amount) || 0];
+      const isReg = pay.kind === 'pendaftaran';
+      return [pay.date || '', isReg ? `${st.name || '(murid dihapus)'} — Biaya administrasi pendaftaran` : `${st.name || '(murid dihapus)'}${pay.receipt ? ' (' + pay.receipt + ')' : ''}`, isReg ? 'Pendaftaran' : (pay.class || ''), held ? wallet(pay.method) + ' — Dipegang guru' : wallet(pay.method), Number(pay.amount) || 0];
     });
     const expenseRows = fin.expenses.map(e => [e.date || '', e.description || '', e.category || '', wallet(e.method), Number(e.amount) || 0]);
     const headers = ['Tanggal', 'Keterangan', 'Kategori', 'Metode/Dompet', 'Jumlah (Rp)'];
@@ -2062,6 +2056,118 @@ function syncOwnerLink(teacherId, wantOwner) {
     const wb = XLSX.utils.book_new();
     if (kind === 'income' || kind === 'all') XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...withTotal(incomeRows)]), 'Pemasukan');
     if (kind === 'expense' || kind === 'all') XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...withTotal(expenseRows)]), 'Pengeluaran');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${base}.xlsx"` });
+    return res.end(buf);
+  }
+  // ----- unduh Laporan Bulanan (Excel + CSV) -----
+  // GET /api/laporan-bulanan?month=YYYY-MM&format=xlsx|csv
+  // Memakai monthlyReportData() yang sama dengan /api/monthly-report, jadi
+  // angka unduhan dijamin sama dengan tampilan layar. Memuat SEMUA 9 bagian
+  // layar: ringkasan keuangan, pemasukan per kelas, pemasukan per metode,
+  // pengeluaran per kategori, murid, kehadiran, penggajian, tunggakan,
+  // kelebihan bayar. Bulan tanpa data tetap 200 dengan angka 0.
+  if (p === '/api/laporan-bulanan' && req.method === 'GET') {
+    let month = url.searchParams.get('month') || MONTH_NOW();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) month = MONTH_NOW();
+    const fmt = (url.searchParams.get('format') || 'xlsx').toLowerCase() === 'csv' ? 'csv' : 'xlsx';
+    const r = monthlyReportData(month);
+    const f = r.finance, pay = r.payroll, a = r.attendance;
+    const withTotal = (rows, totalIdx, label) => {
+      if (!rows.length) return [[label || 'Tidak ada data']];
+      const tot = rows.reduce((s, row) => s + (Number(row[totalIdx]) || 0), 0);
+      const t = new Array(rows[0].length).fill('');
+      t[0] = 'Total';
+      t[totalIdx] = tot;
+      return [...rows, t];
+    };
+    // --- Ringkasan ---
+    const summaryRows = [
+      ['Pemasukan', f.incomeTotal],
+      ['Pengeluaran', f.expenseTotal],
+      [f.surplus >= 0 ? 'Surplus' : 'Defisit', Math.abs(f.surplus || 0)],
+      ['Saldo kas kumulatif', f.total],
+      ['Kas Tunai', f.tunai],
+      ['Rekening', f.rekening],
+      ['Saldo awal Kas Tunai', f.openingCash],
+      ['Saldo awal Rekening', f.openingBank],
+    ];
+    if (f.viaTeacherTotal > 0) summaryRows.push([`Uang masih dipegang guru (${f.viaTeacherCount} pembayaran, di luar kas)`, f.viaTeacherTotal]);
+    const summaryHead = ['Keterangan', 'Jumlah (Rp)'];
+    // --- Pemasukan per kelas / metode, pengeluaran per kategori ---
+    const incClassRows = r.incomeByClass.map(x => [x.class, x.count, x.amount]);
+    const incMethodRows = r.incomeByMethod.map(x => [x.label, x.count, x.amount]);
+    const expCatRows = r.expenseByCategory.map(x => [x.category, x.count, x.amount]);
+    // --- Murid ---
+    const newRows = r.students.newStudents.map(s => [s.name, s.nim, s.classes.join(', ')]);
+    const activeRows = r.students.activeByClass.map(x => [x.class, x.count]);
+    const inactiveRows = r.students.inactive.map(s => [s.name, s.nim, s.classes.join(', ')]);
+    // --- Kehadiran ---
+    const attRows = [['Hadir', a.Hadir], ['Izin', a.Izin], ['Sakit', a.Sakit], ['Alpa', a.Alpa], ['Libur', a.Libur]];
+    // --- Penggajian ---
+    const payrollRows = [
+      ['Total gaji guru — Reguler', pay.regTotal],
+      ['Total gaji guru — Home Privat', pay.hpTotal],
+      ['Total gaji guru', pay.teacherTotal],
+      ['Gaji guru sudah dibayar', pay.teacherPaid],
+      ['Sisa gaji guru harus dibayar', pay.teacherRemaining],
+      ['Gaji admin', pay.adminSalary],
+      ['Gaji admin sudah dibayar', pay.adminPaid],
+      ['Sisa gaji admin', pay.adminRemaining],
+      ['Total gaji yang harus dibayar (guru + admin)', pay.totalDue],
+    ];
+    // --- Tunggakan & kredit ---
+    const arrearsRows = r.arrears.map(x => [x.studentName, x.nim, x.class, x.arrearsMonths || 0, x.firstArrearsMonth || '', x.arrears]);
+    const creditRows = r.credits.map(c => [c.studentName, c.nim, c.class, c.amount]);
+    const base = `laporan-bulanan-${month}`;
+    if (fmt === 'csv') {
+      const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [];
+      const section = (title, header, rows) => {
+        lines.push('', `== ${title} ==`);
+        if (header) lines.push(header.map(q).join(','));
+        for (const row of rows) lines.push(row.map(q).join(','));
+      };
+      lines.push(`Laporan Bulanan Synonym Music Course — ${month}`);
+      section('Ringkasan Keuangan', summaryHead, summaryRows);
+      section('Pemasukan per Kelas', ['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], withTotal(incClassRows, 2));
+      section('Pemasukan per Metode', ['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], withTotal(incMethodRows, 2));
+      section('Pengeluaran per Kategori', ['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], withTotal(expCatRows, 2));
+      section('Murid Baru Bulan Ini', ['Nama', 'NIM', 'Kelas'], newRows.length ? newRows : [['Tidak ada murid baru bulan ini', '', '']]);
+      section('Murid Aktif per Kelas', ['Kelas', 'Murid Aktif'], activeRows.length ? [...activeRows, ['Total', r.students.activeCount]] : [['Tidak ada murid aktif', 0]]);
+      section('Murid Nonaktif Saat Ini', ['Nama', 'NIM', 'Kelas'], inactiveRows.length ? inactiveRows : [['Tidak ada murid nonaktif', '', '']]);
+      lines.push(`Catatan: ${r.students.inactiveNote}`);
+      section('Kehadiran', ['Status', 'Jumlah'], [...attRows, ['Total', a.total]]);
+      section('Penggajian', ['Keterangan', 'Jumlah (Rp)'], payrollRows);
+      section('Tunggakan', ['Murid', 'NIM', 'Kelas', 'Bulan Menunggak', 'Sejak', 'Jumlah (Rp)'], arrearsRows.length ? [...arrearsRows, ['Total', '', '', '', '', r.arrearsTotal]] : [['Tidak ada murid yang menunggak', '', '', '', '', 0]]);
+      section('Kelebihan Bayar / Kredit Murid', ['Murid', 'NIM', 'Kelas', 'Jumlah (Rp)'], creditRows.length ? [...creditRows, ['Total', '', '', r.creditTotal]] : [['Tidak ada kelebihan bayar', '', '', 0]]);
+      const csv = lines.join('\n');
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${base}.csv"` });
+      return res.end('\ufeff' + csv);
+    }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([summaryHead, ...summaryRows]), 'Ringkasan');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], ...withTotal(incClassRows, 2)]), 'Pemasukan per Kelas');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], ...withTotal(incMethodRows, 2)]), 'Pemasukan per Metode');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], ...withTotal(expCatRows, 2)]), 'Pengeluaran per Kategori');
+    const muridSheet = [
+      ['Laporan Bulanan — ' + month], [],
+      ['Murid Baru Bulan Ini (' + r.students.newStudents.length + ')'],
+      ['Nama', 'NIM', 'Kelas'],
+      ...(newRows.length ? newRows : [['Tidak ada murid baru bulan ini', '', '']]), [],
+      ['Murid Aktif per Kelas (' + r.students.activeCount + ' murid aktif)'],
+      ['Kelas', 'Murid Aktif'],
+      ...(activeRows.length ? [...activeRows, ['Total', r.students.activeCount]] : [['Tidak ada murid aktif', 0]]), [],
+      ['Murid Nonaktif Saat Ini (' + r.students.inactive.length + ')'],
+      ['Nama', 'NIM', 'Kelas'],
+      ...(inactiveRows.length ? inactiveRows : [['Tidak ada murid nonaktif', '', '']]), [],
+      [r.students.inactiveNote],
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(muridSheet), 'Murid');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Status', 'Jumlah'], ...attRows, ['Total', a.total]]), 'Kehadiran');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Keterangan', 'Jumlah (Rp)'], ...payrollRows]), 'Penggajian');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Murid', 'NIM', 'Kelas', 'Bulan Menunggak', 'Sejak', 'Jumlah (Rp)'], ...(arrearsRows.length ? [...arrearsRows, ['Total', '', '', '', '', r.arrearsTotal]] : [['Tidak ada murid yang menunggak', '', '', '', '', 0]])]), 'Tunggakan');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Murid', 'NIM', 'Kelas', 'Jumlah (Rp)'], ...(creditRows.length ? [...creditRows, ['Total', '', '', r.creditTotal]] : [['Tidak ada kelebihan bayar', '', '', 0]])]), 'Kelebihan Bayar');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${base}.xlsx"` });
     return res.end(buf);
@@ -2446,7 +2552,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     const slots = slotsOnDate(date);
     const templates = db.templates.map(t => {
       const s = db.students.find(x => x.id === t.studentId) || {};
-      return { ...t, studentName: s.name || '(murid dihapus)', studentNim: s.nim || '', studentPhone: s.phone || '', teacherName: (db.teachers.find(x => x.id === t.teacherId) || {}).name || '' };
+      return { ...t, studentName: s.name || '(murid dihapus)', studentNickname: s.nickname || '', studentNim: s.nim || '', studentPhone: s.phone || '', teacherName: (db.teachers.find(x => x.id === t.teacherId) || {}).name || '' };
     });
     return send(res, 200, {
       ok: true, date,
@@ -2876,6 +2982,16 @@ function syncOwnerLink(teacherId, wantOwner) {
       receivedBefore: line.viaReceived + otherSlipsTotal, totalReceived: line.viaReceived + line.paid, remaining: line.remaining,
     };
     return send(res, 200, { ok: true, slip, detail });
+  }
+  // Hapus slip gaji (id ATAU nomor slip, seperti GET di atas). Gaji dibayar
+  // dihitung dari slips, jadi slip yang dihapus otomatis hilang dari
+  // keuangan/penggajian. Tidak menghapus hal lain.
+  if (slipMatch && req.method === 'DELETE') {
+    const idx = db.slips.findIndex(s => s.id === slipMatch[1] || s.slipNo === slipMatch[1]);
+    if (idx < 0) return send(res, 404, { ok: false, error: 'Slip tidak ditemukan.' });
+    db.slips.splice(idx, 1);
+    saveDb(db);
+    return send(res, 200, { ok: true });
   }
   // GET /api/slips/:id/detail.xlsx — rincian per murid slip gaji sebagai Excel.
   const slipXlsxMatch = p.match(/^\/api\/slips\/([A-Za-z0-9-]+)\/detail\.xlsx$/);
