@@ -72,6 +72,12 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
   .side-close{display:block}
   .main{padding:12px}
 }
+/* Bilah gulir sidebar: tipis dan senada dengan halaman, supaya tidak tampak seperti panel terpisah. */
+.sidebar{scrollbar-width:thin;scrollbar-color:rgba(109,93,246,.35) transparent}
+.sidebar::-webkit-scrollbar{width:6px}
+.sidebar::-webkit-scrollbar-track{background:transparent}
+.sidebar::-webkit-scrollbar-thumb{background:rgba(109,93,246,.35);border-radius:3px}
+.sidebar::-webkit-scrollbar-thumb:hover{background:rgba(109,93,246,.55)}
 /* Desktop (≥1024px): sidebar menyatu dengan halaman — tanpa pemisah visual, tetap diam di tempat. */
 @media(min-width:1024px){
   .sidebar{background:var(--bg)}
