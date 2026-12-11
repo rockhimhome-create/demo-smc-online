@@ -3343,8 +3343,12 @@ function renderPengTabAkun(body) {
       <div style="margin-top:12px"><button class="btn" id="cpEditBtn">Ganti Password</button></div>
     </div>
     <div class="card"><h3>Reset Demo</h3>
-      <p class="muted">Kosongkan semua data demo kembali ke nol — seperti awal (murid 0, keuangan 0). Guru, owner, tarif, aturan gaji, ruangan, dan tanggal merah tetap dipertahankan.</p>
+      <p class="muted">Dua pilihan untuk mengembalikan demo ke kondisi awal. Guru, owner, tarif, aturan gaji, ruangan, dan tanggal merah tetap dipertahankan di kedua pilihan.</p>
       <button class="btn danger" id="resetDemoBtn">Reset Demo</button>
+      <p class="muted" style="margin-top:8px">Reset Demo — mengosongkan demo sampai 0 (murid 0, keuangan 0), untuk mulai dari nol.</p>
+      <hr style="margin:16px 0">
+      <button class="btn" id="restoreDemoBtn">Pulihkan Data Contoh</button>
+      <p class="muted" style="margin-top:8px">Pulihkan Data Contoh — kembali ke data contoh standar, tidak nol (12 murid, pemasukan Rp2.700.000, saldo Rp3.965.000).</p>
     </div>`;
   // ---- Ubah Akun Admin / Data Sekolah (popup) ----
   // Catatan: server demo tidak punya endpoint untuk mengubah nama/username
@@ -3515,6 +3519,43 @@ function renderPengTabAkun(body) {
       const j = await api('/api/reset-demo', 'POST', { empty: true });
       if (!mbody.isConnected) return;
       if (!j.ok) { confirmBtn.disabled = false; return errBox(mbody.querySelector('#resetMsg'), j.error); }
+      closeModal();
+      showLogin();
+    };
+  };
+  // ---- Pulihkan Data Contoh (KHUSUS demo — jangan pernah ada di aplikasi asli) ----
+  // Mengembalikan demo ke data contoh standar (seed): 12 murid (11 aktif),
+  // pemasukan Rp2.700.000, pengeluaran Rp235.000, saldo Rp3.965.000.
+  // Data Oim saat ini DIGANTI data contoh. Seperti reset, semua sesi login
+  // dicabut, jadi setelah berhasil kembali ke halaman masuk.
+  $('#restoreDemoBtn').onclick = () => {
+    const mbody = openModal(`<h3>Pulihkan Data Contoh</h3>
+      <p>Demo akan dikembalikan ke <b>data contoh standar</b>:</p>
+      <ul>
+        <li>12 murid contoh (11 aktif)</li>
+        <li>Pemasukan Desember Rp2.700.000</li>
+        <li>Pengeluaran Desember Rp235.000</li>
+        <li>Saldo total Rp3.965.000 (Tunai Rp2.225.000 / Rekening Rp1.740.000)</li>
+        <li>Saldo awal Rp1.000.000 / Rp500.000, biaya admin bank Rp10.000/bulan</li>
+        <li>2 slip gaji contoh</li>
+      </ul>
+      <p><b>Data Anda saat ini akan DIGANTI:</b> semua murid, pembayaran (SPP dan biaya pendaftaran), pengeluaran, slip / pembayaran gaji, jadwal, dan absensi yang ada sekarang akan dihapus dan diganti data contoh.</p>
+      <p><b>Yang TETAP dipertahankan:</b> 9 guru, 3 owner, tarif, aturan gaji (Reguler + Home Privat), ruangan, dan tanggal merah.</p>
+      <p class="muted">Pemulihan ini mencabut sesi login — Anda akan kembali ke halaman masuk.</p>
+      <label>Ketik PULIHKAN untuk mengonfirmasi</label>
+      <input id="restoreConfirmInput" placeholder="PULIHKAN" autocomplete="off">
+      <div style="margin-top:14px" class="row"><button class="btn" id="restoreConfirmBtn" disabled>Ya, Pulihkan Data Contoh</button><button class="btn ghost" id="restoreCancelBtn">Batal</button></div>
+      <div id="restoreMsg"></div>`);
+    const input = mbody.querySelector('#restoreConfirmInput');
+    const confirmBtn = mbody.querySelector('#restoreConfirmBtn');
+    input.oninput = () => { confirmBtn.disabled = input.value.trim() !== 'PULIHKAN'; };
+    input.focus();
+    mbody.querySelector('#restoreCancelBtn').onclick = () => closeModal();
+    confirmBtn.onclick = async () => {
+      confirmBtn.disabled = true;
+      const j = await api('/api/reset-demo', 'POST', {});
+      if (!mbody.isConnected) return;
+      if (!j.ok) { confirmBtn.disabled = false; return errBox(mbody.querySelector('#restoreMsg'), j.error); }
       closeModal();
       showLogin();
     };
