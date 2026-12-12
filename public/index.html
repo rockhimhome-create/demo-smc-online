@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Demo — Synonym Music Course</title>
-<link rel="stylesheet" href="/style.css?v=9">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css?v=10">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <script>try{if(localStorage.getItem('smc-theme')==='dark'){document.documentElement.classList.add('dark')}}catch(e){}</script>
 </head>
@@ -74,8 +77,10 @@
       <button class="side-close" id="sideClose" aria-label="Tutup menu">✕</button>
       <div class="side-head">
         <img id="sideLogo" src="/logo.svg" alt="Logo Synonym Music Course">
-        <div class="sname" id="sideSchoolName">Synonym Music Course</div>
-        <div class="ssub">Aplikasi Admin · DEMO</div>
+        <div>
+          <div class="sname" id="sideSchoolName">Synonym Music Course</div>
+          <div class="ssub">Aplikasi Admin · DEMO</div>
+        </div>
       </div>
       <nav id="sideNav"></nav>
       <div class="side-foot">DEMO — DATA CONTOH<br>Bukan data asli SMC</div>
@@ -83,7 +88,8 @@
     <div class="overlay" id="overlay"></div>
     <div style="flex:1;min-width:0">
       <div class="topbar">
-        <button class="menubtn" id="menuBtn" aria-label="Buka menu">☰ Menu</button>
+        <button class="menubtn" id="menuBtn" aria-label="Buka menu">☰</button>
+        <span class="topbrand"><img id="topLogo" src="/logo.svg" alt="Logo Synonym Music Course"><span class="tbname" id="topSchoolName">Synonym Music Course</span></span>
         <span class="ttl" id="pageTitle">Beranda</span>
         <span id="whoami" class="muted"></span>
         <button class="logoutbtn" id="themeBtn" aria-label="Mode gelap atau terang">☾</button>
@@ -97,6 +103,6 @@
 
 <div id="modalRoot"></div>
 
-<script src="/app.js?v=9"></script>
+<script src="/app.js?v=10"></script>
 </body>
 </html>

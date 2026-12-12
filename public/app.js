@@ -187,11 +187,32 @@ async function loadRefs() {
 }
 
 const MENUS = [['beranda', 'Beranda'], ['murid', 'Murid'], ['guru', 'Guru'], ['kelas', 'Kelas'], ['jadwal', 'Jadwal'], ['bayar', 'Bayar'], ['broadcast', 'Broadcast'], ['absensi', 'Absensi'], ['penggajian', 'Penggajian'], ['keuangan', 'Keuangan'], ['laporan', 'Laporan Bulanan'], ['konser', 'Konser'], ['pengaturan', 'Pengaturan']];
+// Ikon garis per menu (tampilan sidebar desain baru; menu & urutan tetap sama).
+const MENU_ICONS = {
+  beranda: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+  murid: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  guru: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  kelas: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+  jadwal: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  bayar: '<rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>',
+  broadcast: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  absensi: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><polyline points="9 14 11 16 15 12"/>',
+  penggajian: '<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+  keuangan: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
+  laporan: '<line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/>',
+  konser: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  pengaturan: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+};
+const menuSvg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 function renderSidebar() {
-  if (S.settings) $('#sideSchoolName').textContent = S.settings.schoolName || 'Synonym Music Course';
+  if (S.settings) {
+    $('#sideSchoolName').textContent = S.settings.schoolName || 'Synonym Music Course';
+    const tn = $('#topSchoolName'); if (tn) tn.textContent = S.settings.schoolName || 'Synonym Music Course';
+  }
   const sideLogo = $('#sideLogo'); if (sideLogo) sideLogo.src = logoSrc();
+  const topLogo = $('#topLogo'); if (topLogo) topLogo.src = logoSrc();
   $('#sideNav').innerHTML = MENUS.map(([id, label]) =>
-    `<button data-page="${id}" class="${S.page === id ? 'active' : ''}">${label}</button>`).join('');
+    `<button data-page="${id}" class="${S.page === id ? 'active' : ''}">${menuSvg(MENU_ICONS[id] || '')}<span>${label}</span></button>`).join('');
   document.querySelectorAll('#sideNav button').forEach(b => b.onclick = () => go(b.dataset.page));
   // Bar bawah HP (gaya Learnova): 5 menu utama; menu lain tetap di laci sidebar.
   const bb = $('#bottomBar');
@@ -278,11 +299,15 @@ $('#fgReset').onclick = async () => {
 };
 
 // ---------- Beranda ----------
+const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const monthLabel = ym => { const [y, m] = String(ym || '').split('-'); return (MONTH_NAMES[Number(m) - 1] || ym) + ' ' + y; };
 async function renderBeranda() {
   const m = $('#main');
-  // Contoh gaya Learnova (sampel, hanya Beranda; data & fungsi tetap sama).
-  const hr = new Date().getHours();
+  // Desain UI baru (mockup disetujui Oim 2026-12-12); data & fungsi tetap sama.
+  const now = new Date();
+  const hr = now.getHours();
   const greet = hr >= 4 && hr < 11 ? 'Selamat pagi' : hr >= 11 && hr < 15 ? 'Selamat siang' : hr >= 15 && hr < 19 ? 'Selamat sore' : 'Selamat malam';
+  const dateLine = `${DAYS[now.getDay()]}, ${now.getDate()} ${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`;
   const ic = (p, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
   const icMusic = ic('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>');
   const icUsers = ic('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>');
@@ -291,40 +316,67 @@ async function renderBeranda() {
   const icDown = ic('<polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/>');
   const icAlert = ic('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>');
   const icDollar = ic('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>');
-  m.innerHTML = `<div class="lv-head"><h2>${greet}, Admin</h2><p class="muted">Ringkasan ${S.month} — data contoh (fiktif).</p></div>
+  m.innerHTML = `<div class="lv-head"><h2>${greet}, Admin</h2><p class="muted">${dateLine} · Ringkasan ${monthLabel(S.month)} — data contoh (fiktif).</p></div>
     <div id="dash"><div class="skel">Memuat ringkasan…</div><div class="skel"></div><div class="skel"></div></div>`;
   // Pakai data bootstrap bila bulannya sama (tanpa permintaan tambahan).
-  const j = (S._dash && S._dash.month === S.month) ? { ok: true, ...S._dash } : await api(`/api/dashboard?month=${S.month}`);
+  // Jadwal hari ini diambil dari data jadwal yang sudah ada (tampilan saja).
+  const [j, sched] = await Promise.all([
+    (S._dash && S._dash.month === S.month) ? Promise.resolve({ ok: true, ...S._dash }) : api(`/api/dashboard?month=${S.month}`),
+    api(`/api/schedule?date=${todayStr()}`).catch(() => ({ ok: false })),
+  ]);
   if (!j.ok) { $('#dash').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
   S._dash = j;
+  // Baris Jadwal Hari Ini: pil jam berwarna, nama murid, kelas · ruangan,
+  // lencana status dari jam sekarang (Berlangsung / Akan Datang / Selesai).
+  let jadwalHtml;
+  if (sched && sched.ok) {
+    const slots = sched.slots || [];
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const rows = slots.slice(0, 6).map((s, i) => {
+      const [hh, mm] = String(s.time || '00:00').split(':').map(Number);
+      const start = hh * 60 + mm, end = start + (Number(s.sessions) || 1) * 45;
+      const st = nowMin >= start && nowMin < end ? ['Berlangsung', 'now'] : nowMin < start ? ['Akan Datang', ''] : ['Selesai', 'done'];
+      return `<div class="jrow"><span class="jtime jt-${i % 6}">${esc(s.time)}</span><div class="t"><b>${esc(s.studentName)}</b><span>Kelas ${esc(s.class)}${s.room ? ` · ${esc(s.room)}` : ''}</span></div><span class="jbadge ${st[1]}">${st[0]}</span></div>`;
+    }).join('');
+    jadwalHtml = `<h3>Jadwal Hari Ini<span class="hchip">${slots.length} Kelas · ${now.getDate()} ${MONTH_NAMES[now.getMonth()].slice(0, 3)}</span></h3>`
+      + (sched.holiday ? `<p class="muted" style="margin-bottom:6px">📅 Tanggal Merah — ${esc(sched.holiday.name)}. Jadwal dicatat Libur tapi tetap dihitung hadir.</p>` : '')
+      + (slots.length ? rows + (slots.length > 6 ? `<p class="muted" style="margin-top:8px">dan ${slots.length - 6} jadwal lainnya hari ini.</p>` : '')
+        : '<p class="muted">Tidak ada jadwal les hari ini.</p>')
+      + `<button type="button" class="lv-foot" data-goto="jadwal">Lihat Semua Jadwal →</button>`;
+  } else {
+    jadwalHtml = `<h3>Jadwal Hari Ini</h3><p class="muted">Jadwal hari ini belum bisa dimuat.</p><button type="button" class="lv-foot" data-goto="jadwal">Lihat Semua Jadwal →</button>`;
+  }
   $('#dash').innerHTML = `
     <div class="lv-stats">
-      <div class="lv-stat" data-goto="murid"><div class="ic lv-ic-violet">${icMusic}</div><div class="lbl">Murid Aktif</div><div class="num">${j.studentsActive} / ${j.studentsTotal}</div><div class="sub">murid terdaftar</div></div>
-      <div class="lv-stat" data-goto="guru"><div class="ic lv-ic-blue">${icUsers}</div><div class="lbl">Guru</div><div class="num">${j.teachers}</div><div class="sub">pengajar</div></div>
-      <div class="lv-stat" data-goto="keuangan-pemasukan"><div class="ic lv-ic-green">${icUp}</div><div class="lbl">Pemasukan ${S.month}</div><div class="num">${rp(j.incomeTotal)}</div><div class="sub">uang masuk bulan ini</div></div>
+      <div class="lv-stat" data-goto="murid"><div class="ic lv-ic-violet">${icMusic}</div><div class="lbl">Murid Aktif</div><div class="num">${j.studentsActive}</div><div class="sub">dari ${j.studentsTotal} murid terdaftar</div></div>
+      <div class="lv-stat" data-goto="guru"><div class="ic lv-ic-blue">${icUsers}</div><div class="lbl">Guru</div><div class="num">${j.teachers}</div><div class="sub">pengajar aktif</div></div>
+      <div class="lv-stat" data-goto="keuangan-pemasukan"><div class="ic lv-ic-green">${icUp}</div><div class="lbl">Pemasukan</div><div class="num">${rp(j.incomeTotal)}</div><div class="sub">Bulan ${monthLabel(S.month)}</div></div>
       <div class="lv-stat grad" data-goto="keuangan-saldo"><div class="ic">${icCard}</div><div class="lbl">Saldo Kas</div><div class="num">${rp(j.balance)}</div><div class="sub">Tunai ${rp(j.tunai)} · Rekening ${rp(j.rekening)}</div></div>
     </div>
     <div class="lv-row">
-      <div class="lv-card"><h3>Keuangan ${S.month}</h3>
+      <div class="lv-card"><h3>Keuangan ${monthLabel(S.month)}</h3>
         <div class="lv-line" data-goto="keuangan-pengeluaran"><div class="ic lv-ic-rose">${icDown}</div><div class="t"><b>Pengeluaran</b><span>total bulan ini</span></div><div class="v">${rp(j.expenseTotal)}</div></div>
-        <div class="lv-line" data-goto="bayar-tunggakan"><div class="ic lv-ic-red">${icAlert}</div><div class="t"><b>Tunggakan</b><span>${j.arrearsCount} tagihan menunggak</span></div><div class="v">${rp(j.arrearsTotal)}</div></div>
-        <div class="lv-line" data-goto="penggajian"><div class="ic lv-ic-amber">${icDollar}</div><div class="t"><b>Gaji harus dibayar</b><span>dari total ${rp(j.payrollDue)}</span></div><div class="v">${rp(j.payrollRemaining)}</div></div>
+        <div class="lv-line" data-goto="bayar-tunggakan"><div class="ic lv-ic-amber">${icAlert}</div><div class="t"><b>Tunggakan</b><span>${j.arrearsCount} tagihan menunggak</span></div><div class="v">${rp(j.arrearsTotal)}</div></div>
+        <div class="lv-line" data-goto="penggajian"><div class="ic lv-ic-violet">${icDollar}</div><div class="t"><b>Gaji harus dibayar</b><span>dari total ${rp(j.payrollDue)}</span></div><div class="v">${rp(j.payrollRemaining)}</div></div>
+        <button type="button" class="lv-foot" data-goto="keuangan-saldo">Lihat Detail Keuangan →</button>
       </div>
-      <div class="lv-card"><h3>Cara mencoba demo ini</h3>
-        <ol class="lv-howto">
-          <li>Tambah murid baru di menu <b>Murid</b> (pilih kelas + guru), atau impor banyak murid lewat Excel/CSV.</li>
-          <li>Catat pembayaran di menu <b>Bayar</b> — coba bayar gabungan, bayar lewat guru, atau lampirkan bukti transfer.</li>
-          <li>Kirim pengumuman ke murid dari menu <b>Broadcast</b>.</li>
-          <li>Lihat jadwal &amp; tandai kehadiran di menu <b>Jadwal</b> / <b>Absensi</b>, termasuk tanggal merah.</li>
-          <li>Cek hitungan gaji guru di menu <b>Penggajian</b> dan saldo di <b>Keuangan</b>.</li>
-          <li>Coba <b>Lupa Password</b> di halaman masuk — pertanyaan keamanan sudah dibuat untuk akun demo.</li>
-        </ol>
-      </div>
+      <div class="lv-card">${jadwalHtml}</div>
+    </div>
+    <div class="lv-card" style="margin-top:14px"><h3>Cara mencoba demo ini</h3>
+      <ol class="lv-howto">
+        <li>Tambah murid baru di menu <b>Murid</b> (pilih kelas + guru), atau impor banyak murid lewat Excel/CSV.</li>
+        <li>Catat pembayaran di menu <b>Bayar</b> — coba bayar gabungan, bayar lewat guru, atau lampirkan bukti transfer.</li>
+        <li>Kirim pengumuman ke murid dari menu <b>Broadcast</b>.</li>
+        <li>Lihat jadwal &amp; tandai kehadiran di menu <b>Jadwal</b> / <b>Absensi</b>, termasuk tanggal merah.</li>
+        <li>Cek hitungan gaji guru di menu <b>Penggajian</b> dan saldo di <b>Keuangan</b>.</li>
+        <li>Coba <b>Lupa Password</b> di halaman masuk — pertanyaan keamanan sudah dibuat untuk akun demo.</li>
+      </ol>
     </div>`;
   // Kartu & baris Beranda bisa diklik — buka menu yang bersangkutan.
   const GOTO = {
     murid: () => { S.muridTab = 'aktif'; go('murid'); },
     guru: () => go('guru'),
+    jadwal: () => go('jadwal'),
     'keuangan-pemasukan': () => { S.finTab = 'io'; S.finKind = 'income'; go('keuangan'); },
     'keuangan-saldo': () => { S.finTab = 'ringkasan'; go('keuangan'); },
     'keuangan-pengeluaran': () => { S.finTab = 'io'; S.finKind = 'expense'; go('keuangan'); },
