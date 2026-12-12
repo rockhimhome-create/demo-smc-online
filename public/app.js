@@ -132,16 +132,16 @@ function closeModal() {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#modalRoot') && $('#modalRoot').innerHTML) closeModal();
 });
-// Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo.svg
+// Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo.svg?v=13';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo.svg?v=13';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=14';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo.svg?v=14';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo.svg?v=13'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo.svg?v=14'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -155,7 +155,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo.svg?v=13';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=14';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -2213,7 +2213,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo.svg?v=13',
+    logo: school.logoDokumen || 'logo.svg?v=14',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2543,7 +2543,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo.svg?v=13',
+    logo: d.logo || 'logo.svg?v=14',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -3498,7 +3498,7 @@ function renderPengTabAkun(body) {
       <div style="margin-top:12px"><button class="btn" id="setEditBtn">Ubah</button></div>
     </div>
     <div class="card"><h3>Logo Web</h3>
-      <p class="muted">Logo tampilan web: kepala sidebar, bar atas HP, dan halaman masuk. Mengubah logo ini tidak mengubah logo di dokumen. Bila tidak ada logo kustom, dipakai logo ungu bawaan.</p>
+      <p class="muted">Logo tampilan web: kepala sidebar, bar atas HP, dan halaman masuk. Mengubah logo ini tidak mengubah logo di dokumen. Bila tidak ada logo kustom, dipakai logo SMC bawaan.</p>
       <p class="muted">Ukuran disarankan: gambar kotak (persegi) 512 × 512 piksel, format PNG, supaya tampil rapi seperti logo bawaan. Gambar yang tidak persegi tetap ditampilkan proporsional.</p>
       <div style="text-align:center;margin:10px 0"><img id="logoWebPrev" src="${logoSrc()}" alt="Logo web" style="height:80px;max-width:240px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -3612,14 +3612,14 @@ function renderPengTabAkun(body) {
       e.target.value = '';
     };
     mbody.querySelector('#logoDel').onclick = async () => {
-      if (!confirm(isWeb ? 'Hapus logo web kustom dan kembali ke logo ungu bawaan?' : 'Hapus logo dokumen kustom dan kembali ke logo ungu bawaan?')) return;
+      if (!confirm(isWeb ? 'Hapus logo web kustom dan kembali ke logo SMC bawaan?' : 'Hapus logo dokumen kustom dan kembali ke logo ungu bawaan?')) return;
       const j = await api(endpoint, 'DELETE');
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews('logo.svg?v=13');
+      setPreviews(isWeb ? 'logo-web.svg?v=14' : 'logo.svg?v=14');
       if (isWeb) renderSidebar();
-      okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo ungu bawaan.' : 'Logo dokumen dihapus, kembali ke logo ungu bawaan.');
+      okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo ungu bawaan.');
     };
   };
   $('#logoWebEditBtn').onclick = () => openLogoModal('web');
@@ -4023,7 +4023,7 @@ showLogin();
     const r = await fetch('/api/public/logo');
     const j = await r.json();
     if (j.ok && j.logo) { const img = $('#loginLogo'); if (img) img.src = j.logo; }
-  } catch { /* tetap pakai logo.svg bawaan */ }
+  } catch { /* tetap pakai logo-web.svg bawaan */ }
 })();
 (async () => {
   const me = await api('/api/me');
