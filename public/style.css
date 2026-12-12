@@ -52,7 +52,7 @@ th{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;le
 .logincard{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:30px 26px;max-width:420px;width:100%;box-shadow:var(--shadow-lg)}
 .logincard h1{font-size:23px;font-weight:800;letter-spacing:-.02em;text-align:center}
 .logincard .sub{text-align:center;color:var(--mut);font-size:13.5px;margin:5px 0 18px}
-.loginlogo{display:block;margin:0 auto 12px;height:84px;width:auto;max-width:190px;border-radius:18px}
+.loginlogo{display:block;margin:0 auto 12px;height:84px;width:auto;max-width:190px;border-radius:18px;object-fit:contain}
 .hintbox{background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:11px 13px;font-size:13px;margin-top:16px}
 .hintbox b{color:#92400e}
 .linklike{background:none;border:0;color:var(--teal-d);font-weight:700;text-decoration:none;padding:0;font-size:14px}
@@ -65,7 +65,7 @@ th{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;le
 .topbar{display:flex;align-items:center;gap:10px;padding:12px 18px;background:rgba(245,244,251,.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);position:sticky;top:0;z-index:40}
 .topbar .ttl{font-weight:800;font-size:18px;letter-spacing:-.01em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .topbrand{display:none;align-items:center;gap:10px;flex:1;min-width:0}
-.topbrand img{height:38px;width:auto;max-width:54px;border-radius:10px;display:block}
+.topbrand img{height:38px;width:auto;max-width:54px;border-radius:10px;display:block;object-fit:contain}
 .topbrand .tbname{font-weight:800;font-size:15px;letter-spacing:-.01em;line-height:1.18}
 .topbar button.menubtn{background:var(--card);color:var(--ink);border:1.5px solid var(--line);border-radius:11px;padding:8px 13px;font-size:15px;font-weight:700;flex-shrink:0}
 .topbar button.logoutbtn{background:var(--card);color:var(--ink);border:1.5px solid var(--line);border-radius:11px;padding:8px 14px;font-weight:700;flex-shrink:0}
@@ -74,7 +74,7 @@ th{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;le
 .layout{display:flex;min-height:100vh;align-items:stretch}
 .sidebar{width:252px;background:var(--side);color:var(--side-ink);flex-shrink:0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
 .side-head{display:flex;align-items:center;gap:12px;text-align:left;padding:20px 18px 14px;position:relative}
-.side-head img{height:48px;width:auto;max-width:72px;display:block;border-radius:13px;flex-shrink:0}
+.side-head img{height:48px;width:auto;max-width:72px;display:block;border-radius:13px;flex-shrink:0;object-fit:contain}
 .side-head .sname{font-weight:800;font-size:16.5px;line-height:1.25;color:#fff;letter-spacing:-.01em}
 .side-head .ssub{font-size:11.5px;color:var(--side-mut);margin-top:2px;font-weight:600}
 .side-close{position:absolute;top:12px;right:12px;background:rgba(255,255,255,.08);border:0;color:#fff;font-size:16px;padding:5px 10px;border-radius:9px;display:none;z-index:2}
@@ -162,6 +162,26 @@ th{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;le
 .grp-name{font-weight:600}
 .grp-sub{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .grp-sub b{white-space:nowrap}
+/* ---- Dokumen nota (Bukti Pembayaran & Slip Gaji): kepala di tengah,
+   garis pembatas, label kiri nilai kanan, total menonjol ---- */
+.doc{padding:26px 28px 22px}
+.doc-head{text-align:center}
+.doc-head img{height:64px;max-width:260px;object-fit:contain}
+.doc-school{font-size:20px;font-weight:800;margin:8px 0 2px;color:var(--ink)}
+.doc-addr{font-size:12.5px;color:var(--mut);line-height:1.5}
+.doc-rule{border:0;border-top:3px double var(--teal);margin:14px 0 12px}
+.doc-title{text-align:center;font-size:17px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;margin:0;color:var(--ink)}
+.doc-sub{text-align:center;font-size:12.5px;color:var(--mut);margin:4px 0 6px}
+.doc .kv{padding:8px 2px}
+.doc .kv span{color:var(--mut)}
+.doc .kv b{color:var(--ink)}
+.doc-sec{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--teal-d);margin:16px 0 4px;padding-bottom:5px;border-bottom:1.5px solid var(--line)}
+.doc-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-top:2px solid var(--teal);margin-top:10px;padding:11px 2px 4px;font-size:18px;font-weight:800;color:var(--ink)}
+.doc-total b{text-align:right;white-space:nowrap}
+.doc-note{font-size:12px;color:var(--mut);padding:2px 2px 6px;border-bottom:1px dashed var(--line)}
+.doc-foot{border-top:1px dashed var(--line);margin-top:16px;padding-top:12px;text-align:center;font-size:13px;color:var(--mut)}
+@media(max-width:480px){.doc{padding:20px 16px 18px}.doc-school{font-size:18px}}
+@media print{.doc{border:0;max-width:640px}.doc-rule,.doc-total{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 /* tabs */
 .tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
 .tabs button{border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;color:var(--mut)}
@@ -197,7 +217,10 @@ th{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;le
   .main{max-width:100%;padding:0}
   /* Popup saat dicetak: tampil sebagai aliran halaman biasa (tanpa latar/tombol). */
   .modal-overlay{position:static;background:none;padding:0;display:block;overflow:visible}
-  .modal-card{box-shadow:none;border:0;max-width:none;max-height:none;display:block;margin:0;padding:0}
+  .modal-card{position:static;box-shadow:none;border:0;max-width:none;max-height:none;display:block;margin:0;padding:0}
+  /* Popup terbuka (mis. Bukti Pembayaran): yang tercetak hanya popup-nya,
+     bukan halaman di belakangnya. */
+  body:has(#modalOverlay) .layout,body:has(#modalOverlay) .demobar,body:has(#modalOverlay) .bottombar{display:none!important}
   .modal-body{overflow:visible}
   .modal-close{display:none}
   /* Saat slip gaji terbuka: hanya #slipDoc yang tercetak. */

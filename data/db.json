@@ -5,6 +5,7 @@
     "email": "demo@synonymmusic.example",
     "whatsapp": "081200000000",
     "logo": null,
+    "logoDokumen": null,
     "tariffs": {
       "regular": 275000,
       "biola": 350000,
@@ -15,6 +16,7 @@
     "ownerPercent": 90.09,
     "discountPercent": 27.27272727,
     "adminSalary": 2000000,
+    "biayaPendaftaran": 100000,
     "rooms": [
       "Ruangan A",
       "Ruangan B",
@@ -22,8 +24,7 @@
       "Ruangan D",
       "Ruangan E",
       "Ruangan F"
-    ],
-    "biayaPendaftaran": 100000
+    ]
   },
   "tariffList": [
     {
@@ -269,9 +270,9 @@
     {
       "username": "Admin",
       "name": "Admin Demo",
-      "passwordHash": "scrypt:0008528d16bfef7a743d4f256a04e9d2:e3fe80dfc9781c3a800003b282faa2c754ba8e2db63d4abbf49be7e0d14d8fb29c0fb3ab3c86f21abadbd7c08b2925855c92a29621c59b3adb8c166e6a526939",
+      "passwordHash": "scrypt:444ea4a18c169a23e571b9bc72de757c:10d8aa594a0813fc14a4c6ed34e44224a4ca74ae48f82e5203bca8473c01326e642f8c3967154637b4ef5c4a757c77a1a746cf433360a836c6f4ca2c96221703",
       "securityQuestion": "Apa warna favorit admin demo?",
-      "securityAnswerHash": "scrypt:9bd3a2286564926a561d9ce410870bb2:7d82fa136cbb3e8eb1e0ea6eeb447cf964ca7d947f5a67fad5c847de192f0a7f0218cbc43b2d138ea2f4a26b2e3f92eccbbff8b8092d2f83f7a91710ca007e1a"
+      "securityAnswerHash": "scrypt:bba2c709a6788bee5a51f789cfe4b40f:d581b51ca0a068dd5ad319e1302e24b46b4cd0c4e0a17a2f7f6abe574d092facd13b8b7faaf55a3bf3f08ae1183b15d1942d5c06544979ec031385005b58e9b4"
     }
   ],
   "teachers": [
@@ -1091,7 +1092,9 @@
     "value": 10000,
     "effectiveFrom": "2026-12"
   },
-  "bankFeeCharges": {},
+  "bankFeeCharges": {
+    "2026-12": 10000
+  },
   "counters": {
     "student": 12,
     "payment": 10,

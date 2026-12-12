@@ -88,6 +88,7 @@ function emptySeed() {
       email: 'demo@synonymmusic.example',
       whatsapp: '081200000000',
       logo: null,
+      logoDokumen: null,
       tariffs: { regular: 275000, biola: 350000, hp_dalam: 350000, hp_luar: 500000 },
       teacherPercent: 50,
       ownerPercent: 90.09,
@@ -246,6 +247,7 @@ function seed() {
       email: 'demo@synonymmusic.example',
       whatsapp: '081200000000',
       logo: null,
+      logoDokumen: null,
       tariffs: { regular: 275000, biola: 350000, hp_dalam: 350000, hp_luar: 500000 },
       teacherPercent: 50,
       ownerPercent: 90.09,
@@ -443,6 +445,8 @@ function loadDb() {
     d.owners = d.owners || [];
     d.settings = d.settings || {};
     if (d.settings.ownerPercent == null) d.settings.ownerPercent = 90.09;
+    // Logo Dokumen (baru): data lama belum punya -> null (logo ungu bawaan).
+    if (d.settings.logoDokumen === undefined) d.settings.logoDokumen = null;
     if (d.settings.discountPercent == null) d.settings.discountPercent = 27.27272727;
     // Pendaftaran lama tanpa bulan daftar: pakai periode pembayaran pertama
     // murid+kelas itu, atau bulan berjalan bila belum pernah bayar.
@@ -1409,7 +1413,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     saveDb(db);
     return send(res, 200, { ok: true, settings: db.settings });
   }
-  // ----- logo sekolah (disimpan di data demo, ikut bertahan di Volume) -----
+  // ----- logo web (sidebar/topbar/login saja; disimpan di data demo) -----
   if (p === '/api/settings/logo' && req.method === 'POST') {
     const logo = body.logo;
     if (typeof logo !== 'string' || !/^data:image\/(jpeg|png|webp|gif);base64,/.test(logo)) {
@@ -1422,6 +1426,24 @@ function syncOwnerLink(teacherId, wantOwner) {
   }
   if (p === '/api/settings/logo' && req.method === 'DELETE') {
     db.settings.logo = null;
+    saveDb(db);
+    return send(res, 200, { ok: true });
+  }
+  // ----- logo dokumen (nota/Bukti Pembayaran, Slip Gaji, dokumen lain) -----
+  // Terpisah dari logo web (settings.logo): mengubah yang satu tidak
+  // mengubah yang lain. null = dokumen memakai logo ungu bawaan.
+  if (p === '/api/settings/logo-dokumen' && req.method === 'POST') {
+    const logo = body.logo;
+    if (typeof logo !== 'string' || !/^data:image\/(jpeg|png|webp|gif);base64,/.test(logo)) {
+      return send(res, 400, { ok: false, error: 'Logo harus berupa gambar JPG, PNG, WEBP, atau GIF.' });
+    }
+    if (logo.length > 400000) return send(res, 400, { ok: false, error: 'Ukuran logo terlalu besar (maks ~300KB setelah diperkecil).' });
+    db.settings.logoDokumen = logo;
+    saveDb(db);
+    return send(res, 200, { ok: true, logoDokumen: logo });
+  }
+  if (p === '/api/settings/logo-dokumen' && req.method === 'DELETE') {
+    db.settings.logoDokumen = null;
     saveDb(db);
     return send(res, 200, { ok: true });
   }
@@ -3203,7 +3225,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     const pay = payrollForMonth(slip.period);
     const base = {
       period: slip.period, schoolName: db.settings.schoolName, schoolAddress: db.settings.address,
-      logo: db.settings.logo || null,
+      schoolWhatsapp: db.settings.whatsapp || '', schoolEmail: db.settings.email || '',
+      logo: db.settings.logoDokumen || null,
       slipAmount: slip.amount,
     };
     if (slip.recipientKind === 'admin') {

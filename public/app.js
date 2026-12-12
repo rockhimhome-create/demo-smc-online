@@ -132,12 +132,30 @@ function closeModal() {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#modalRoot') && $('#modalRoot').innerHTML) closeModal();
 });
-// Logo kustom (data URL di settings) atau logo.svg bawaan.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo.svg?v=11';
+// Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo.svg
+// bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
+// settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo.svg?v=12';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo.svg?v=12';
+// Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
+// garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
+const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
+function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
+  return `<div class="doc-head"><img src="${logo || 'logo.svg?v=12'}" alt="Logo dokumen">
+    <div class="doc-school">${esc(schoolName || '')}</div>
+    ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
+  </div>
+  <hr class="doc-rule">
+  <h3 class="doc-title">${esc(title)}</h3>
+  <p class="doc-sub">${esc(subtitle)}</p>`;
+}
 
 // ---------- views ----------
 function showLogin() {
   S.user = null;
+  // Logo login = logo web terkini (bukan logo dokumen).
+  const li = $('#loginLogo');
+  if (li && S.settings) li.src = S.settings.logo || 'logo.svg?v=12';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -2149,9 +2167,8 @@ async function showReceipt(receipt) {
   const waLines = (isGroup ? group : [{ studentName: s.name, studentNim: s.nim, class: p.class, amount: p.amount, receipt: p.receipt }])
     .map(g => `- ${g.studentName} (${g.studentNim}) · ${g.class} · ${rp(g.amount)} (${g.receipt})`).join('\n');
   const waMsg = `Halo, berikut bukti pembayaran Synonym Music Course:\n${waLines}\nPeriode: ${p.period}${p.groupCode ? `\nKode gabungan: ${p.groupCode}` : ''}\nTotal: ${rp(isGroup ? groupTotal : p.amount)}\nTerima kasih.`;
-  body.innerHTML = `<div class="receipt">
-    <div class="center"><img src="${school.logo || 'logo.svg?v=11'}" alt="Logo sekolah" style="height:64px"><h2 style="margin-top:6px">${esc(school.schoolName)}</h2></div>
-    <p class="center muted">Bukti Pembayaran${isGroup ? ' Gabungan' : ''} — DEMO</p>
+  body.innerHTML = `<div class="receipt doc">
+    ${docHeaderHTML(school.logoDokumen, school.schoolName, docContact(school.address, school.whatsapp, school.email), 'Bukti Pembayaran' + (isGroup ? ' Gabungan' : ''), `${p.receipt} · ${p.date} · DEMO`)}
     <div class="kv"><span>No. Kwitansi</span><b>${p.receipt}</b></div>
     <div class="kv"><span>Murid</span><b>${headerNames}</b></div>
     <div class="kv"><span>Kelas</span><b>${headerClasses}</b></div>
@@ -2160,10 +2177,11 @@ async function showReceipt(receipt) {
     <div class="kv"><span>Metode</span><b>${p.method}</b></div>
     ${p.groupCode ? `<div class="kv"><span>Kode gabungan</span><b>${p.groupCode}</b></div>` : ''}
     ${pair ? `<div class="kv"><span>Pembayaran dobel</span><b>Bulan depan: ${pair.receipt} (${pair.period}) — ${rp(pair.amount)}</b></div>` : ''}
-    <div class="kv total"><span>Jumlah</span><b>${rp(p.amount)}</b></div>
-    ${group && group.length > 1 ? `<h4 style="margin-top:14px">Semua baris gabungan (${p.groupCode})</h4>
+    <div class="doc-total"><span>Jumlah</span><b>${rp(p.amount)}</b></div>
+    ${group && group.length > 1 ? `<div class="doc-sec">Semua baris gabungan (${p.groupCode})</div>
     ${group.map(g => `<div class="grp-row"><div class="grp-name">${esc(g.studentName)} (${g.studentNim}) · ${g.class}</div><div class="grp-sub"><span class="muted">${esc(g.teacherName)}</span><b>${rp(g.amount)}</b></div><div class="muted" style="font-size:12px">Kwitansi ${g.receipt} · ${g.date}${g.receipt === p.receipt ? ' · (kwitansi ini)' : ''}</div></div>`).join('')}
-    <div class="kv total"><span>Total gabungan</span><b>${rp(groupTotal)}</b></div>` : ''}
+    <div class="doc-total"><span>Total gabungan</span><b>${rp(groupTotal)}</b></div>` : ''}
+    <div class="doc-foot">Terima kasih atas pembayarannya.</div>
     <div style="text-align:center;margin-top:14px" class="noprint"><button class="btn" id="receiptPrint">Cetak / Simpan PDF</button> <button class="btn ghost" id="receiptPng">Unduh PNG</button>${waPhone ? ` <a class="btn ghost" id="receiptWa" target="_blank" href="${waLink(waPhone, waMsg)}">Bagikan ke WA</a>` : ''}${pair ? ` <button class="btn ghost" id="receiptPair">Kwitansi Bulan Depan (${pair.period})</button>` : ''}${group && group.length > 1 ? group.filter(g => g.receipt !== p.receipt).map(g => ` <button class="btn ghost" data-grpreceipt="${g.receipt}">Kwitansi ${esc(g.studentName)}</button>`).join('') : ''} <button class="btn ghost" id="receiptClose">Tutup</button></div>
   </div>`;
   body.querySelector('#receiptPrint').onclick = () => window.print();
@@ -2172,81 +2190,164 @@ async function showReceipt(receipt) {
   body.querySelectorAll('[data-grpreceipt]').forEach(b => b.onclick = () => showReceipt(b.dataset.grpreceipt));
   body.querySelector('#receiptClose').onclick = () => closeModal();
 }
-// Gambar kwitansi ke canvas putih lalu unduh sebagai PNG (pola sama seperti drawSlipPNG).
+// Gambar kwitansi ke PNG berbentuk nota rapi (kepala di tengah, garis
+// pembatas, label kiri nilai kanan, total menonjol) — sama seperti popup.
 function drawReceiptPNG(p, s, t, school, group) {
-  const lines = [];
-  lines.push({ t: school.schoolName, b: true, big: true });
-  lines.push({ t: group && group.length > 1 ? 'Bukti Pembayaran Gabungan — DEMO' : 'Bukti Pembayaran — DEMO' });
-  lines.push({ t: '' });
-  lines.push({ t: `No. Kwitansi: ${p.receipt}`, b: true });
-  // Bukti gabungan: header PNG menampilkan SEMUA nama murid dan kelas
-  // masing-masing (satu baris bila muat, bila tidak satu baris per murid).
-  if (group && group.length > 1) {
-    const namesLine = `Murid: ${group.map(g => `${g.studentName} (${g.studentNim})`).join(' + ')}`;
-    if (namesLine.length <= 64) lines.push({ t: namesLine });
-    else group.forEach(g => lines.push({ t: `Murid: ${g.studentName} (${g.studentNim})` }));
-    const clsLine = `Kelas: ${group.map(g => `${g.class} · ${g.studentName}`).join(' | ')}`;
-    if (clsLine.length <= 64) lines.push({ t: clsLine });
-    else group.forEach(g => lines.push({ t: `Kelas: ${g.class} · ${g.studentName}` }));
-  } else {
-    lines.push({ t: `Murid: ${s.name || ''} (${s.nim || ''})` });
-    lines.push({ t: `Kelas: ${p.class} · ${t.name || ''}` });
-  }
-  lines.push({ t: `Periode: ${p.period}` });
-  lines.push({ t: `Tanggal bayar: ${p.date}` });
-  lines.push({ t: `Metode: ${p.method}` });
-  if (p.groupCode) lines.push({ t: `Kode gabungan: ${p.groupCode}` });
-  if (group && group.length > 1) {
-    lines.push({ t: '' });
-    lines.push({ t: 'Semua baris gabungan:', b: true });
-    // Baris panjang dipecah jadi dua baris supaya tidak luber dari canvas
-    // (lebar pakai 680px, ~74 karakter muat per baris pada 15px).
+  const isGroup = !!(group && group.length > 1);
+  const rows = [
+    { label: 'No. Kwitansi', value: p.receipt },
+    { label: 'Murid', value: isGroup ? group.map(g => `${g.studentName} (${g.studentNim})`).join(' + ') : `${s.name || ''} (${s.nim || ''})` },
+    { label: 'Kelas', value: isGroup ? group.map(g => `${g.class} · ${g.studentName}`).join(' | ') : `${p.class} · ${t.name || ''}` },
+    { label: 'Periode', value: p.period },
+    { label: 'Tanggal bayar', value: p.date },
+    { label: 'Metode', value: p.method },
+  ];
+  if (p.groupCode) rows.push({ label: 'Kode gabungan', value: p.groupCode });
+  rows.push({ total: true, label: 'Jumlah', value: rp(p.amount) });
+  if (isGroup) {
+    rows.push({ section: `Semua baris gabungan (${p.groupCode})` });
     group.forEach(g => {
-      const one = `${g.studentName} (${g.studentNim}) · ${g.class} — ${rp(g.amount)} (${g.receipt})`;
-      if (one.length <= 74) lines.push({ t: one });
-      else {
-        lines.push({ t: `${g.studentName} (${g.studentNim}) · ${g.class}` });
-        lines.push({ t: `— ${rp(g.amount)} (${g.receipt})` });
-      }
+      rows.push({ label: `${g.studentName} (${g.studentNim}) · ${g.class}`, value: rp(g.amount) });
+      rows.push({ note: `${g.teacherName} · Kwitansi ${g.receipt} · ${g.date}` });
     });
-    lines.push({ t: `Total gabungan: ${rp(group.reduce((a, g) => a + g.amount, 0))}`, b: true });
+    rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
-  lines.push({ t: '' });
-  lines.push({ t: `Jumlah: ${rp(p.amount)}`, b: true, big: true });
-  drawDocPNG(school.logo || 'logo.svg?v=11', lines, `kwitansi-${p.receipt}.png`);
+  drawDocPNG({
+    logo: school.logoDokumen || 'logo.svg?v=12',
+    schoolName: school.schoolName,
+    contact: docContact(school.address, school.whatsapp, school.email),
+    title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
+    subtitle: `${p.receipt} · ${p.date} · DEMO`,
+    rows, footer: 'Terima kasih atas pembayarannya.',
+  }, `kwitansi-${p.receipt}.png`);
 }
-// Gambar dokumen teks ke PNG; bila ada logo, gambar logo di atas teks.
-function drawDocPNG(logo, lines, filename) {
-  const W = 680, pad = 28, lh = 26;
-  const draw = (logoImg) => {
-    const logoH = logoImg ? 56 : 0;
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = pad * 2 + logoH + lines.length * lh;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#0f172a';
-    ctx.textBaseline = 'top';
-    if (logoImg) {
-      const h = 48, w = Math.max(1, Math.round(logoImg.width * h / logoImg.height));
-      ctx.drawImage(logoImg, (W - w) / 2, pad, w, h);
+// Pembuat PNG dokumen nota bersama (Bukti Pembayaran & Slip Gaji).
+// doc.rows: {label,value} | {section} | {note} | {total,label,value}.
+function drawDocPNG(doc, filename) {
+  const W = 720, pad = 44, innerW = W - pad * 2;
+  const meas = document.createElement('canvas').getContext('2d');
+  const wrap = (text, font, maxW) => {
+    meas.font = font;
+    const words = String(text == null ? '' : text).split(/\s+/).filter(Boolean);
+    if (!words.length) return [''];
+    const lines = []; let cur = words[0];
+    for (let i = 1; i < words.length; i++) {
+      if (meas.measureText(cur + ' ' + words[i]).width <= maxW) cur += ' ' + words[i];
+      else { lines.push(cur); cur = words[i]; }
     }
-    lines.forEach((ln, i) => {
-      ctx.font = `${ln.b ? '700' : '400'} ${ln.big ? 20 : ln.small ? 13 : 15}px system-ui, sans-serif`;
-      ctx.fillText(ln.t, pad, pad + logoH + i * lh);
+    lines.push(cur);
+    return lines;
+  };
+  const F = {
+    school: '800 24px system-ui, sans-serif',
+    contact: '400 14px system-ui, sans-serif',
+    title: '800 19px system-ui, sans-serif',
+    sub: '400 14px system-ui, sans-serif',
+    label: '400 16px system-ui, sans-serif',
+    value: '700 16px system-ui, sans-serif',
+    section: '800 13px system-ui, sans-serif',
+    note: '400 13px system-ui, sans-serif',
+    total: '800 20px system-ui, sans-serif',
+    footer: '400 14px system-ui, sans-serif',
+  };
+  const render = (logoImg) => {
+    // ---- hitung tinggi ----
+    let y = pad;
+    const logoH = logoImg ? 64 : 0;
+    y += logoH + (logoImg ? 10 : 0);
+    const schoolLines = wrap(doc.schoolName, F.school, innerW);
+    y += schoolLines.length * 30;
+    const contactLines = doc.contact ? wrap(doc.contact, F.contact, innerW) : [];
+    y += contactLines.length * 20;
+    y += 16; // garis ganda
+    y += 28; // judul
+    y += 24; // subjudul
+    const laid = doc.rows.map(r => {
+      if (r.section) return { r, h: 34 };
+      if (r.note) { const ls = wrap(r.note, F.note, innerW); return { r, ls, h: ls.length * 19 + 8 }; }
+      if (r.total) return { r, h: 46 };
+      const ll = wrap(r.label, F.label, innerW * 0.52);
+      const vl = wrap(r.value, F.value, innerW * 0.44);
+      return { r, ll, vl, h: Math.max(ll.length, vl.length) * 22 + 14 };
     });
+    y += laid.reduce((a, x) => a + x.h, 0);
+    y += 18 + 22 + pad; // garis kaki + footer + pad bawah
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = Math.ceil(y);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, canvas.height);
+    ctx.textBaseline = 'top';
+    const ink = '#141a38', mut = '#6b7194', line = '#d9d6ee', accent = '#6d5df6';
+    let cy = pad;
+    if (logoImg) {
+      const h = 64, w = Math.min(300, Math.max(1, Math.round(logoImg.width * h / logoImg.height)));
+      const hh = Math.round(h * w / Math.max(1, Math.round(logoImg.width * h / logoImg.height)));
+      ctx.drawImage(logoImg, (W - w) / 2, cy + (64 - hh) / 2, w, hh);
+      cy += logoH + 10;
+    }
+    ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.font = F.school;
+    schoolLines.forEach(l => { ctx.fillText(l, W / 2, cy); cy += 30; });
+    ctx.fillStyle = mut; ctx.font = F.contact;
+    contactLines.forEach(l => { ctx.fillText(l, W / 2, cy); cy += 20; });
+    cy += 8;
+    ctx.strokeStyle = accent; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(pad, cy); ctx.lineTo(W - pad, cy); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad, cy + 5); ctx.lineTo(W - pad, cy + 5); ctx.stroke();
+    cy += 16;
+    ctx.fillStyle = ink; ctx.font = F.title;
+    try { ctx.letterSpacing = '3px'; } catch { /* abaikan */ }
+    ctx.fillText(doc.title.toUpperCase(), W / 2, cy);
+    try { ctx.letterSpacing = '0px'; } catch { /* abaikan */ }
+    cy += 28;
+    ctx.fillStyle = mut; ctx.font = F.sub;
+    ctx.fillText(doc.subtitle, W / 2, cy);
+    cy += 24;
+    const dashed = (yy) => {
+      ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(pad, yy); ctx.lineTo(W - pad, yy); ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    laid.forEach(({ r, ll, vl, ls, h }) => {
+      if (r.section) {
+        ctx.textAlign = 'left'; ctx.fillStyle = '#5a48e0'; ctx.font = F.section;
+        ctx.fillText(r.section.toUpperCase(), pad, cy + 12);
+        ctx.strokeStyle = line; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(pad, cy + 32); ctx.lineTo(W - pad, cy + 32); ctx.stroke();
+      } else if (r.note) {
+        ctx.textAlign = 'left'; ctx.fillStyle = mut; ctx.font = F.note;
+        ls.forEach((l, i) => ctx.fillText(l, pad, cy + 2 + i * 19));
+        dashed(cy + h - 4);
+      } else if (r.total) {
+        ctx.strokeStyle = accent; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(pad, cy + 6); ctx.lineTo(W - pad, cy + 6); ctx.stroke();
+        ctx.font = F.total; ctx.fillStyle = ink;
+        ctx.textAlign = 'left'; ctx.fillText(r.label, pad, cy + 16);
+        ctx.textAlign = 'right'; ctx.fillText(r.value, W - pad, cy + 16);
+      } else {
+        ctx.font = F.label; ctx.fillStyle = mut; ctx.textAlign = 'left';
+        ll.forEach((l, i) => ctx.fillText(l, pad, cy + 7 + i * 22));
+        ctx.font = F.value; ctx.fillStyle = ink; ctx.textAlign = 'right';
+        vl.forEach((l, i) => ctx.fillText(l, W - pad, cy + 7 + i * 22));
+        dashed(cy + h - 4);
+      }
+      cy += h;
+    });
+    cy += 10;
+    dashed(cy);
+    ctx.textAlign = 'center'; ctx.fillStyle = mut; ctx.font = F.footer;
+    ctx.fillText(doc.footer || '', W / 2, cy + 12);
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
     a.download = filename;
     a.click();
   };
-  if (logo) {
+  if (doc.logo) {
     const img = new Image();
-    img.onload = () => draw(img);
-    img.onerror = () => draw(null);
-    img.src = logo;
-  } else draw(null);
+    img.onload = () => render(img);
+    img.onerror = () => render(null);
+    img.src = doc.logo;
+  } else render(null);
 }
 // Form ubah pembayaran (popup, seperti aplikasi asli; di tab Riwayat):
 // kelas divalidasi server terhadap pendaftaran murid; nomor kwitansi tidak berubah.
@@ -2368,27 +2469,27 @@ async function showSlipDetail(id) {
   const groups = groupSlipStudents(d.students);
   const waMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName} menerima ${rp(d.slipAmount)}. Sisa gaji ${rp(d.remaining)}. — ${d.schoolName}`;
   const waDetailMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}\nRincian per kelas:\n${groups.map(g => `• ${g.class} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)} = ${rp(g.teacherAmount * g.items.length)}`).join('\n')}\nDasar tagihan ${rp(d.basis)} · Gaji guru ${rp(d.salary)} · Bagian sekolah ${rp(d.schoolShare)}\nTotal diterima (slip ini) ${rp(d.slipAmount)} · Sisa gaji ${rp(d.remaining)} — ${d.schoolName}`;
-  body.innerHTML = `<div class="receipt" id="slipDoc">
-    <div class="center"><img src="${d.logo || 'logo.svg?v=11'}" alt="Logo sekolah" style="height:64px"><h2 style="margin-top:6px">${esc(d.schoolName)}</h2><p class="muted">${esc(d.schoolAddress || '')}</p></div>
-    <h2 style="margin-top:10px">Slip Gaji</h2>
+  body.innerHTML = `<div class="receipt doc" id="slipDoc" style="max-width:560px">
+    ${docHeaderHTML(d.logo, d.schoolName, docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail), 'Slip Gaji', `${slip.slipNo} · Periode ${d.period}`)}
     <div class="kv"><span>No. Slip</span><b>${slip.slipNo}</b></div>
     <div class="kv"><span>Periode</span><b>${d.period}</b></div>
     <div class="kv"><span>Penerima</span><b>${esc(d.teacherName)}${d.nig ? ` (${d.nig})` : ''}</b></div>
     <div class="kv"><span>Metode</span><b>${slip.method}</b></div>
     <div class="kv"><span>Tanggal bayar</span><b>${slip.payDate}</b></div>
     ${(slip.transferFee || 0) > 0 ? `<div class="kv noprint"><span>Biaya admin / bunga (Rekening)</span><b>${rp(slip.transferFee)}</b></div>` : ''}
-    <h4 style="margin-top:12px">Rincian per kelas</h4>
-    ${groups.length ? groups.map((g, gi) => `<div class="kv"><span>${esc(g.class)} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)}</span><b>${rp(g.teacherAmount * g.items.length)}</b></div><div class="muted" style="font-size:12px">Tarif ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}${g.shareNote ? ` · ${esc(g.shareNote)}` : ''}</div><div style="margin:4px 0 8px"><button class="btn ghost small noprint" data-slipgrp="${gi}" data-count="${g.items.length}">Lihat rincian (${g.items.length} murid)</button></div><div id="slipGrp${gi}" style="display:none">${g.items.map(s => `<div class="kv"><span>${esc(s.studentName)} · ${s.class} · ${TYPES[s.type] || s.type}</span><b>${rp(s.teacherAmount)}</b></div><div class="muted" style="font-size:12px">Tarif ${rp(s.tariff)} · bagian guru ${rp(s.teacherAmount)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${esc(s.shareNote)}` : ''}</div>`).join('')}</div>`).join('') : '<p class="muted">Tidak ada rincian murid (gaji admin).</p>'}
+    <div class="doc-sec">Rincian per kelas</div>
+    ${groups.length ? groups.map((g, gi) => `<div class="kv"><span>${esc(g.class)} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)}</span><b>${rp(g.teacherAmount * g.items.length)}</b></div><div class="doc-note">Tarif ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}${g.shareNote ? ` · ${esc(g.shareNote)}` : ''}</div><div style="margin:4px 0 8px"><button class="btn ghost small noprint" data-slipgrp="${gi}" data-count="${g.items.length}">Lihat rincian (${g.items.length} murid)</button></div><div id="slipGrp${gi}" style="display:none">${g.items.map(s => `<div class="kv"><span>${esc(s.studentName)} · ${s.class} · ${TYPES[s.type] || s.type}</span><b>${rp(s.teacherAmount)}</b></div><div class="doc-note">Tarif ${rp(s.tariff)} · bagian guru ${rp(s.teacherAmount)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${esc(s.shareNote)}` : ''}</div>`).join('')}</div>`).join('') : '<p class="muted">Tidak ada rincian murid (gaji admin).</p>'}
     <div class="kv" style="margin-top:8px"><span>Dasar tagihan</span><b>${rp(d.basis)}</b></div>
     <div class="kv"><span>Gaji guru</span><b>${rp(d.salary)}</b></div>
     <div class="kv"><span>Bagian sekolah</span><b>${rp(d.schoolShare)}</b></div>
-    <h4 style="margin-top:12px">Potongan</h4>
+    <div class="doc-sec">Potongan</div>
     <div class="kv"><span>Sudah diterima lewat murid</span><b>− ${rp(d.viaReceived)}</b></div>
     <div class="kv"><span>Potongan bagian SMC</span><b>− ${rp(d.smcDeduction)}</b></div>
     <div class="kv"><span>Slip lain bulan yang sama</span><b>− ${rp(d.otherSlipsTotal)}</b></div>
-    <div class="kv total"><span>Total diterima (slip ini)</span><b>${rp(d.slipAmount)}</b></div>
+    <div class="doc-total"><span>Total diterima (slip ini)</span><b>${rp(d.slipAmount)}</b></div>
     <div class="kv"><span>Total diterima (semua slip)</span><b>${rp(d.totalReceived)}</b></div>
-    <div class="kv total"><span>Sisa gaji</span><b>${rp(d.remaining)}</b></div>
+    <div class="doc-total"><span>Sisa gaji</span><b>${rp(d.remaining)}</b></div>
+    <div class="doc-foot">Terima kasih atas kerja samanya.</div>
     <div style="text-align:center;margin-top:14px" class="noprint">
       <button class="btn" id="slipPrint">Cetak / Simpan PDF</button>
       <button class="btn ghost" id="slipPng">Unduh PNG</button>
@@ -2411,38 +2512,44 @@ async function showSlipDetail(id) {
   if (xlsxBtn) xlsxBtn.onclick = () => downloadFile(`/api/slips/${slip.id}/detail.xlsx`, `rincian-${slip.slipNo}.xlsx`);
   body.querySelector('#slipClose').onclick = () => closeModal();
 }
-// Gambar slip gaji ke canvas putih lalu unduh sebagai PNG.
+// Gambar slip gaji ke PNG berbentuk nota rapi (sama seperti popup).
+// Biaya admin/bunga TIDAK ikut (aturan noprint yang sudah ada).
 function drawSlipPNG(d, slip) {
-  const lines = [];
-  lines.push({ t: d.schoolName, b: true, big: true });
-  if (d.schoolAddress) lines.push({ t: d.schoolAddress });
-  lines.push({ t: '' });
-  lines.push({ t: 'Slip Gaji', b: true, big: true });
-  lines.push({ t: `No. Slip: ${slip.slipNo}` });
-  lines.push({ t: `Periode: ${d.period}` });
-  lines.push({ t: `Penerima: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}` });
-  lines.push({ t: `Metode: ${slip.method} · Tanggal bayar: ${slip.payDate}` });
-  lines.push({ t: '' });
-  lines.push({ t: 'Rincian per kelas:', b: true });
+  const rows = [
+    { label: 'No. Slip', value: slip.slipNo },
+    { label: 'Periode', value: d.period },
+    { label: 'Penerima', value: d.teacherName + (d.nig ? ` (${d.nig})` : '') },
+    { label: 'Metode', value: slip.method },
+    { label: 'Tanggal bayar', value: slip.payDate },
+    { section: 'Rincian per kelas' },
+  ];
   const pgroups = groupSlipStudents(d.students);
   if (pgroups.length) {
     pgroups.forEach(g => {
-      lines.push({ t: `${g.class} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)} = ${rp(g.teacherAmount * g.items.length)}` });
-      lines.push({ t: `  Tarif ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}${g.shareNote ? ` · ${g.shareNote}` : ''}`, small: true });
+      rows.push({ label: `${g.class} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)}`, value: rp(g.teacherAmount * g.items.length) });
+      rows.push({ note: `Tarif ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}${g.shareNote ? ` · ${g.shareNote}` : ''}` });
     });
-  } else lines.push({ t: 'Tidak ada rincian murid (gaji admin).' });
-  lines.push({ t: '' });
-  lines.push({ t: `Dasar tagihan: ${rp(d.basis)}` });
-  lines.push({ t: `Gaji guru: ${rp(d.salary)}` });
-  lines.push({ t: `Bagian sekolah: ${rp(d.schoolShare)}` });
-  lines.push({ t: 'Potongan:', b: true });
-  lines.push({ t: `Sudah diterima lewat murid: - ${rp(d.viaReceived)}` });
-  lines.push({ t: `Potongan bagian SMC: - ${rp(d.smcDeduction)}` });
-  lines.push({ t: `Slip lain bulan yang sama: - ${rp(d.otherSlipsTotal)}` });
-  lines.push({ t: `Total diterima (slip ini): ${rp(d.slipAmount)}`, b: true });
-  lines.push({ t: `Total diterima (semua slip): ${rp(d.totalReceived)}` });
-  lines.push({ t: `Sisa gaji: ${rp(d.remaining)}`, b: true });
-  drawDocPNG(d.logo || 'logo.svg?v=11', lines, `slip-${slip.slipNo}.png`);
+  } else rows.push({ note: 'Tidak ada rincian murid (gaji admin).' });
+  rows.push(
+    { label: 'Dasar tagihan', value: rp(d.basis) },
+    { label: 'Gaji guru', value: rp(d.salary) },
+    { label: 'Bagian sekolah', value: rp(d.schoolShare) },
+    { section: 'Potongan' },
+    { label: 'Sudah diterima lewat murid', value: '− ' + rp(d.viaReceived) },
+    { label: 'Potongan bagian SMC', value: '− ' + rp(d.smcDeduction) },
+    { label: 'Slip lain bulan yang sama', value: '− ' + rp(d.otherSlipsTotal) },
+    { total: true, label: 'Total diterima (slip ini)', value: rp(d.slipAmount) },
+    { label: 'Total diterima (semua slip)', value: rp(d.totalReceived) },
+    { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
+  );
+  drawDocPNG({
+    logo: d.logo || 'logo.svg?v=12',
+    schoolName: d.schoolName,
+    contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
+    title: 'Slip Gaji',
+    subtitle: `${slip.slipNo} · Periode ${d.period}`,
+    rows, footer: 'Terima kasih atas kerja samanya.',
+  }, `slip-${slip.slipNo}.png`);
 }
 
 // ---------- Broadcast ----------
@@ -3385,11 +3492,20 @@ function renderPengTabAkun(body) {
       <div class="kv"><span>No WA resmi</span><b>${esc(st.whatsapp || '-')}</b></div>
       <div style="margin-top:12px"><button class="btn" id="setEditBtn">Ubah</button></div>
     </div>
-    <div class="card"><h3>Logo Sekolah</h3>
-      <p class="muted">Logo tampil di halaman masuk, kepala sidebar, Bukti Pembayaran, dan Slip Gaji. Bila tidak ada logo kustom, dipakai logo bawaan.</p>
-      <div style="text-align:center;margin:10px 0"><img id="logoPrev" src="${logoSrc()}" alt="Logo sekolah" style="height:80px;max-width:240px"></div>
+    <div class="card"><h3>Logo Web</h3>
+      <p class="muted">Logo tampilan web: kepala sidebar, bar atas HP, dan halaman masuk. Mengubah logo ini tidak mengubah logo di dokumen. Bila tidak ada logo kustom, dipakai logo ungu bawaan.</p>
+      <p class="muted">Ukuran disarankan: gambar kotak (persegi) 512 × 512 piksel, format PNG, supaya tampil rapi seperti logo bawaan. Gambar yang tidak persegi tetap ditampilkan proporsional.</p>
+      <div style="text-align:center;margin:10px 0"><img id="logoWebPrev" src="${logoSrc()}" alt="Logo web" style="height:80px;max-width:240px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn" id="logoEditBtn">Ubah Logo</button>
+        <button class="btn" id="logoWebEditBtn">Ubah Logo Web</button>
+      </div>
+    </div>
+    <div class="card"><h3>Logo Dokumen</h3>
+      <p class="muted">Logo untuk dokumen: nota/Bukti Pembayaran, Slip Gaji, dan dokumen lain yang menampilkan logo. Mengubah logo ini tidak mengubah logo web. Bila tidak ada logo kustom, dokumen memakai logo ungu bawaan.</p>
+      <p class="muted">Ukuran disarankan: PNG transparan selebar ±600 piksel; bentuknya boleh memanjang (tidak harus kotak), misalnya logo tulisan sekolah.</p>
+      <div style="text-align:center;margin:10px 0"><img id="logoDocPrev" src="${docLogoSrc()}" alt="Logo dokumen" style="height:80px;max-width:240px"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="logoDocEditBtn">Ubah Logo Dokumen</button>
       </div>
     </div>
     <div class="card"><h3>Ruangan</h3>
@@ -3440,11 +3556,22 @@ function renderPengTabAkun(body) {
       renderPengTab();
     };
   };
-  // ---- Logo (popup): pemilih file + pratinjau + hapus logo ----
-  $('#logoEditBtn').onclick = () => {
-    const mbody = openModal(`<h3>Ubah Logo Sekolah</h3>
-      <p class="muted">Logo tampil di halaman masuk, kepala sidebar, Bukti Pembayaran, dan Slip Gaji. Format JPG, PNG, WEBP, atau GIF (diperkecil otomatis).</p>
-      <div style="text-align:center;margin:10px 0"><img id="logoPrevM" src="${logoSrc()}" alt="Logo sekolah saat ini" style="height:80px;max-width:240px"></div>
+  // ---- Logo Web & Logo Dokumen (popup): pemilih file + pratinjau + hapus ----
+  // Dua pengaturan terpisah: 'web' mengubah sidebar/topbar/login saja,
+  // 'dokumen' mengubah nota/Bukti Pembayaran & Slip Gaji saja.
+  const openLogoModal = (kind) => {
+    const isWeb = kind === 'web';
+    const title = isWeb ? 'Ubah Logo Web' : 'Ubah Logo Dokumen';
+    const desc = isWeb
+      ? 'Logo ini tampil di kepala sidebar, bar atas HP, dan halaman masuk. Logo di dokumen (nota/Bukti Pembayaran, Slip Gaji) tidak ikut berubah. Disarankan gambar kotak (persegi) 512 × 512 piksel format PNG supaya rapi seperti logo bawaan; format JPG, WEBP, atau GIF juga bisa (diperkecil otomatis).'
+      : 'Logo ini tampil di nota/Bukti Pembayaran, Slip Gaji, dan dokumen lain. Logo web (sidebar, bar atas HP, halaman masuk) tidak ikut berubah. Disarankan PNG transparan selebar ±600 piksel, boleh memanjang; format JPG, WEBP, atau GIF juga bisa (diperkecil otomatis).';
+    const endpoint = isWeb ? '/api/settings/logo' : '/api/settings/logo-dokumen';
+    const field = isWeb ? 'logo' : 'logoDokumen';
+    const pagePrevId = isWeb ? '#logoWebPrev' : '#logoDocPrev';
+    const curSrc = isWeb ? logoSrc() : docLogoSrc();
+    const mbody = openModal(`<h3>${title}</h3>
+      <p class="muted">${desc}</p>
+      <div style="text-align:center;margin:10px 0"><img id="logoPrevM" src="${curSrc}" alt="Logo saat ini" style="height:80px;max-width:240px"></div>
       <label>Pilih file logo baru</label>
       <input type="file" id="logoFile" accept="image/jpeg,image/png,image/webp,image/gif">
       <div id="logoMsg"></div>
@@ -3453,6 +3580,12 @@ function renderPengTabAkun(body) {
         <button class="btn ghost" id="logoClose">Tutup</button>
       </div>`);
     const msgEl = () => mbody.querySelector('#logoMsg');
+    const setPreviews = (src) => {
+      const prev = mbody.querySelector('#logoPrevM');
+      if (prev) prev.src = src;
+      const pagePrev = $(pagePrevId);
+      if (pagePrev) pagePrev.src = src;
+    };
     mbody.querySelector('#logoClose').onclick = () => closeModal();
     mbody.querySelector('#logoFile').onchange = async (e) => {
       const file = e.target.files && e.target.files[0];
@@ -3463,32 +3596,29 @@ function renderPengTabAkun(body) {
       // Popup sudah ditutup selagi gambar diproses: batalkan, jangan
       // menyentuh elemen yang sudah hilang dan jangan mengunggah.
       if (!mbody.isConnected) return;
-      const j = await api('/api/settings/logo', 'POST', { logo: dataUrl });
+      const j = await api(endpoint, 'POST', { logo: dataUrl });
       if (!mbody.isConnected) return;
       if (!j.ok) { errBox(msgEl(), j.error); e.target.value = ''; return; }
-      S.settings.logo = j.logo;
-      const prev = mbody.querySelector('#logoPrevM');
-      if (prev) prev.src = j.logo;
-      const pagePrev = $('#logoPrev');
-      if (pagePrev) pagePrev.src = j.logo;
-      renderSidebar();
-      okBox(msgEl(), 'Logo disimpan.');
+      const saved = isWeb ? j.logo : j.logoDokumen;
+      S.settings[field] = saved;
+      setPreviews(saved);
+      if (isWeb) renderSidebar();
+      okBox(msgEl(), isWeb ? 'Logo web disimpan.' : 'Logo dokumen disimpan.');
       e.target.value = '';
     };
     mbody.querySelector('#logoDel').onclick = async () => {
-      if (!confirm('Hapus logo kustom dan kembali ke logo bawaan?')) return;
-      const j = await api('/api/settings/logo', 'DELETE');
+      if (!confirm(isWeb ? 'Hapus logo web kustom dan kembali ke logo ungu bawaan?' : 'Hapus logo dokumen kustom dan kembali ke logo ungu bawaan?')) return;
+      const j = await api(endpoint, 'DELETE');
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
-      S.settings.logo = null;
-      const prev = mbody.querySelector('#logoPrevM');
-      if (prev) prev.src = 'logo.svg?v=11';
-      const pagePrev = $('#logoPrev');
-      if (pagePrev) pagePrev.src = 'logo.svg?v=11';
-      renderSidebar();
-      okBox(msgEl(), 'Logo dihapus, kembali ke logo bawaan.');
+      S.settings[field] = null;
+      setPreviews('logo.svg?v=12');
+      if (isWeb) renderSidebar();
+      okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo ungu bawaan.' : 'Logo dokumen dihapus, kembali ke logo ungu bawaan.');
     };
   };
+  $('#logoWebEditBtn').onclick = () => openLogoModal('web');
+  $('#logoDocEditBtn').onclick = () => openLogoModal('dokumen');
   // ---- Ruangan ----
   const drawRooms = () => {
     const rooms = (S.settings && S.settings.rooms) || [];
@@ -3882,7 +4012,7 @@ function renderPengTabOwner(body) {
 // Tampilkan formulir masuk SEGERA — jangan tunggu jawaban /api/me dulu.
 // Sesi diperiksa di latar belakang; bila masih berlaku, langsung masuk app.
 showLogin();
-// Logo kustom (bila ada) tampil di halaman masuk sebelum login.
+// Logo web kustom (bila ada) tampil di halaman masuk sebelum login.
 (async () => {
   try {
     const r = await fetch('/api/public/logo');
