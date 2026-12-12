@@ -135,13 +135,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo.svg
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo.svg?v=12';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo.svg?v=12';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo.svg?v=13';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo.svg?v=13';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo.svg?v=12'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo.svg?v=13'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -155,7 +155,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo.svg?v=12';
+  if (li && S.settings) li.src = S.settings.logo || 'logo.svg?v=13';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -2213,7 +2213,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo.svg?v=12',
+    logo: school.logoDokumen || 'logo.svg?v=13',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2543,7 +2543,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo.svg?v=12',
+    logo: d.logo || 'logo.svg?v=13',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -3196,7 +3196,7 @@ async function renderKeuangan() {
 // Satu panggilan /api/monthly-report untuk semua 9 bagian halaman ini.
 async function renderLaporanBulanan() {
   const m = $('#main');
-  m.innerHTML = `<h2>Laporan Bulanan</h2>
+  m.innerHTML = `<h2 class="noprint">Laporan Bulanan</h2>
     <div class="card noprint"><div class="row" style="align-items:flex-end"><div style="flex:1;min-width:160px">${monthPicker()}</div><div style="flex:0 0 auto"><button class="btn" id="lapXlsxBtn">Unduh Excel</button> <button class="btn" id="lapCsvBtn">Unduh CSV</button> <button class="btn" id="lapPrintBtn">Cetak</button></div></div></div>
     <div id="lapBox"><div class="skel">Memuat laporan bulanan…</div></div>`;
   $('#lapXlsxBtn').onclick = () => downloadFile(`/api/laporan-bulanan?month=${S.month}&format=xlsx`, `laporan-bulanan-${S.month}.xlsx`);
@@ -3213,7 +3213,12 @@ async function renderLaporanBulanan() {
     const maxInOut = Math.max(f.incomeTotal, f.expenseTotal, 0);
     const maxCat = Math.max(0, ...j.expenseByCategory.map(c => c.amount));
     const att = [['Hadir', a.Hadir], ['Izin', a.Izin], ['Sakit', a.Sakit], ['Alpa', a.Alpa], ['Libur', a.Libur]];
+    // Kepala laporan khusus cetak (tidak tampil di layar): logo dokumen +
+    // nama/alamat/kontak sekolah di tengah, garis ganda, judul + periode —
+    // sewajarnya dokumen laporan, sama seperti kepala nota/slip.
+    const st = S.settings || {};
     $('#lapBox').innerHTML = `
+    <div class="print-only">${docHeaderHTML(docLogoSrc(), st.schoolName || 'Synonym Music Course', docContact(st.address, st.whatsapp, st.email), 'Laporan Bulanan', 'Periode ' + S.month)}</div>
     <div class="card"><h3>Ringkasan Keuangan (${S.month})</h3>
       <div class="grid g3">
         <div class="card"><div class="muted">Pemasukan</div><div class="big">${rp(f.incomeTotal)}</div></div>
@@ -3612,7 +3617,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews('logo.svg?v=12');
+      setPreviews('logo.svg?v=13');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo ungu bawaan.' : 'Logo dokumen dihapus, kembali ke logo ungu bawaan.');
     };

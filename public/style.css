@@ -181,7 +181,17 @@ th{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;le
 .doc-note{font-size:12px;color:var(--mut);padding:2px 2px 6px;border-bottom:1px dashed var(--line)}
 .doc-foot{border-top:1px dashed var(--line);margin-top:16px;padding-top:12px;text-align:center;font-size:13px;color:var(--mut)}
 @media(max-width:480px){.doc{padding:20px 16px 18px}.doc-school{font-size:18px}}
-@media print{.doc{border:0;max-width:640px}.doc-rule,.doc-total{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+@media print{.doc{border:0;max-width:640px;padding:8px 16px}.doc-head img{height:54px}.doc .kv{padding:6px 2px}.doc-rule,.doc-total{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+/* Kepala dokumen khusus cetak (mis. Laporan Bulanan): sembunyi di layar. */
+.print-only{display:none}
+@page{margin:14mm 12mm}
+@media print{
+  .print-only{display:block;margin-bottom:14px}
+  .card{background:#fff!important;box-shadow:none;break-inside:auto}
+  table{min-width:0}
+  tr{break-inside:avoid}
+  h3,h4{break-after:avoid}
+}
 /* tabs */
 .tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
 .tabs button{border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;color:var(--mut)}
