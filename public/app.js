@@ -135,13 +135,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=15';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=15';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=16';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=16';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=15'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=16'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -155,7 +155,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=15';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=16';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -2213,7 +2213,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo-dokumen.svg?v=15',
+    logo: school.logoDokumen || 'logo-dokumen.svg?v=16',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2543,7 +2543,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo-dokumen.svg?v=15',
+    logo: d.logo || 'logo-dokumen.svg?v=16',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -3237,20 +3237,20 @@ async function renderLaporanBulanan() {
       ${j.expenseByCategory.length ? j.expenseByCategory.map(c => bar(c.category, c.amount, maxCat, c.count + ' pengeluaran')).join('') : '<p class="muted">Tidak ada pengeluaran bulan ini.</p>'}
     </div>
     <div class="card"><h3>Pemasukan per Kelas</h3>
-      ${j.incomeByClass.length ? `<table class="rtable"><tr><th>Kelas</th><th>Jumlah Pembayaran</th><th>Nominal</th></tr>${j.incomeByClass.map(r => `<tr><td data-label="Kelas">${esc(r.class)}</td><td data-label="Jumlah Pembayaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</table><div class="kv" style="margin-top:8px"><span>Total pemasukan masuk kas</span><b>${rp(f.incomeTotal)}</b></div>` : '<p class="muted">Tidak ada pemasukan bulan ini.</p>'}
+      ${j.incomeByClass.length ? `<table class="rtable"><thead><tr><th>Kelas</th><th>Jumlah Pembayaran</th><th>Nominal</th></tr></thead><tbody>${j.incomeByClass.map(r => `<tr><td data-label="Kelas">${esc(r.class)}</td><td data-label="Jumlah Pembayaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</tbody></table><div class="kv" style="margin-top:8px"><span>Total pemasukan masuk kas</span><b>${rp(f.incomeTotal)}</b></div>` : '<p class="muted">Tidak ada pemasukan bulan ini.</p>'}
       ${f.viaTeacherTotal ? `<p class="muted" style="margin-top:8px">Di luar total di atas: ${rp(f.viaTeacherTotal)} dari ${f.viaTeacherCount} pembayaran lewat guru masih dipegang guru (tidak masuk kas).</p>` : ''}
     </div>
     <div class="card"><h3>Pemasukan per Metode</h3>
-      ${j.incomeByMethod.length ? `<table class="rtable"><tr><th>Metode</th><th>Jumlah Pembayaran</th><th>Nominal</th></tr>${j.incomeByMethod.map(r => `<tr><td data-label="Metode">${esc(r.label)}</td><td data-label="Jumlah Pembayaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</table><div class="kv" style="margin-top:8px"><span>Total pemasukan masuk kas</span><b>${rp(f.incomeTotal)}</b></div>` : '<p class="muted">Tidak ada pemasukan bulan ini.</p>'}
+      ${j.incomeByMethod.length ? `<table class="rtable"><thead><tr><th>Metode</th><th>Jumlah Pembayaran</th><th>Nominal</th></tr></thead><tbody>${j.incomeByMethod.map(r => `<tr><td data-label="Metode">${esc(r.label)}</td><td data-label="Jumlah Pembayaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</tbody></table><div class="kv" style="margin-top:8px"><span>Total pemasukan masuk kas</span><b>${rp(f.incomeTotal)}</b></div>` : '<p class="muted">Tidak ada pemasukan bulan ini.</p>'}
     </div>
     <div class="card"><h3>Pengeluaran per Kategori</h3>
-      ${j.expenseByCategory.length ? `<table class="rtable"><tr><th>Kategori</th><th>Jumlah Pengeluaran</th><th>Nominal</th></tr>${j.expenseByCategory.map(r => `<tr><td data-label="Kategori">${esc(r.category)}</td><td data-label="Jumlah Pengeluaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</table><div class="kv" style="margin-top:8px"><span>Total pengeluaran</span><b>${rp(f.expenseTotal)}</b></div>` : '<p class="muted">Tidak ada pengeluaran bulan ini.</p>'}
+      ${j.expenseByCategory.length ? `<table class="rtable"><thead><tr><th>Kategori</th><th>Jumlah Pengeluaran</th><th>Nominal</th></tr></thead><tbody>${j.expenseByCategory.map(r => `<tr><td data-label="Kategori">${esc(r.category)}</td><td data-label="Jumlah Pengeluaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</tbody></table><div class="kv" style="margin-top:8px"><span>Total pengeluaran</span><b>${rp(f.expenseTotal)}</b></div>` : '<p class="muted">Tidak ada pengeluaran bulan ini.</p>'}
     </div>
     <div class="card"><h3>Murid</h3>
       <h4>Murid baru bulan ini (${j.students.newStudents.length})</h4>
       ${j.students.newStudents.length ? j.students.newStudents.map(s => `<div class="kv"><span>${esc(s.name)} (${esc(s.nim)}) · ${esc(s.classes.join(', '))}</span><b style="white-space:nowrap">Baru</b></div>`).join('') : '<p class="muted">Tidak ada murid baru bulan ini.</p>'}
       <h4 style="margin-top:14px">Murid aktif per kelas (${j.students.activeCount} murid aktif)</h4>
-      ${j.students.activeByClass.length ? `<table class="rtable"><tr><th>Kelas</th><th>Murid Aktif</th></tr>${j.students.activeByClass.map(r => `<tr><td data-label="Kelas">${esc(r.class)}</td><td data-label="Murid Aktif">${r.count}</td></tr>`).join('')}</table>` : '<p class="muted">Tidak ada murid aktif.</p>'}
+      ${j.students.activeByClass.length ? `<table class="rtable"><thead><tr><th>Kelas</th><th>Murid Aktif</th></tr></thead><tbody>${j.students.activeByClass.map(r => `<tr><td data-label="Kelas">${esc(r.class)}</td><td data-label="Murid Aktif">${r.count}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Tidak ada murid aktif.</p>'}
       <h4 style="margin-top:14px">Murid nonaktif saat ini (${j.students.inactive.length})</h4>
       ${j.students.inactive.length ? j.students.inactive.map(s => `<div class="kv"><span>${esc(s.name)} (${esc(s.nim)})${s.classes.length ? ' · ' + esc(s.classes.join(', ')) : ''}</span><b style="white-space:nowrap">Nonaktif</b></div>`).join('') : '<p class="muted">Tidak ada murid nonaktif.</p>'}
       <p class="muted" style="margin-top:8px">${esc(j.students.inactiveNote)}</p>
@@ -3617,7 +3617,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews(isWeb ? 'logo-web.svg?v=15' : 'logo-dokumen.svg?v=15');
+      setPreviews(isWeb ? 'logo-web.svg?v=16' : 'logo-dokumen.svg?v=16');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo SMC navy bawaan.');
     };

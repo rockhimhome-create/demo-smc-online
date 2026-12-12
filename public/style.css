@@ -186,11 +186,26 @@ th{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;le
 .print-only{display:none}
 @page{margin:14mm 12mm}
 @media print{
-  .print-only{display:block;margin-bottom:14px}
+  .print-only{display:block;margin-bottom:14px;break-inside:avoid;break-after:avoid}
   .card{background:#fff!important;box-shadow:none;break-inside:auto}
   table{min-width:0}
+  thead{display:table-header-group}
   tr{break-inside:avoid}
-  h3,h4{break-after:avoid}
+  h3,h4{break-after:avoid;break-inside:avoid}
+  /* Laporan Bulanan: kartu bagian tidak terpotong di batas halaman —
+     kartu yang muat satu halaman pindah utuh ke halaman berikutnya;
+     kartu yang lebih panjang dari satu halaman tetap terpotong, tapi
+     di antara baris (baris .kv/bar/tabel tidak terbelah). */
+  #lapBox>.card{break-inside:avoid;padding:14px 16px;margin-bottom:10px}
+  #lapBox .grid>.card{break-inside:avoid}
+  #lapBox .kv,#lapBox .bar-row{break-inside:avoid}
+  /* Dokumen nota/slip: baris dan total tidak terbelah antarhalaman,
+     judul bagian tidak terdampar di dasar halaman. */
+  .doc .kv,.doc .grp-row,.doc-total,.doc-foot{break-inside:avoid}
+  .doc-sec{break-after:avoid;break-inside:avoid}
+  .doc-note,.doc-total{break-before:avoid}
+  #lapBox table+.kv{break-before:avoid}
+  .doc-head{break-inside:avoid;break-after:avoid}
 }
 /* tabs */
 .tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
@@ -234,9 +249,8 @@ th{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;le
   .modal-body{overflow:visible}
   .modal-close{display:none}
   /* Saat slip gaji terbuka: hanya #slipDoc yang tercetak. */
-  body.print-slip *{visibility:hidden}
-  body.print-slip #slipDoc,body.print-slip #slipDoc *{visibility:visible}
-  body.print-slip #slipDoc{position:absolute;left:0;top:0;width:100%;max-width:none;margin:0;border:0}
+  body.print-slip .layout,body.print-slip .demobar,body.print-slip .bottombar{display:none!important}
+  body.print-slip #slipDoc{width:100%;max-width:none;margin:0;border:0}
 }
 
 /* ---- Beranda desain baru (mockup 2026-12-12) ---- */
@@ -402,7 +416,8 @@ html.dark .jbadge.done{background:#262e57;color:#9aa3c7}
 @media(max-width:767px){
   table.rtable,table.rtable tbody,table.rtable td{display:block;width:100%}
   table.rtable{min-width:0!important}
-  table.rtable tr:first-child{display:none}
+  table.rtable tr:first-child:has(>th){display:none}
+  table.rtable thead{display:none}
   /* Isi kartu grid 2 kolom ala kartu statistik, supaya sisi kanan tidak kosong.
      Isian pertama jadi judul selebar kartu, sel aksi juga selebar kartu. */
   table.rtable tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;border:1px solid var(--line);border-radius:16px;margin-bottom:10px;padding:10px 14px;background:var(--card);box-shadow:var(--shadow)}
