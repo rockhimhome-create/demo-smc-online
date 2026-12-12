@@ -521,3 +521,33 @@ fungsi/angka/data tidak berubah (aset `?v=17`).
 - Perbaikan bug lama yang ketemu saat pengujian: Ubah/Hapus jadwal
   manual gagal ("Jadwal tidak ditemukan") karena kunci slot `man-<id>`
   tidak dicocokkan ke id slot; kini awalan `man-` dilepas di server.
+
+## Impor Excel murid dropdown + NIM otomatis (2026-12-13)
+
+Permintaan Oim saat trial pendaftaran awal ±500 murid; demo saja
+(aset `?v=19`).
+
+- Template impor murid dan export murid jadi 25 kolom dengan kolom
+  **No** (nomor urut) di depan; impor mengabaikan kolom No. Template
+  sudah bernomor 1–1.000 dan sheet Petunjuk diperbarui.
+- Kolom pilihan di template bisa **diklik** (data validation dropdown
+  standar Excel/LibreOffice/Google Sheets, baris 2–1001): Jenis
+  Kelamin, Status, Kelas, Guru per kelas (nama guru pengajar kelas itu
+  saat template dibuat), dan Jenis per kelas. Mengetik manual tetap
+  boleh, mis. Kelas multi "Piano, Gitar" atau Guru ditulis NIG; nilai
+  salah dilaporkan server per baris. Dependency langsung baru `jszip`
+  dipakai menulis `showErrorMessage="0"` yang tidak bisa ditulis
+  ExcelJS, supaya isian manual di luar daftar tidak ditolak Excel.
+- Impor hanya mewajibkan **Nama** (dan kolom Nama di file). Kelas,
+  guru, jenis, status, jenis kelamin, HP, dan kolom lain boleh kosong:
+  status kosong = Aktif, jenis kosong = Reguler, murid tanpa kelas
+  tetap dibuat untuk dilengkapi di web. Bila Kelas kosong tetapi kolom
+  Guru/Jenis per kelas terisi, kelasnya disimpulkan dari kolom itu.
+- **NIM kosong** diberi nomor otomatis berurutan dari counter (tidak
+  memakai ulang nomor lama dan tidak menabrak NIM terisi di file).
+  **NIM terisi** dipakai apa adanya; duplikat dengan murid lama atau
+  baris lain ditolak per baris. Counter melewati NIM `SMC-<angka>`
+  terisi terbesar yang berhasil masuk.
+- Kompatibilitas: format lama 24/23/22/16 kolom dan file ringkas
+  (mis. hanya kolom Nama) tetap diterima; export 25 kolom bisa
+  diimpor kembali dengan NIM dipertahankan.

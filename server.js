@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const XLSX = require('xlsx');
 const ExcelJS = require('exceljs');
+const JSZip = require('jszip');
 
 const PORT = parseInt(process.env.PORT || '8092', 10);
 const DIR = __dirname;
@@ -191,13 +192,43 @@ async function buildStyledXlsx(sheets) {
         to: { row: firstHeaderRow, column: colCount },
       };
     }
+    // Dropdown pilihan klik (data validation list standar OOXML, terbaca
+    // Excel/LibreOffice/Google Sheets). allowBlank: kolom boleh kosong.
+    for (const v of sh.validations || []) {
+      if (!v.range || !v.values || !v.values.length) continue;
+      ws.dataValidations.add(v.range, {
+        type: 'list', allowBlank: true,
+        showInputMessage: !!v.prompt,
+        promptTitle: v.promptTitle || undefined,
+        prompt: v.prompt || undefined,
+        formulae: ['"' + v.values.map(x => String(x).replace(/"/g, '""')).join(',') + '"'],
+      });
+    }
     ws.pageSetup = {
       paperSize: 9, orientation: colCount > 6 ? 'landscape' : 'portrait',
       fitToPage: true, fitToWidth: 1, fitToHeight: 0,
     };
     ws.printOptions = { horizontalCentered: true };
   }
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  let buf = Buffer.from(await wb.xlsx.writeBuffer());
+  // ExcelJS tidak bisa menulis showErrorMessage="0"; tanpa itu Excel
+  // menolak isian manual di luar daftar (mis. Kelas "Piano, Gitar" atau
+  // Guru ditulis NIG). Dropdown tetap untuk diklik, mengetik tetap boleh;
+  // nilai yang salah tetap dilaporkan server per baris saat impor.
+  if (sheets.some(sh => (sh.validations || []).length)) {
+    const zip = await JSZip.loadAsync(buf);
+    for (const name of Object.keys(zip.files)) {
+      if (!/^xl\/worksheets\/sheet\d+\.xml$/.test(name)) continue;
+      const xml = await zip.file(name).async('string');
+      if (!xml.includes('<dataValidation')) continue;
+      zip.file(name, xml.replace(/<dataValidation\b([^>]*)>/g, (m, attrs) =>
+        '<dataValidation' + (/showErrorMessage=/.test(attrs)
+          ? attrs.replace(/showErrorMessage="[^"]*"/, 'showErrorMessage="0"')
+          : attrs + ' showErrorMessage="0"') + '>'));
+    }
+    buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  }
+  return buf;
 }
 const schoolTitle = () => (db.settings && db.settings.schoolName) || 'Synonym Music Course';
 // Jenis kelamin murid/guru (opsional, permintaan Oim 2026-12-12):
@@ -1945,15 +1976,16 @@ function syncOwnerLink(teacherId, wantOwner) {
     return send(res, 200, { ok: true, student: st, regFee });
   }
   // Template & ekspor (harus sebelum /api/students/:id).
-  // Format 24 kolom: NIM, Nama, Nama Panggilan, Jenis Kelamin, No HP,
+  // Format 25 kolom: No, NIM, Nama, Nama Panggilan, Jenis Kelamin, No HP,
   // Orang Tua, Alamat, Tanggal Lahir, Tanggal Bergabung, Status, Kelas,
   // Guru Drum, Guru Vokal, Guru Biola, Guru Gitar, Guru Piano, Guru Bass,
   // Jenis Drum, Jenis Vokal, Jenis Biola, Jenis Gitar, Jenis Piano,
-  // Jenis Bass, Catatan. Impor membaca berdasarkan NAMA kolom, jadi file
-  // lama 23/22/16 kolom (tanpa Jenis Kelamin) tetap diterima.
-  const STUDENT_EXPORT_HEADERS = ['NIM', 'Nama', 'Nama Panggilan', 'Jenis Kelamin', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), ...CLASSES.map(c => 'Jenis ' + c), 'Catatan'];
-  const STUDENT_EXPORT_TYPES = STUDENT_EXPORT_HEADERS.map(h => (h === 'Status' || h === 'Jenis Kelamin') ? 'center' : 'text');
-  function studentExportRow(s) {
+  // Jenis Bass, Catatan. Impor membaca berdasarkan NAMA kolom dan
+  // mengabaikan kolom No, jadi format lama 24/23/22/16 kolom tetap diterima.
+  const STUDENT_EXPORT_HEADERS = ['No', 'NIM', 'Nama', 'Nama Panggilan', 'Jenis Kelamin', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), ...CLASSES.map(c => 'Jenis ' + c), 'Catatan'];
+  const STUDENT_EXPORT_TYPES = STUDENT_EXPORT_HEADERS.map(h => h === 'No' ? 'count' : (h === 'Status' || h === 'Jenis Kelamin' || h.startsWith('Tanggal')) ? 'center' : 'text');
+  const STUDENT_EXPORT_WIDTHS = [7, 14, 26, 17, 15, 17, 21, 30, 15, 17, 12, 22, ...CLASSES.map(() => 17), ...CLASSES.map(() => 24), 30];
+  function studentExportRow(s, index) {
     const teacherFor = cls => {
       const e = s.enrollments.find(x => x.class === cls);
       if (!e) return '';
@@ -1965,7 +1997,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       return e.type === 'home_privat_dalam_kota' ? 'Home Privat Dalam Kota' : e.type === 'home_privat_luar_kota' ? 'Home Privat Luar Kota' : 'Reguler';
     };
     return [
-      s.nim, s.name, s.nickname || '', s.gender || '', s.phone || '', s.parent || '', s.address || '',
+      index + 1, s.nim, s.name, s.nickname || '', s.gender || '', s.phone || '', s.parent || '', s.address || '',
       s.birthDate || '', s.joinDate || '', s.active ? 'Aktif' : 'Nonaktif',
       s.enrollments.map(e => e.class).join(', '),
       ...CLASSES.map(teacherFor),
@@ -1976,23 +2008,50 @@ function syncOwnerLink(teacherId, wantOwner) {
   if (p === '/api/students/template') {
     const petunjuk = [
       ['PETUNJUK IMPORT MURID'],
-      ['Isi satu murid per baris pada sheet "Murid". Baris contoh di bawah boleh dihapus.'],
-      ['Kolom Jenis Kelamin: isi Laki-laki atau Perempuan (boleh juga L atau P). Boleh dikosongkan.'],
-      ['Kolom Kelas: pisahkan beberapa kelas dengan koma, mis. "Piano, Gitar".'],
-      ['Kolom Guru Drum / Guru Vokal / dst.: isi NIG (mis. SMC-G001) atau nama guru untuk kelas itu. Boleh dikosongkan bila guru belum dipilih — baris tetap dibuat, guru diisi dari form Murid.'],
-      ['Kolom Jenis per kelas (mis. "Jenis Piano") ikut diterima bila ada: Reguler / Home Privat Dalam Kota / Home Privat Luar Kota. Kosong = Reguler.'],
-      ['Kolom Status: Aktif atau Nonaktif. Kosong = Aktif.'],
-      ['Kolom Tanggal Lahir / Tanggal Bergabung: format YYYY-MM-DD (mis. 2015-06-12).'],
-      ['Kolom NIM dikosongkan saja; NIM dibuat otomatis saat import.'],
+      ['Isi satu murid per baris pada sheet "Murid". Template ini sudah bernomor urut sampai 1.000 baris; dua baris contoh di atas boleh dihapus atau ditimpa.'],
+      ['HANYA kolom Nama yang wajib diisi. Kolom lain boleh dikosongkan dulu dan dilengkapi kemudian lewat menu Murid di web.'],
+      ['Kolom No hanya nomor urut baris supaya enak dilihat; saat impor kolom ini diabaikan.'],
+      ['Kolom NIM dikosongkan saja; NIM dibuat otomatis berurutan oleh web saat file diunggah. Bila NIM diisi, NIM itu dipakai apa adanya dan ditolak per baris bila sudah dipakai murid lain.'],
+      ['Kolom pilihan bisa DIKLIK (dropdown), tidak perlu mengetik: Jenis Kelamin (Laki-laki/Perempuan), Status (Aktif/Nonaktif), Kelas, Guru per kelas, dan Jenis per kelas (Reguler/Home Privat Dalam Kota/Home Privat Luar Kota).'],
+      ['Kolom Kelas: klik satu kelas, atau ketik beberapa kelas dipisah koma untuk murid multi-kelas, mis. "Piano, Gitar". Kelas boleh dikosongkan; murid tetap dibuat dan kelasnya bisa dipilih kemudian di web.'],
+      ['Kolom Guru Drum / Guru Vokal / dst.: klik nama guru pengajar kelas itu, atau ketik NIG (mis. SMC-G001). Boleh dikosongkan; bila kelasnya terisi, guru pertama pengajar kelas itu yang dipakai dan bisa diganti di web.'],
+      ['Kolom Jenis per kelas (mis. "Jenis Piano"): klik pilihannya. Kosong = Reguler.'],
+      ['Kolom Status: klik Aktif atau Nonaktif. Kosong = Aktif.'],
+      ['Kolom Tanggal Lahir / Tanggal Bergabung: format YYYY-MM-DD (mis. 2015-06-12). Boleh dikosongkan; Tanggal Bergabung kosong dianggap hari ini.'],
       ['Baris yang salah dilaporkan per nomor baris dan tidak menghentikan baris lain.'],
     ];
     const rows = [
-      ['(kosong — NIM otomatis)', 'Contoh Murid', 'Contoh', 'Perempuan', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'SMC-G007', '', '', '', '', '', 'Reguler', '', ''],
-      ['(kosong — NIM otomatis)', 'Contoh Murid Dua', '', 'Laki-laki', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'SMC-G006', 'SMC-G007', '', '', '', '', 'Reguler', 'Reguler', '', ''],
+      [1, '', 'Contoh Murid', 'Contoh', 'Perempuan', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'Fonso', '', '', '', '', '', 'Reguler', '', ''],
+      [2, '', 'Contoh Murid Dua', '', 'Laki-laki', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'Ary Pran', 'Fonso', '', '', '', '', 'Reguler', 'Reguler', '', ''],
+    ];
+    for (let i = 3; i <= 1000; i++) {
+      const blank = Array(STUDENT_EXPORT_HEADERS.length).fill('');
+      blank[0] = i;
+      rows.push(blank);
+    }
+    const colLetter = i => String.fromCharCode(65 + i); // A..Y (25 kolom)
+    const colOf = header => colLetter(STUDENT_EXPORT_HEADERS.indexOf(header));
+    const rangeOf = header => `${colOf(header)}2:${colOf(header)}1001`;
+    const validations = [
+      { range: rangeOf('Jenis Kelamin'), values: ['Laki-laki', 'Perempuan'] },
+      { range: rangeOf('Status'), values: ['Aktif', 'Nonaktif'] },
+      {
+        range: rangeOf('Kelas'), values: CLASSES,
+        promptTitle: 'Pilih kelas',
+        prompt: 'Klik satu kelas, atau ketik beberapa kelas dipisah koma (mis. Piano, Gitar). Boleh dikosongkan.',
+      },
+      ...CLASSES.map(c => ({
+        range: rangeOf('Guru ' + c),
+        values: db.teachers.filter(t => (t.classes || []).includes(c)).map(t => t.name),
+      })),
+      ...CLASSES.map(c => ({
+        range: rangeOf('Jenis ' + c),
+        values: ['Reguler', 'Home Privat Dalam Kota', 'Home Privat Luar Kota'],
+      })),
     ];
     const buf = await buildStyledXlsx([
-      { name: 'Petunjuk', title: petunjuk[0][0], widths: [112], blocks: [{ rows: petunjuk.slice(1), types: ['text'], plain: true }] },
-      { name: 'Murid', autofilter: true, blocks: [{ headers: STUDENT_EXPORT_HEADERS, types: STUDENT_EXPORT_TYPES, rows }] },
+      { name: 'Petunjuk', title: petunjuk[0][0], widths: [118], blocks: [{ rows: petunjuk.slice(1), types: ['text'], plain: true }] },
+      { name: 'Murid', autofilter: true, widths: STUDENT_EXPORT_WIDTHS, validations, blocks: [{ headers: STUDENT_EXPORT_HEADERS, types: STUDENT_EXPORT_TYPES, rows }] },
     ]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="template-murid-smc.xlsx"' });
     return res.end(buf);
@@ -2000,14 +2059,14 @@ function syncOwnerLink(teacherId, wantOwner) {
   if (p === '/api/students/export') {
     const fmt = (url.searchParams.get('format') || 'xlsx').toLowerCase();
     const rows = [STUDENT_EXPORT_HEADERS];
-    for (const s of db.students) rows.push(studentExportRow(s));
+    db.students.forEach((s, i) => rows.push(studentExportRow(s, i)));
     if (fmt === 'csv') {
       const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="murid-smc.csv"' });
       return res.end('\ufeff' + csv);
     }
     const buf = await buildStyledXlsx([
-      { name: 'Murid', autofilter: true, blocks: [{ headers: STUDENT_EXPORT_HEADERS, types: STUDENT_EXPORT_TYPES, rows: rows.slice(1) }] },
+      { name: 'Murid', autofilter: true, widths: STUDENT_EXPORT_WIDTHS, blocks: [{ headers: STUDENT_EXPORT_HEADERS, types: STUDENT_EXPORT_TYPES, rows: rows.slice(1) }] },
     ]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="murid-smc.xlsx"' });
     return res.end(buf);
@@ -2040,14 +2099,17 @@ function syncOwnerLink(teacherId, wantOwner) {
       return send(res, 400, { ok: false, error: 'File tidak bisa dibaca. Pastikan format .xlsx atau .csv.' });
     }
     if (!rows.length) return send(res, 400, { ok: false, error: 'File kosong.' });
-    const header = rows[0].map(h => String(h).toLowerCase().trim());
+    const header = rows[0].map(h => String(h).replace(/^\ufeff/, '').toLowerCase().trim());
     const ci = name => header.findIndex(h => h.includes(name));
     const exact = name => header.findIndex(h => h === name);
+    const iNo = exact('no') >= 0 ? exact('no') : exact('nomor');
+    const iNim = exact('nim') >= 0 ? exact('nim') : exact('nomor induk');
     const iName = exact('nama'), iNickname = exact('nama panggilan'), iGender = exact('jenis kelamin'), iPhone = header.findIndex(h => h.includes('hp') || h.includes('telepon') || h.includes('wa'));
-    const iClass = ci('kelas'), iStatus = ci('status');
+    const iClass = exact('kelas') >= 0 ? exact('kelas') : header.findIndex(h => h.startsWith('kelas'));
+    const iStatus = ci('status');
     const iParent = ci('orang tua'), iAddress = ci('alamat'), iNotes = ci('catatan') >= 0 ? ci('catatan') : ci('keterangan');
     const iBirth = ci('tanggal lahir'), iJoin = ci('tanggal bergabung');
-    // Guru & Jenis per kelas (format 22 kolom aplikasi asli: "Guru Drum",
+    // Guru & Jenis per kelas (format aplikasi asli: "Guru Drum",
     // "Jenis Piano", dst.); fallback kolom tunggal lama "Guru"/"Jenis".
     const iTeacherByClass = {}, iTypeByClass = {};
     for (const c of CLASSES) {
@@ -2056,60 +2118,112 @@ function syncOwnerLink(teacherId, wantOwner) {
       iTypeByClass[c] = exact('jenis ' + lc);
     }
     const iTeacher = exact('guru'), iType = exact('jenis');
-    if (iName < 0 || iClass < 0) return send(res, 400, { ok: false, error: 'Kolom Nama dan Kelas wajib ada di file.' });
-    const typeMap = { 'reguler': 'reguler', 'home privat dalam kota': 'home_privat_dalam_kota', 'dalam kota': 'home_privat_dalam_kota', 'home privat luar kota': 'home_privat_luar_kota', 'luar kota': 'home_privat_luar_kota' };
+    if (iName < 0) return send(res, 400, { ok: false, error: 'Kolom Nama wajib ada di file.' });
+    const typeMap = { 'reguler': 'reguler', 'regular': 'reguler', 'home privat dalam kota': 'home_privat_dalam_kota', 'dalam kota': 'home_privat_dalam_kota', 'home privat luar kota': 'home_privat_luar_kota', 'luar kota': 'home_privat_luar_kota' };
     const dateOk = v => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v);
+    // NIM terisi dihormati; NIM kosong diberi nomor otomatis berikutnya.
+    // Semua NIM terisi di file dicadangkan dulu supaya nomor otomatis
+    // tidak menabrak NIM terisi di baris bawahnya.
+    const cleanNim = v => {
+      const t = String(v ?? '').trim().toUpperCase();
+      if (!t || t === '-' || t.includes('KOSONG') || t.includes('OTOMATIS')) return '';
+      return t.slice(0, 40);
+    };
+    const existingNims = new Set(db.students.map(s => String(s.nim || '').trim().toUpperCase()).filter(Boolean));
+    const reservedNims = new Set();
+    if (iNim >= 0) for (let r = 1; r < rows.length; r++) {
+      const nim = cleanNim(rows[r] && rows[r][iNim]);
+      if (nim) reservedNims.add(nim);
+    }
+    const createdNims = new Set();
+    const nims = [];
     let created = 0;
     const errors = [];
     for (let r = 1; r < rows.length; r++) {
       const row = rows[r];
       const lineNo = r + 1;
-      if (!row || row.every(c => String(c || '').trim() === '')) continue;
+      // Baris kosong dilewati; kolom No (nomor urut template) diabaikan,
+      // jadi baris bernomor yang belum diisi tidak jadi error.
+      if (!row || row.every((c, i) => i === iNo || String(c ?? '').trim() === '')) continue;
       const name = String(row[iName] || '').trim();
       if (!name) { errors.push({ row: lineNo, message: 'Nama kosong.' }); continue; }
-      const birthDate = excelDateToISO(row[iBirth >= 0 ? iBirth : -1]);
-      const joinDate = excelDateToISO(row[iJoin >= 0 ? iJoin : -1]);
+      const birthDate = excelDateToISO(iBirth >= 0 ? row[iBirth] : '');
+      const joinDate = excelDateToISO(iJoin >= 0 ? row[iJoin] : '');
       if (!dateOk(birthDate)) { errors.push({ row: lineNo, message: `Tanggal lahir "${row[iBirth]}" harus berformat YYYY-MM-DD.` }); continue; }
       if (!dateOk(joinDate)) { errors.push({ row: lineNo, message: `Tanggal bergabung "${row[iJoin]}" harus berformat YYYY-MM-DD.` }); continue; }
       const gender = normalizeGender(iGender >= 0 ? row[iGender] : '');
-      if (gender === null) { errors.push({ row: lineNo, message: `Jenis Kelamin "${row[iGender]}" tidak dikenal (isi Laki-laki atau Perempuan).` }); continue; }
-      const classes = String(row[iClass] || '').split(',').map(s => s.trim()).filter(Boolean);
-      if (!classes.length) { errors.push({ row: lineNo, message: 'Kelas kosong.' }); continue; }
+      if (gender === null) { errors.push({ row: lineNo, message: `Jenis Kelamin "${row[iGender]}" tidak dikenal (pilih Laki-laki atau Perempuan).` }); continue; }
+      const statusText = iStatus >= 0 ? String(row[iStatus] || '').trim().toLowerCase() : '';
+      if (statusText && !['aktif', 'nonaktif', 'active', 'inactive'].includes(statusText)) {
+        errors.push({ row: lineNo, message: `Status "${row[iStatus]}" tidak dikenal (pilih Aktif atau Nonaktif).` });
+        continue;
+      }
+      const filledNim = iNim >= 0 ? cleanNim(row[iNim]) : '';
+      if (filledNim && (existingNims.has(filledNim) || createdNims.has(filledNim))) {
+        errors.push({ row: lineNo, message: `NIM ${filledNim} sudah dipakai murid lain.` });
+        continue;
+      }
+      // Kelas boleh kosong (dilengkapi di web). Bila Kelas kosong tetapi
+      // kolom Guru/Jenis per kelas terisi, kelasnya disimpulkan dari sana.
+      const classByLower = Object.fromEntries(CLASSES.map(c => [c.toLowerCase(), c]));
+      let classes = iClass >= 0
+        ? String(row[iClass] || '').split(/[,;/]/).map(s => s.trim()).filter(Boolean)
+        : [];
+      const unknownClass = classes.find(c => !classByLower[c.toLowerCase()]);
+      if (unknownClass) { errors.push({ row: lineNo, message: `Kelas "${unknownClass}" tidak dikenal.` }); continue; }
+      classes = [...new Set(classes.map(c => classByLower[c.toLowerCase()]))];
+      if (!classes.length) {
+        classes = CLASSES.filter(c =>
+          (iTeacherByClass[c] >= 0 && String(row[iTeacherByClass[c]] || '').trim()) ||
+          (iTypeByClass[c] >= 0 && String(row[iTypeByClass[c]] || '').trim()));
+      }
       const teacherCells = iTeacher >= 0 ? String(row[iTeacher] || '').split(',').map(s => s.trim()) : [];
       const typeCells = iType >= 0 ? String(row[iType] || '').split(',').map(s => s.trim().toLowerCase()) : [];
       const enrollments = [];
       let bad = null;
       for (let k = 0; k < classes.length; k++) {
         const cls = classes[k];
-        if (!CLASSES.includes(cls)) { bad = `Kelas "${cls}" tidak dikenal.`; break; }
         // Guru: kolom per kelas ("Guru Drum") didahulukan, lalu kolom
-        // tunggal lama. Kosong = guru pertama yang mengajar kelas itu
-        // (seperti aplikasi asli yang membolehkan kolom guru dikosongkan).
+        // tunggal lama. Kosong = guru pertama yang mengajar kelas itu.
         const tKey = (iTeacherByClass[cls] >= 0 ? String(row[iTeacherByClass[cls]] || '').trim() : '') || teacherCells[k] || '';
         let teacher;
         if (!tKey) teacher = db.teachers.find(t => (t.classes || []).includes(cls));
         else teacher = db.teachers.find(t => t.nig.toLowerCase() === tKey.toLowerCase() || t.name.toLowerCase() === tKey.toLowerCase());
-        if (!teacher) { bad = `Guru "${tKey || '(kosong)'}" untuk kelas ${cls} tidak ditemukan (isi NIG atau nama).`; break; }
+        if (!teacher) { bad = `Guru "${tKey || '(kosong)'}" untuk kelas ${cls} tidak ditemukan (pilih nama guru atau isi NIG).`; break; }
         if (!teacher.classes.includes(cls)) { bad = `Guru ${teacher.name} tidak mengajar kelas ${cls}.`; break; }
         const typeCell = (iTypeByClass[cls] >= 0 ? String(row[iTypeByClass[cls]] || '').trim().toLowerCase() : '') || typeCells[k] || '';
+        if (typeCell && !typeMap[typeCell]) { bad = `Jenis les "${typeCell}" untuk kelas ${cls} tidak dikenal (pilih Reguler, Home Privat Dalam Kota, atau Home Privat Luar Kota).`; break; }
         enrollments.push({ class: cls, teacherId: teacher.id, type: typeMap[typeCell] || 'reguler', since: (joinDate || MONTH_NOW()).slice(0, 7) });
       }
       if (bad) { errors.push({ row: lineNo, message: bad }); continue; }
-      db.counters.student += 1;
+      let nim = filledNim;
+      if (!nim) {
+        do {
+          db.counters.student += 1;
+          nim = 'SMC-' + String(db.counters.student).padStart(4, '0');
+        } while (existingNims.has(nim) || reservedNims.has(nim) || createdNims.has(nim));
+      } else {
+        const m = nim.match(/^SMC-(\d+)$/);
+        if (m) db.counters.student = Math.max(db.counters.student, parseInt(m[1], 10));
+      }
+      let phone = iPhone >= 0 ? String(row[iPhone] || '').trim() : '';
+      if (/^8\d{8,}$/.test(phone.replace(/\D/g, ''))) phone = '0' + phone.replace(/\D/g, '');
       db.students.push({
-        id: newId(), nim: 'SMC-' + String(db.counters.student).padStart(4, '0'),
-        name, nickname: iNickname >= 0 ? String(row[iNickname] || '').trim().slice(0, 60) : '', gender, phone: iPhone >= 0 ? String(row[iPhone] || '').trim() : '',
+        id: newId(), nim,
+        name, nickname: iNickname >= 0 ? String(row[iNickname] || '').trim().slice(0, 60) : '', gender, phone,
         parent: iParent >= 0 ? String(row[iParent] || '').trim().slice(0, 120) : '',
         address: iAddress >= 0 ? String(row[iAddress] || '').trim().slice(0, 300) : '',
         birthDate, joinDate: joinDate || TODAY(),
         notes: iNotes >= 0 ? String(row[iNotes] || '').trim().slice(0, 500) : '',
-        active: iStatus < 0 || String(row[iStatus] || '').trim().toLowerCase() !== 'nonaktif',
+        active: statusText !== 'nonaktif' && statusText !== 'inactive',
         enrollments,
       });
+      createdNims.add(nim);
+      nims.push(nim);
       created += 1;
     }
     saveDb(db);
-    return send(res, 200, { ok: true, created, errors });
+    return send(res, 200, { ok: true, created, errors, nims });
   }
   // Murid yang perlu tindak lanjut: nonaktif, atau tidak pernah hadir & belum bayar > 1 bulan.
   if (p === '/api/students/followup') {
