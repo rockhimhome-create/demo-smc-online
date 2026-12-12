@@ -465,3 +465,7 @@ html.dark .jbadge.done{background:#262e57;color:#9aa3c7}
 @media print{
   .bar-fill{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+/* Pemilih jam aplikasi (format 24 jam / AM-PM mengikuti Pengaturan) */
+.timepick{display:flex;gap:4px;align-items:center}
+.timepick select{width:auto;flex:1;min-width:0;padding:10px 4px;text-align:center}
+.tp-colon{font-weight:700;color:var(--muted)}

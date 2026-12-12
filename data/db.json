@@ -270,9 +270,9 @@
     {
       "username": "Admin",
       "name": "Admin Demo",
-      "passwordHash": "scrypt:444ea4a18c169a23e571b9bc72de757c:10d8aa594a0813fc14a4c6ed34e44224a4ca74ae48f82e5203bca8473c01326e642f8c3967154637b4ef5c4a757c77a1a746cf433360a836c6f4ca2c96221703",
+      "passwordHash": "scrypt:76acaea623346586c39ab08c318c5ac0:e435baa6710c196b8977b0a79cd68a008847297f7e819f6693f93bf5740a7e88ca03569d788cf7b5fb1140290b7f975c6ba1ed6c18087321be34d083177493cc",
       "securityQuestion": "Apa warna favorit admin demo?",
-      "securityAnswerHash": "scrypt:bba2c709a6788bee5a51f789cfe4b40f:d581b51ca0a068dd5ad319e1302e24b46b4cd0c4e0a17a2f7f6abe574d092facd13b8b7faaf55a3bf3f08ae1183b15d1942d5c06544979ec031385005b58e9b4"
+      "securityAnswerHash": "scrypt:40feabfb02483f9331ce9bc0a3583b39:93ddc334c619e7a0910b8f464aa8331d8460f457291a6be967ee6e79b4cc050dac283f125115f79594ab4a746c924adebfbadee020521480d90f5f3329735dd4"
     }
   ],
   "teachers": [
@@ -373,6 +373,7 @@
       "id": "S01",
       "nim": "SMC-0001",
       "name": "Alya Rahma",
+      "gender": "Perempuan",
       "phone": "081200020001",
       "active": true,
       "enrollments": [
@@ -388,6 +389,7 @@
       "id": "S02",
       "nim": "SMC-0002",
       "name": "Galih Pratama",
+      "gender": "Laki-laki",
       "phone": "081200020002",
       "active": true,
       "enrollments": [
@@ -403,6 +405,7 @@
       "id": "S03",
       "nim": "SMC-0003",
       "name": "Citra Kirana",
+      "gender": "Perempuan",
       "phone": "081200020003",
       "active": true,
       "enrollments": [
@@ -418,6 +421,7 @@
       "id": "S04",
       "nim": "SMC-0004",
       "name": "Rendra Wijaya",
+      "gender": "Laki-laki",
       "phone": "081200020004",
       "active": true,
       "enrollments": [
@@ -433,6 +437,7 @@
       "id": "S05",
       "nim": "SMC-0005",
       "name": "Tiara Anggraini",
+      "gender": "Perempuan",
       "phone": "081200020005",
       "active": true,
       "enrollments": [
@@ -448,6 +453,7 @@
       "id": "S06",
       "nim": "SMC-0006",
       "name": "Arka Nugraha",
+      "gender": "Laki-laki",
       "phone": "081200020006",
       "active": true,
       "enrollments": [
@@ -463,6 +469,7 @@
       "id": "S07",
       "nim": "SMC-0007",
       "name": "Kirana Putri",
+      "gender": "Perempuan",
       "phone": "081200020007",
       "active": true,
       "enrollments": [
@@ -478,6 +485,7 @@
       "id": "S08",
       "nim": "SMC-0008",
       "name": "Bagas Prasetyo",
+      "gender": "Laki-laki",
       "phone": "081200020008",
       "active": true,
       "enrollments": [
@@ -493,6 +501,7 @@
       "id": "S09",
       "nim": "SMC-0009",
       "name": "Nadia Safitri",
+      "gender": "Perempuan",
       "phone": "081200020009",
       "active": true,
       "enrollments": [
@@ -514,6 +523,7 @@
       "id": "S10",
       "nim": "SMC-0010",
       "name": "Fajar Ramadhan",
+      "gender": "Laki-laki",
       "phone": "081200020010",
       "active": true,
       "enrollments": [
@@ -535,6 +545,7 @@
       "id": "S11",
       "nim": "SMC-0011",
       "name": "Sinta Maharani",
+      "gender": "Perempuan",
       "phone": "081200020011",
       "active": true,
       "enrollments": [
@@ -556,6 +567,7 @@
       "id": "S12",
       "nim": "SMC-0012",
       "name": "Dimas Anggara",
+      "gender": "Laki-laki",
       "phone": "081200020012",
       "active": false,
       "enrollments": [
@@ -1096,7 +1108,7 @@
     "2026-12": 10000
   },
   "counters": {
-    "student": 12,
+    "student": 22,
     "payment": 10,
     "expense": 2,
     "slip": 2,
@@ -1105,7 +1117,7 @@
     "group": 0,
     "broadcast": 1,
     "holiday": 25,
-    "teacher": 9,
+    "teacher": 11,
     "owner": 3
   }
 }

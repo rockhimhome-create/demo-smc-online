@@ -1,5 +1,6 @@
 // Demo publik Synonym Music Course — server demo (data contoh, fiktif).
-// Node.js + paket xlsx (untuk impor/ekspor Excel). Penyimpanan: satu file JSON.
+// Node.js + paket xlsx (membaca impor Excel) + exceljs (export Excel
+// berformat/berwarna). Penyimpanan: satu file JSON.
 // Jalankan: PORT=8091 node server.js
 const http = require('http');
 const https = require('https');
@@ -10,6 +11,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const XLSX = require('xlsx');
+const ExcelJS = require('exceljs');
 
 const PORT = parseInt(process.env.PORT || '8092', 10);
 const DIR = __dirname;
@@ -21,6 +23,193 @@ const DATA_FILE = path.join(DATA_DIR, 'db.json');
 const PUBLIC_DIR = path.join(DIR, 'public');
 
 const RUPIAH = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+
+// ---------- Export Excel berformat & berwarna (ExcelJS) ----------
+// SheetJS (xlsx) edisi komunitas tidak menulis gaya sel, jadi semua export
+// .xlsx memakai ExcelJS: judul navy, kepala tabel ungu SMC teks putih tebal,
+// baris selang-seling ungu sangat lembut (banded), baris total dibedakan
+// warnanya, lebar kolom pas isi, angka uang tetap angka berformat Rp
+// (bisa dihitung di Excel), bekukan baris kepala. Paket xlsx tetap dipakai
+// untuk MEMBACA file impor murid. Isi/angka/urutan tidak berubah dari
+// export lama — yang berubah hanya format tampilannya (permintaan Oim
+// 2026-12-12: kolom rapi, ada warnanya, enak dipakai).
+const XL = {
+  navy: 'FF141A38', purple: 'FF6D5DF6', band: 'FFF4F2FF',
+  totalFill: 'FFE3DEFF', headSoft: 'FFEDE9FE', border: 'FFD9D4F2',
+  muted: 'FF6B7194', white: 'FFFFFFFF',
+};
+const XL_MONEY = '[$-421]"Rp"#,##0'; // Rp2.700.000 (titik ribuan id-ID)
+const XL_COUNT = '[$-421]#,##0';
+function xlDisplayLen(v, type) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (type === 'money' && typeof v === 'number') {
+    return ('Rp' + Math.abs(v).toLocaleString('id-ID')).length + (v < 0 ? 1 : 0);
+  }
+  return String(v).length;
+}
+// sheets: [{ name, title, subtitle, freeze (nomor baris), autofilter, widths,
+//   blocks: [{ heading, headers, types ('text'|'money'|'count'|'center'),
+//              rows, totalLast, boldRows, note, plain }] }]
+async function buildStyledXlsx(sheets) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Synonym Music Course';
+  const thin = { style: 'thin', color: { argb: XL.border } };
+  const allBorder = { top: thin, left: thin, bottom: thin, right: thin };
+  const fill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+  for (const sh of sheets) {
+    const ws = wb.addWorksheet(sh.name);
+    const blocks = sh.blocks || [];
+    const colCount = Math.max(1, ...blocks.map(b => Math.max(
+      (b.headers || []).length, ...(b.rows || []).map(r => r.length), 1)));
+    // Lebar kolom dari isi terpanjang (kepala + baris), dibatasi wajar.
+    const colWidths = [];
+    for (let i = 0; i < colCount; i++) {
+      let w = 10;
+      for (const b of blocks) {
+        if (b.headers && b.headers[i]) w = Math.max(w, String(b.headers[i]).length + 2);
+        for (const r of b.rows || []) {
+          if (r.length === 1 && colCount > 1) continue;
+          w = Math.max(w, xlDisplayLen(r[i], (b.types || [])[i]) + 2);
+        }
+      }
+      colWidths.push(sh.widths && sh.widths[i] ? sh.widths[i] : Math.min(38, Math.max(12, w)));
+    }
+    let rowNo = 0;
+    if (sh.title) {
+      rowNo++;
+      ws.mergeCells(rowNo, 1, rowNo, colCount);
+      const c = ws.getCell(rowNo, 1);
+      c.value = sh.title;
+      c.font = { name: 'Calibri', size: 15, bold: true, color: { argb: XL.white } };
+      c.fill = fill(XL.navy);
+      c.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+      ws.getRow(rowNo).height = 28;
+    }
+    if (sh.subtitle) {
+      rowNo++;
+      ws.mergeCells(rowNo, 1, rowNo, colCount);
+      const c = ws.getCell(rowNo, 1);
+      c.value = sh.subtitle;
+      c.font = { name: 'Calibri', size: 11, bold: true, color: { argb: XL.navy } };
+      c.fill = fill(XL.headSoft);
+      c.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+      ws.getRow(rowNo).height = 21;
+    }
+    if (sh.title || sh.subtitle) rowNo++; // baris kosong pemisah
+    let firstHeaderRow = 0;
+    blocks.forEach((b, bi) => {
+      if (bi > 0) rowNo++; // pemisah antarblok
+      if (b.heading) {
+        rowNo++;
+        ws.mergeCells(rowNo, 1, rowNo, colCount);
+        const c = ws.getCell(rowNo, 1);
+        c.value = b.heading;
+        c.font = { name: 'Calibri', size: 11.5, bold: true, color: { argb: XL.navy } };
+        c.fill = fill(XL.headSoft);
+        c.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+        ws.getRow(rowNo).height = 20;
+      }
+      if (b.headers && b.headers.length) {
+        rowNo++;
+        if (!firstHeaderRow) firstHeaderRow = rowNo;
+        b.headers.forEach((h, i) => {
+          const c = ws.getCell(rowNo, i + 1);
+          c.value = h;
+          c.font = { name: 'Calibri', size: 11, bold: true, color: { argb: XL.white } };
+          c.fill = fill(XL.purple);
+          c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          c.border = allBorder;
+        });
+        ws.getRow(rowNo).height = 30;
+      }
+      const rows = b.rows || [];
+      rows.forEach((r, ri) => {
+        rowNo++;
+        const isTotal = !!(b.totalLast && ri === rows.length - 1 && rows.length > 1);
+        const isBold = isTotal || (b.boldRows || []).includes(ri);
+        // Baris penanda kosong ("Tidak ada ...") tampil miring abu-abu.
+        const isEmpty = rows.length === 1 && /^Tidak ada/.test(String(r[0] || ''));
+        const isSingle = r.length === 1 && colCount > 1 && !!(b.headers || b.heading);
+        if (isSingle) ws.mergeCells(rowNo, 1, rowNo, colCount);
+        const cells = isSingle ? 1 : Math.min(colCount, Math.max((b.headers || []).length, r.length));
+        for (let i = 0; i < cells; i++) {
+          const c = ws.getCell(rowNo, i + 1);
+          const v = r[i];
+          c.value = v === undefined ? '' : v;
+          const type = (b.types || [])[i] || 'text';
+          c.font = {
+            name: 'Calibri', size: 11, bold: isBold,
+            italic: isEmpty || isSingle,
+            color: { argb: (isEmpty || isSingle) ? XL.muted : XL.navy },
+          };
+          if (isTotal) c.fill = fill(XL.totalFill);
+          else if (ri % 2 === 1) c.fill = fill(XL.band);
+          if (!b.plain) {
+            c.border = isTotal
+              ? { ...allBorder, top: { style: 'medium', color: { argb: XL.purple } } }
+              : allBorder;
+          }
+          if (type === 'money' && typeof v === 'number') {
+            c.numFmt = XL_MONEY;
+            c.alignment = { horizontal: 'right', vertical: 'middle' };
+          } else if (type === 'count' && typeof v === 'number') {
+            c.numFmt = XL_COUNT;
+            c.alignment = { horizontal: 'center', vertical: 'middle' };
+          } else if (type === 'center') {
+            c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          } else {
+            c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+          }
+        }
+        // Tinggi baris mengikuti teks yang membungkus (wrap) per kolom.
+        let lines = 1;
+        r.forEach((v, i) => {
+          const type = (b.types || [])[i] || 'text';
+          if (type === 'money' || type === 'count') return;
+          const w = isSingle ? colWidths.reduce((a, x) => a + x, 0) : (colWidths[i] || 12);
+          lines = Math.max(lines, Math.ceil(xlDisplayLen(v, type) / Math.max(6, w - 1)));
+        });
+        ws.getRow(rowNo).height = Math.max(19, lines * 15 + 4);
+      });
+      if (b.note) {
+        rowNo++;
+        ws.mergeCells(rowNo, 1, rowNo, colCount);
+        const c = ws.getCell(rowNo, 1);
+        c.value = b.note;
+        c.font = { name: 'Calibri', size: 10, italic: true, color: { argb: XL.muted } };
+        c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+        const noteW = colWidths.reduce((a, x) => a + x, 0);
+        ws.getRow(rowNo).height = Math.max(19, Math.ceil(String(b.note).length / Math.max(20, noteW - 2)) * 14 + 6);
+      }
+    });
+    colWidths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    const freezeRow = sh.freeze || firstHeaderRow;
+    if (freezeRow) ws.views = [{ state: 'frozen', ySplit: freezeRow }];
+    if (sh.autofilter && firstHeaderRow) {
+      ws.autoFilter = {
+        from: { row: firstHeaderRow, column: 1 },
+        to: { row: firstHeaderRow, column: colCount },
+      };
+    }
+    ws.pageSetup = {
+      paperSize: 9, orientation: colCount > 6 ? 'landscape' : 'portrait',
+      fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+    };
+    ws.printOptions = { horizontalCentered: true };
+  }
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+const schoolTitle = () => (db.settings && db.settings.schoolName) || 'Synonym Music Course';
+// Jenis kelamin murid/guru (opsional, permintaan Oim 2026-12-12):
+// '' (belum diisi) | 'Laki-laki' | 'Perempuan'. Nilai lain -> null (tidak
+// valid). Menerima singkatan L/P dsb. supaya impor file fleksibel.
+function normalizeGender(v) {
+  const t = String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!t) return '';
+  if (['laki-laki', 'laki laki', 'l', 'pria', 'male', 'cowok'].includes(t)) return 'Laki-laki';
+  if (['perempuan', 'p', 'wanita', 'female', 'cewek'].includes(t)) return 'Perempuan';
+  return null;
+}
 // Semua tanggal memakai WIB (Asia/Jakarta), bukan UTC server — supaya bulan
 // yang dilihat murid/admin di Indonesia konsisten dengan tanggal di HP mereka.
 const WIB_OFFSET = 7 * 60 * 60 * 1000;
@@ -227,18 +416,18 @@ function seed() {
     { id: 'T09', nig: 'SMC-G009', name: 'Jojo', classes: ['Piano', 'Bass'], phone: '081200010009', status: 'aktif' },
   ];
   const students = [
-    { id: 'S01', nim: 'SMC-0001', name: 'Alya Rahma', phone: '081200020001', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }] },
-    { id: 'S02', nim: 'SMC-0002', name: 'Galih Pratama', phone: '081200020002', active: true, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
-    { id: 'S03', nim: 'SMC-0003', name: 'Citra Kirana', phone: '081200020003', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }] },
-    { id: 'S04', nim: 'SMC-0004', name: 'Rendra Wijaya', phone: '081200020004', active: true, enrollments: [{ class: 'Drum', teacherId: 'T01', type: 'reguler', since: '2026-12' }] },
-    { id: 'S05', nim: 'SMC-0005', name: 'Tiara Anggraini', phone: '081200020005', active: true, enrollments: [{ class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
-    { id: 'S06', nim: 'SMC-0006', name: 'Arka Nugraha', phone: '081200020006', active: true, enrollments: [{ class: 'Bass', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
-    { id: 'S07', nim: 'SMC-0007', name: 'Kirana Putri', phone: '081200020007', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_dalam_kota', since: '2026-12' }] },
-    { id: 'S08', nim: 'SMC-0008', name: 'Bagas Prasetyo', phone: '081200020008', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_luar_kota', since: '2026-12' }] },
-    { id: 'S09', nim: 'SMC-0009', name: 'Nadia Safitri', phone: '081200020009', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }, { class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
-    { id: 'S10', nim: 'SMC-0010', name: 'Fajar Ramadhan', phone: '081200020010', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler', since: '2026-12' }, { class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
-    { id: 'S11', nim: 'SMC-0011', name: 'Sinta Maharani', phone: '081200020011', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }, { class: 'Piano', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
-    { id: 'S12', nim: 'SMC-0012', name: 'Dimas Anggara', phone: '081200020012', active: false, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
+    { id: 'S01', nim: 'SMC-0001', name: 'Alya Rahma', gender: 'Perempuan', phone: '081200020001', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }] },
+    { id: 'S02', nim: 'SMC-0002', name: 'Galih Pratama', gender: 'Laki-laki', phone: '081200020002', active: true, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
+    { id: 'S03', nim: 'SMC-0003', name: 'Citra Kirana', gender: 'Perempuan', phone: '081200020003', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }] },
+    { id: 'S04', nim: 'SMC-0004', name: 'Rendra Wijaya', gender: 'Laki-laki', phone: '081200020004', active: true, enrollments: [{ class: 'Drum', teacherId: 'T01', type: 'reguler', since: '2026-12' }] },
+    { id: 'S05', nim: 'SMC-0005', name: 'Tiara Anggraini', gender: 'Perempuan', phone: '081200020005', active: true, enrollments: [{ class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
+    { id: 'S06', nim: 'SMC-0006', name: 'Arka Nugraha', gender: 'Laki-laki', phone: '081200020006', active: true, enrollments: [{ class: 'Bass', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
+    { id: 'S07', nim: 'SMC-0007', name: 'Kirana Putri', gender: 'Perempuan', phone: '081200020007', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_dalam_kota', since: '2026-12' }] },
+    { id: 'S08', nim: 'SMC-0008', name: 'Bagas Prasetyo', gender: 'Laki-laki', phone: '081200020008', active: true, enrollments: [{ class: 'Piano', teacherId: 'T08', type: 'home_privat_luar_kota', since: '2026-12' }] },
+    { id: 'S09', nim: 'SMC-0009', name: 'Nadia Safitri', gender: 'Perempuan', phone: '081200020009', active: true, enrollments: [{ class: 'Piano', teacherId: 'T07', type: 'reguler', since: '2026-12' }, { class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
+    { id: 'S10', nim: 'SMC-0010', name: 'Fajar Ramadhan', gender: 'Laki-laki', phone: '081200020010', active: true, enrollments: [{ class: 'Drum', teacherId: 'T02', type: 'reguler', since: '2026-12' }, { class: 'Vokal', teacherId: 'T04', type: 'reguler', since: '2026-12' }] },
+    { id: 'S11', nim: 'SMC-0011', name: 'Sinta Maharani', gender: 'Perempuan', phone: '081200020011', active: true, enrollments: [{ class: 'Biola', teacherId: 'T05', type: 'reguler', since: '2026-12' }, { class: 'Piano', teacherId: 'T09', type: 'reguler', since: '2026-12' }] },
+    { id: 'S12', nim: 'SMC-0012', name: 'Dimas Anggara', gender: 'Laki-laki', phone: '081200020012', active: false, enrollments: [{ class: 'Gitar', teacherId: 'T06', type: 'reguler', since: '2026-12' }] },
   ];
   return {
     settings: {
@@ -1306,7 +1495,7 @@ async function handleApi(req, res, url) {
   }
 // Validasi isian guru (seperti aplikasi asli): alamat max 300 karakter,
 // catatan max 500 karakter, status hanya aktif/nonaktif.
-function validateTeacherFields(body, defaultStatus, defaultIsOwner) {
+function validateTeacherFields(body, defaultStatus, defaultIsOwner, defaultGender) {
   const address = (body.address ?? '').toString().trim();
   const notes = (body.notes ?? '').toString().trim();
   if (address.length > 300) return { error: 'Alamat maksimal 300 karakter.' };
@@ -1314,7 +1503,9 @@ function validateTeacherFields(body, defaultStatus, defaultIsOwner) {
   const status = body.status === undefined ? defaultStatus : String(body.status);
   if (status !== 'aktif' && status !== 'nonaktif') return { error: 'Status harus Aktif atau Nonaktif.' };
   const isOwner = body.isOwner === undefined ? defaultIsOwner : (body.isOwner === true || body.isOwner === 'true' || body.isOwner === 1);
-  return { address, notes, status, isOwner };
+  const gender = normalizeGender(body.gender === undefined ? defaultGender : body.gender);
+  if (gender === null) return { error: 'Jenis kelamin harus Laki-laki atau Perempuan.' };
+  return { address, notes, status, isOwner, gender };
 }
 // Sinkronkan tautan guru-owner di koleksi owners (label "Juga owner" di kartu
 // guru dan "Juga mengajar" di kartu owner diturunkan dari koleksi ini).
@@ -1333,12 +1524,12 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!name) return send(res, 400, { ok: false, error: 'Nama guru wajib diisi.' });
     const classes = Array.isArray(body.classes) ? [...new Set(body.classes.filter(c => CLASSES.includes(c)))] : [];
     if (!classes.length) return send(res, 400, { ok: false, error: 'Pilih minimal satu kelas yang diajar.' });
-    const v = validateTeacherFields(body, 'aktif', false);
+    const v = validateTeacherFields(body, 'aktif', false, '');
     if (v.error) return send(res, 400, { ok: false, error: v.error });
     // NIG otomatis dari counter (tidak dipakai ulang walau guru dihapus).
     const maxNig = db.teachers.reduce((a, t) => Math.max(a, parseInt(String(t.nig).replace(/\D/g, ''), 10) || 0), 0);
     db.counters.teacher = Math.max(db.counters.teacher || 0, maxNig) + 1;
-    const t = { id: newId(), nig: 'SMC-G' + String(db.counters.teacher).padStart(3, '0'), name, classes, phone: (body.phone || '').trim(), status: v.status, address: v.address, notes: v.notes };
+    const t = { id: newId(), nig: 'SMC-G' + String(db.counters.teacher).padStart(3, '0'), name, gender: v.gender, classes, phone: (body.phone || '').trim(), status: v.status, address: v.address, notes: v.notes };
     db.teachers.push(t);
     syncOwnerLink(t.id, v.isOwner);
     saveDb(db);
@@ -1359,13 +1550,14 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (!name) return send(res, 400, { ok: false, error: 'Nama guru wajib diisi.' });
       const classes = Array.isArray(body.classes) ? [...new Set(body.classes.filter(c => CLASSES.includes(c)))] : [];
       if (!classes.length) return send(res, 400, { ok: false, error: 'Pilih minimal satu kelas yang diajar.' });
-      const v = validateTeacherFields(body, t.status || 'aktif', isOwner(t.id));
+      const v = validateTeacherFields(body, t.status || 'aktif', isOwner(t.id), t.gender || '');
       if (v.error) return send(res, 400, { ok: false, error: v.error });
       const removed = t.classes.filter(c => !classes.includes(c));
       t.name = name;
       t.phone = (body.phone || '').trim();
       t.classes = classes;
       t.status = v.status;
+      t.gender = v.gender;
       t.address = v.address;
       t.notes = v.notes;
       syncOwnerLink(t.id, v.isOwner);
@@ -1689,6 +1881,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     const cap = (v, curV, n) => String(v ?? curV ?? '').trim().slice(0, n);
     return {
       nickname: cap(body.nickname, cur && cur.nickname, 60),
+      gender: normalizeGender(body.gender === undefined ? (cur && cur.gender) : body.gender),
       parent: cap(body.parent, cur && cur.parent, 120),
       address: cap(body.address, cur && cur.address, 300),
       birthDate: cap(body.birthDate, cur && cur.birthDate, 10),
@@ -1715,11 +1908,13 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!body.enrollments || !body.enrollments.length) return send(res, 400, { ok: false, error: 'Pilih minimal satu kelas.' });
     const enrErr = validateEnrollments(body.enrollments);
     if (enrErr) return send(res, 400, { ok: false, error: enrErr });
+    const extra = studentExtra(body);
+    if (extra.gender === null) return send(res, 400, { ok: false, error: 'Jenis kelamin harus Laki-laki atau Perempuan.' });
     db.counters.student += 1;
     const st = {
       id: newId(), nim: 'SMC-' + String(db.counters.student).padStart(4, '0'),
       name, phone: (body.phone || '').trim(), active: body.active !== false,
-      ...studentExtra(body),
+      ...extra,
       joinDate: (body.joinDate || '').trim() || TODAY(),
       enrollments: body.enrollments.map(e => ({ class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', since: MONTH_NOW() })),
     };
@@ -1750,12 +1945,14 @@ function syncOwnerLink(teacherId, wantOwner) {
     return send(res, 200, { ok: true, student: st, regFee });
   }
   // Template & ekspor (harus sebelum /api/students/:id).
-  // Format 22 kolom persis seperti aplikasi asli:
-  // NIM, Nama, No HP, Orang Tua, Alamat, Tanggal Lahir, Tanggal Bergabung,
-  // Status, Kelas, Guru Drum, Guru Vokal, Guru Biola, Guru Gitar, Guru
-  // Piano, Guru Bass, Jenis Drum, Jenis Vokal, Jenis Biola, Jenis Gitar,
-  // Jenis Piano, Jenis Bass, Catatan.
-  const STUDENT_EXPORT_HEADERS = ['NIM', 'Nama', 'Nama Panggilan', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), ...CLASSES.map(c => 'Jenis ' + c), 'Catatan'];
+  // Format 24 kolom: NIM, Nama, Nama Panggilan, Jenis Kelamin, No HP,
+  // Orang Tua, Alamat, Tanggal Lahir, Tanggal Bergabung, Status, Kelas,
+  // Guru Drum, Guru Vokal, Guru Biola, Guru Gitar, Guru Piano, Guru Bass,
+  // Jenis Drum, Jenis Vokal, Jenis Biola, Jenis Gitar, Jenis Piano,
+  // Jenis Bass, Catatan. Impor membaca berdasarkan NAMA kolom, jadi file
+  // lama 23/22/16 kolom (tanpa Jenis Kelamin) tetap diterima.
+  const STUDENT_EXPORT_HEADERS = ['NIM', 'Nama', 'Nama Panggilan', 'Jenis Kelamin', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), ...CLASSES.map(c => 'Jenis ' + c), 'Catatan'];
+  const STUDENT_EXPORT_TYPES = STUDENT_EXPORT_HEADERS.map(h => (h === 'Status' || h === 'Jenis Kelamin') ? 'center' : 'text');
   function studentExportRow(s) {
     const teacherFor = cls => {
       const e = s.enrollments.find(x => x.class === cls);
@@ -1768,7 +1965,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       return e.type === 'home_privat_dalam_kota' ? 'Home Privat Dalam Kota' : e.type === 'home_privat_luar_kota' ? 'Home Privat Luar Kota' : 'Reguler';
     };
     return [
-      s.nim, s.name, s.nickname || '', s.phone || '', s.parent || '', s.address || '',
+      s.nim, s.name, s.nickname || '', s.gender || '', s.phone || '', s.parent || '', s.address || '',
       s.birthDate || '', s.joinDate || '', s.active ? 'Aktif' : 'Nonaktif',
       s.enrollments.map(e => e.class).join(', '),
       ...CLASSES.map(teacherFor),
@@ -1777,10 +1974,10 @@ function syncOwnerLink(teacherId, wantOwner) {
     ];
   }
   if (p === '/api/students/template') {
-    const wb = XLSX.utils.book_new();
     const petunjuk = [
       ['PETUNJUK IMPORT MURID'],
       ['Isi satu murid per baris pada sheet "Murid". Baris contoh di bawah boleh dihapus.'],
+      ['Kolom Jenis Kelamin: isi Laki-laki atau Perempuan (boleh juga L atau P). Boleh dikosongkan.'],
       ['Kolom Kelas: pisahkan beberapa kelas dengan koma, mis. "Piano, Gitar".'],
       ['Kolom Guru Drum / Guru Vokal / dst.: isi NIG (mis. SMC-G001) atau nama guru untuk kelas itu. Boleh dikosongkan bila guru belum dipilih — baris tetap dibuat, guru diisi dari form Murid.'],
       ['Kolom Jenis per kelas (mis. "Jenis Piano") ikut diterima bila ada: Reguler / Home Privat Dalam Kota / Home Privat Luar Kota. Kosong = Reguler.'],
@@ -1789,14 +1986,14 @@ function syncOwnerLink(teacherId, wantOwner) {
       ['Kolom NIM dikosongkan saja; NIM dibuat otomatis saat import.'],
       ['Baris yang salah dilaporkan per nomor baris dan tidak menghentikan baris lain.'],
     ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(petunjuk), 'Petunjuk');
     const rows = [
-      STUDENT_EXPORT_HEADERS,
-      ['(kosong — NIM otomatis)', 'Contoh Murid', 'Contoh', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'SMC-G001', '', '', '', '', '', 'Reguler', '', ''],
-      ['(kosong — NIM otomatis)', 'Contoh Murid Dua', '', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'SMC-G003', 'SMC-G001', '', '', '', '', 'Reguler', 'Reguler', '', ''],
+      ['(kosong — NIM otomatis)', 'Contoh Murid', 'Contoh', 'Perempuan', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'SMC-G007', '', '', '', '', '', 'Reguler', '', ''],
+      ['(kosong — NIM otomatis)', 'Contoh Murid Dua', '', 'Laki-laki', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'SMC-G006', 'SMC-G007', '', '', '', '', 'Reguler', 'Reguler', '', ''],
     ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Murid');
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await buildStyledXlsx([
+      { name: 'Petunjuk', title: petunjuk[0][0], widths: [112], blocks: [{ rows: petunjuk.slice(1), types: ['text'], plain: true }] },
+      { name: 'Murid', autofilter: true, blocks: [{ headers: STUDENT_EXPORT_HEADERS, types: STUDENT_EXPORT_TYPES, rows }] },
+    ]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="template-murid-smc.xlsx"' });
     return res.end(buf);
   }
@@ -1809,9 +2006,9 @@ function syncOwnerLink(teacherId, wantOwner) {
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="murid-smc.csv"' });
       return res.end('\ufeff' + csv);
     }
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Murid');
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await buildStyledXlsx([
+      { name: 'Murid', autofilter: true, blocks: [{ headers: STUDENT_EXPORT_HEADERS, types: STUDENT_EXPORT_TYPES, rows: rows.slice(1) }] },
+    ]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="murid-smc.xlsx"' });
     return res.end(buf);
   }
@@ -1846,7 +2043,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     const header = rows[0].map(h => String(h).toLowerCase().trim());
     const ci = name => header.findIndex(h => h.includes(name));
     const exact = name => header.findIndex(h => h === name);
-    const iName = exact('nama'), iNickname = exact('nama panggilan'), iPhone = header.findIndex(h => h.includes('hp') || h.includes('telepon') || h.includes('wa'));
+    const iName = exact('nama'), iNickname = exact('nama panggilan'), iGender = exact('jenis kelamin'), iPhone = header.findIndex(h => h.includes('hp') || h.includes('telepon') || h.includes('wa'));
     const iClass = ci('kelas'), iStatus = ci('status');
     const iParent = ci('orang tua'), iAddress = ci('alamat'), iNotes = ci('catatan') >= 0 ? ci('catatan') : ci('keterangan');
     const iBirth = ci('tanggal lahir'), iJoin = ci('tanggal bergabung');
@@ -1874,6 +2071,8 @@ function syncOwnerLink(teacherId, wantOwner) {
       const joinDate = excelDateToISO(row[iJoin >= 0 ? iJoin : -1]);
       if (!dateOk(birthDate)) { errors.push({ row: lineNo, message: `Tanggal lahir "${row[iBirth]}" harus berformat YYYY-MM-DD.` }); continue; }
       if (!dateOk(joinDate)) { errors.push({ row: lineNo, message: `Tanggal bergabung "${row[iJoin]}" harus berformat YYYY-MM-DD.` }); continue; }
+      const gender = normalizeGender(iGender >= 0 ? row[iGender] : '');
+      if (gender === null) { errors.push({ row: lineNo, message: `Jenis Kelamin "${row[iGender]}" tidak dikenal (isi Laki-laki atau Perempuan).` }); continue; }
       const classes = String(row[iClass] || '').split(',').map(s => s.trim()).filter(Boolean);
       if (!classes.length) { errors.push({ row: lineNo, message: 'Kelas kosong.' }); continue; }
       const teacherCells = iTeacher >= 0 ? String(row[iTeacher] || '').split(',').map(s => s.trim()) : [];
@@ -1899,7 +2098,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       db.counters.student += 1;
       db.students.push({
         id: newId(), nim: 'SMC-' + String(db.counters.student).padStart(4, '0'),
-        name, nickname: iNickname >= 0 ? String(row[iNickname] || '').trim().slice(0, 60) : '', phone: iPhone >= 0 ? String(row[iPhone] || '').trim() : '',
+        name, nickname: iNickname >= 0 ? String(row[iNickname] || '').trim().slice(0, 60) : '', gender, phone: iPhone >= 0 ? String(row[iPhone] || '').trim() : '',
         parent: iParent >= 0 ? String(row[iParent] || '').trim().slice(0, 120) : '',
         address: iAddress >= 0 ? String(row[iAddress] || '').trim().slice(0, 300) : '',
         birthDate, joinDate: joinDate || TODAY(),
@@ -1974,10 +2173,12 @@ function syncOwnerLink(teacherId, wantOwner) {
     const st = db.students.find(s => s.id === stuMatch[1]);
     if (!st) return send(res, 404, { ok: false, error: 'Murid tidak ditemukan.' });
     if (req.method === 'PUT') {
+      const extra = studentExtra(body, st);
+      if (extra.gender === null) return send(res, 400, { ok: false, error: 'Jenis kelamin harus Laki-laki atau Perempuan.' });
       st.name = (body.name || st.name).trim();
       st.phone = (body.phone || '').trim();
       if (typeof body.active === 'boolean') st.active = body.active;
-      Object.assign(st, studentExtra(body, st));
+      Object.assign(st, extra);
       if (Array.isArray(body.enrollments)) {
         const enrErr = validateEnrollments(body.enrollments);
         if (enrErr) return send(res, 400, { ok: false, error: enrErr });
@@ -2271,10 +2472,14 @@ function syncOwnerLink(teacherId, wantOwner) {
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${base}.csv"` });
       return res.end('\ufeff' + csv);
     }
-    const wb = XLSX.utils.book_new();
-    if (kind === 'income' || kind === 'all') XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...withTotal(incomeRows)]), 'Pemasukan');
-    if (kind === 'expense' || kind === 'all') XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...withTotal(expenseRows)]), 'Pengeluaran');
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const finSheet = (name, rows) => ({
+      name, title: schoolTitle(), subtitle: `Laporan Keuangan · Periode ${month} · ${name}`,
+      blocks: [{ headers, types: ['center', 'text', 'text', 'text', 'money'], rows: withTotal(rows), totalLast: true }],
+    });
+    const finSheets = [];
+    if (kind === 'income' || kind === 'all') finSheets.push(finSheet('Pemasukan', incomeRows));
+    if (kind === 'expense' || kind === 'all') finSheets.push(finSheet('Pengeluaran', expenseRows));
+    const buf = await buildStyledXlsx(finSheets);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${base}.xlsx"` });
     return res.end(buf);
   }
@@ -2363,30 +2568,27 @@ function syncOwnerLink(teacherId, wantOwner) {
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${base}.csv"` });
       return res.end('\ufeff' + csv);
     }
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([summaryHead, ...summaryRows]), 'Ringkasan');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], ...withTotal(incClassRows, 2)]), 'Pemasukan per Kelas');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], ...withTotal(incMethodRows, 2)]), 'Pemasukan per Metode');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], ...withTotal(expCatRows, 2)]), 'Pengeluaran per Kategori');
-    const muridSheet = [
-      ['Laporan Bulanan — ' + month], [],
-      ['Murid Baru Bulan Ini (' + r.students.newStudents.length + ')'],
-      ['Nama', 'NIM', 'Kelas'],
-      ...(newRows.length ? newRows : [['Tidak ada murid baru bulan ini', '', '']]), [],
-      ['Murid Aktif per Kelas (' + r.students.activeCount + ' murid aktif)'],
-      ['Kelas', 'Murid Aktif'],
-      ...(activeRows.length ? [...activeRows, ['Total', r.students.activeCount]] : [['Tidak ada murid aktif', 0]]), [],
-      ['Murid Nonaktif Saat Ini (' + r.students.inactive.length + ')'],
-      ['Nama', 'NIM', 'Kelas'],
-      ...(inactiveRows.length ? inactiveRows : [['Tidak ada murid nonaktif', '', '']]), [],
-      [r.students.inactiveNote],
-    ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(muridSheet), 'Murid');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Status', 'Jumlah'], ...attRows, ['Total', a.total]]), 'Kehadiran');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Keterangan', 'Jumlah (Rp)'], ...payrollRows]), 'Penggajian');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Murid', 'NIM', 'Kelas', 'Bulan Menunggak', 'Sejak', 'Jumlah (Rp)'], ...(arrearsRows.length ? [...arrearsRows, ['Total', '', '', '', '', r.arrearsTotal]] : [['Tidak ada murid yang menunggak', '', '', '', '', 0]])]), 'Tunggakan');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Murid', 'NIM', 'Kelas', 'Jumlah (Rp)'], ...(creditRows.length ? [...creditRows, ['Total', '', '', r.creditTotal]] : [['Tidak ada kelebihan bayar', '', '', 0]])]), 'Kelebihan Bayar');
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    // Excel berformat berwarna (ExcelJS): judul sekolah + periode, kepala
+    // tabel ungu, baris selang-seling, total dibedakan, lebar kolom pas.
+    const lapSheet = (name, blocks, extra) => ({
+      name, title: schoolTitle(), subtitle: `Laporan Bulanan · Periode ${month}`,
+      blocks, ...(extra || {}),
+    });
+    const buf = await buildStyledXlsx([
+      lapSheet('Ringkasan', [{ headers: summaryHead, types: ['text', 'money'], rows: summaryRows, boldRows: [2, 3] }]),
+      lapSheet('Pemasukan per Kelas', [{ headers: ['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(incClassRows, 2), totalLast: true }]),
+      lapSheet('Pemasukan per Metode', [{ headers: ['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(incMethodRows, 2), totalLast: true }]),
+      lapSheet('Pengeluaran per Kategori', [{ headers: ['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(expCatRows, 2), totalLast: true }]),
+      lapSheet('Murid', [
+        { heading: 'Murid Baru Bulan Ini (' + r.students.newStudents.length + ')', headers: ['Nama', 'NIM', 'Kelas'], types: ['text', 'center', 'text'], rows: newRows.length ? newRows : [['Tidak ada murid baru bulan ini', '', '']] },
+        { heading: 'Murid Aktif per Kelas (' + r.students.activeCount + ' murid aktif)', headers: ['Kelas', 'Murid Aktif'], types: ['text', 'count'], rows: activeRows.length ? [...activeRows, ['Total', r.students.activeCount]] : [['Tidak ada murid aktif', 0]], totalLast: true },
+        { heading: 'Murid Nonaktif Saat Ini (' + r.students.inactive.length + ')', headers: ['Nama', 'NIM', 'Kelas'], types: ['text', 'center', 'text'], rows: inactiveRows.length ? inactiveRows : [['Tidak ada murid nonaktif', '', '']], note: r.students.inactiveNote },
+      ], { freeze: 3 }),
+      lapSheet('Kehadiran', [{ headers: ['Status', 'Jumlah'], types: ['text', 'count'], rows: [...attRows, ['Total', a.total]], totalLast: true }]),
+      lapSheet('Penggajian', [{ headers: ['Keterangan', 'Jumlah (Rp)'], types: ['text', 'money'], rows: payrollRows, boldRows: [2, 8] }]),
+      lapSheet('Tunggakan', [{ headers: ['Murid', 'NIM', 'Kelas', 'Bulan Menunggak', 'Sejak', 'Jumlah (Rp)'], types: ['text', 'center', 'text', 'count', 'center', 'money'], rows: arrearsRows.length ? [...arrearsRows, ['Total', '', '', '', '', r.arrearsTotal]] : [['Tidak ada murid yang menunggak', '', '', '', '', 0]], totalLast: true }]),
+      lapSheet('Kelebihan Bayar', [{ headers: ['Murid', 'NIM', 'Kelas', 'Jumlah (Rp)'], types: ['text', 'center', 'text', 'money'], rows: creditRows.length ? [...creditRows, ['Total', '', '', r.creditTotal]] : [['Tidak ada kelebihan bayar', '', '', 0]], totalLast: true }]),
+    ]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${base}.xlsx"` });
     return res.end(buf);
   }
@@ -2895,7 +3097,7 @@ function syncOwnerLink(teacherId, wantOwner) {
   // pembentukan otomatis tidak menghidupkannya lagi di tanggal itu.
   const slotMatch = p.match(/^\/api\/slots\/([A-Za-z0-9-]+)$/);
   if (slotMatch && req.method === 'PUT') {
-    const key = slotMatch[1];
+    const key = slotMatch[1].replace(/^man-/, ''); // kunci slot manual "man-<id>" -> id
     const time = body.time || '';
     const sessions = Number(body.sessions) || 1;
     const room = body.room || 'Ruangan A';
@@ -2927,7 +3129,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     return send(res, 200, { ok: true, slot: s });
   }
   if (slotMatch && req.method === 'DELETE') {
-    const key = slotMatch[1];
+    const key = slotMatch[1].replace(/^man-/, ''); // kunci slot manual "man-<id>" -> id
     if (key.startsWith('tpl-')) {
       const m = key.match(/^tpl-([A-Za-z0-9]+)-(\d{4}-\d{2}-\d{2})$/);
       if (!m || !db.templates.some(x => x.id === m[1])) return send(res, 400, { ok: false, error: 'Jadwal tidak ditemukan.' });
@@ -3282,9 +3484,11 @@ function syncOwnerLink(teacherId, wantOwner) {
     }
     const headers = ['Murid', 'Kelas', 'Jenis', 'Tarif (Rp)', 'Bagian Guru (Rp)', 'Bagian SMC (Rp)', 'Keterangan'];
     const sum = i => rows.reduce((a, r) => a + (Number(r[i]) || 0), 0);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...rows, ['Total', '', '', sum(3), sum(4), sum(5), '']]), 'Rincian');
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const buf = await buildStyledXlsx([{
+      name: 'Rincian', title: schoolTitle(),
+      subtitle: `Rincian Slip Gaji ${slip.slipNo} · Periode ${slip.period} · ${slip.recipientName || ''}`,
+      blocks: [{ headers, types: ['text', 'text', 'center', 'money', 'money', 'money', 'text'], rows: [...rows, ['Total', '', '', sum(3), sum(4), sum(5), '']], totalLast: true }],
+    }]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="rincian-${slip.slipNo}.xlsx"` });
     return res.end(buf);
   }
@@ -3445,7 +3649,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-    if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);
+    if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     let file = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
     file = path.normalize(file).replace(/^(\.\.[\/\\])+/, '');
     const full = path.join(PUBLIC_DIR, file);

@@ -25,6 +25,64 @@ const matchPerson = (q, name, nim, phone, nickname) => {
 };
 // Label pilihan murid di <select>: nama lengkap + panggilan (bila ada) + NIM,
 // supaya pencarian di pemilih (bindStudentSearch) juga cocok dengan panggilan.
+// Pilihan jenis kelamin (opsional): kosong = belum diisi.
+const genderOptions = cur => `<option value="" ${!cur ? 'selected' : ''}>— Belum diisi —</option><option ${cur === 'Laki-laki' ? 'selected' : ''}>Laki-laki</option><option ${cur === 'Perempuan' ? 'selected' : ''}>Perempuan</option>`;
+
+// ---------- Format jam (24 jam / AM-PM) ----------
+// Pilihan per perangkat (localStorage, seperti tema gelap/terang): desktop
+// dan HP boleh berbeda. Data jam tersimpan tetap "HH:MM" 24 jam; yang
+// berubah hanya tampilan dan pemilih jam. Pemilih jam bawaan browser
+// diganti pemilih aplikasi sendiri karena formatnya mengikuti bahasa
+// browser — di desktop bisa tampil AM/PM sehingga jam dua siang tanpa
+// sadar tersimpan 02:00 (permintaan Oim 2026-12-12).
+const timeFormat = () => { try { return localStorage.getItem('smc-time-format') === 'ampm' ? 'ampm' : '24'; } catch (e) { return '24'; } };
+const fmtTime = t => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+  if (!m) return t || '';
+  const h = Number(m[1]);
+  if (timeFormat() !== 'ampm') return `${String(h).padStart(2, '0')}:${m[2]}`;
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+};
+// Pemilih jam aplikasi: input tersembunyi menyimpan "HH:MM" (kode form lama
+// tetap membaca .value dan onchange), pilihan jam/menit/(AM-PM) mengikuti
+// format terpilih. Menit bisa 00-59.
+const timeInput = (attrs, value) => `<span class="timepick" data-timepick><input type="hidden" ${attrs} value="${value || '15:00'}"></span>`;
+function initTimePickers(root) {
+  (root || document).querySelectorAll('[data-timepick]:not([data-tp-init])').forEach(box => {
+    box.dataset.tpInit = '1';
+    const hidden = box.querySelector('input[type="hidden"]');
+    const ampm = timeFormat() === 'ampm';
+    const [hh, mm] = String(hidden.value || '15:00').split(':').map(Number);
+    const hours = ampm ? [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : Array.from({ length: 24 }, (_, i) => i);
+    const hSel = document.createElement('select');
+    hSel.setAttribute('aria-label', 'Jam');
+    hSel.innerHTML = hours.map(h => `<option value="${h}">${ampm ? h : String(h).padStart(2, '0')}</option>`).join('');
+    hSel.value = ampm ? (hh % 12 === 0 ? 12 : hh % 12) : hh;
+    const mSel = document.createElement('select');
+    mSel.setAttribute('aria-label', 'Menit');
+    mSel.innerHTML = Array.from({ length: 60 }, (_, i) => `<option value="${i}">${String(i).padStart(2, '0')}</option>`).join('');
+    mSel.value = mm || 0;
+    let apSel = null;
+    if (ampm) {
+      apSel = document.createElement('select');
+      apSel.setAttribute('aria-label', 'AM/PM');
+      apSel.innerHTML = '<option>AM</option><option>PM</option>';
+      apSel.value = hh >= 12 ? 'PM' : 'AM';
+    }
+    const colon = document.createElement('span');
+    colon.textContent = ':';
+    colon.className = 'tp-colon';
+    const sync = () => {
+      let h = Number(hSel.value);
+      if (ampm) h = h % 12 + (apSel.value === 'PM' ? 12 : 0);
+      hidden.value = `${String(h).padStart(2, '0')}:${String(Number(mSel.value)).padStart(2, '0')}`;
+      hidden.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    [hSel, mSel, apSel].forEach(sel => { if (sel) sel.onchange = sync; });
+    box.append(hSel, colon, mSel);
+    if (apSel) box.append(apSel);
+  });
+}
 const studentOptLabel = s => `${s.name || ''}${s.nickname ? ` (${s.nickname})` : ''} (${s.nim || ''})`;
 
 const S = { user: null, page: 'beranda', month: monthNow(), date: todayStr(), students: [], teachers: [], settings: null, classRules: [], hpRules: [], tariffList: [], muridTab: 'aktif', payTab: 'bayar', paygTab: 'reguler', jadwalTab: 'harian', absensiTab: 'absensi', kelasClass: null, kelasTeacher: null, kelasQ: '', payProof: null, payPresetStudentId: null, billSort: 'sisa', billFilter: 'semua', tarifTab: 'reguler', finKind: 'all', finTab: 'ringkasan', _followupCount: null, _schedByClass: null, events: [], konserEventId: null };
@@ -117,6 +175,7 @@ function openModal(html, opts) {
   document.body.style.overflow = 'hidden';
   $('#modalClose').onclick = closeModal;
   $('#modalOverlay').addEventListener('mousedown', e => { if (e.target.id === 'modalOverlay') closeModal(); });
+  initTimePickers(root);
   return $('#modalBody');
 }
 function closeModal() {
@@ -135,13 +194,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=16';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=16';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=17';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=17';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=16'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=17'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -155,7 +214,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=16';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=17';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -366,7 +425,7 @@ async function renderBeranda() {
       const [hh, mm] = String(s.time || '00:00').split(':').map(Number);
       const start = hh * 60 + mm, end = start + (Number(s.sessions) || 1) * 45;
       const st = nowMin >= start && nowMin < end ? ['Berlangsung', 'now'] : nowMin < start ? ['Akan Datang', ''] : ['Selesai', 'done'];
-      return `<div class="jrow"><span class="jtime jt-${i % 3}">${esc(s.time)}</span><div class="t"><b>${esc(s.studentName)}</b><span><span class="cic">${classIcon(s.class)}</span>Kelas ${esc(s.class)}${s.room ? ` · ${esc(s.room)}` : ''}</span></div><span class="jbadge ${st[1]}">${st[0]}</span></div>`;
+      return `<div class="jrow"><span class="jtime jt-${i % 3}">${esc(fmtTime(s.time))}</span><div class="t"><b>${esc(s.studentName)}</b><span><span class="cic">${classIcon(s.class)}</span>Kelas ${esc(s.class)}${s.room ? ` · ${esc(s.room)}` : ''}</span></div><span class="jbadge ${st[1]}">${st[0]}</span></div>`;
     }).join('');
     jadwalHtml = `<h3><span class="hic hic-blue">${icCal}</span>Jadwal Hari Ini<span class="hchip">${slots.length} Kelas · ${now.getDate()} ${MONTH_NAMES[now.getMonth()].slice(0, 3)}</span></h3>`
       + (sched.holiday ? `<p class="muted" style="margin-bottom:6px">📅 Tanggal Merah — ${esc(sched.holiday.name)}. Jadwal dicatat Libur tapi tetap dihitung hadir.</p>` : '')
@@ -426,10 +485,11 @@ async function renderStudentDetail(id) {
   const billHtml = j.billing.length ? j.billing.map(b => `<div class="kv"><span>${b.class} · ${esc((S.teachers.find(t => t.id === b.teacherId) || {}).name || '')} · ${TYPES[b.type] || b.type}<br><span class="muted">Tarif ${rp(b.tariff)} · Sudah bayar ${rp(b.paid)}${b.creditApplied ? ` · Kredit dipakai ${rp(b.creditApplied)}` : ''}</span></span><span style="text-align:right"><b>${b.remaining > 0 ? 'Sisa ' + rp(b.remaining) : 'Lunas'}</b>${b.arrearsMonths ? `<br><span class="badge red">${esc(arrearsText(b))}</span><br><span class="muted">Tunggakan ${rp(b.arrears)}</span>` : ''}<br><span class="muted" style="white-space:nowrap">${b.status === 'lunas' ? 'Lunas' : b.status === 'tunggakan' ? 'Tunggakan' : 'Belum bayar'} · ${b.month}</span></span></div>`).join('') : '<p class="muted">Belum ada tagihan (murid belum terdaftar di kelas mana pun).</p>';
   const meetHtml = j.meetings.length ? j.meetings.map(r => `<div class="kv"><span>${r.class} · ${TYPES[r.type] || r.type}</span><b>Sisa ${r.remaining} dari ${r.quota} (terpakai ${r.used})${r.replacementRemaining ? ` · Pengganti kurang ${r.replacementRemaining}` : ''}</b></div>`).join('') : '<p class="muted">Belum ada data pertemuan.</p>';
   const payHtml = j.payments.filter(p => p.kind !== 'pendaftaran').length ? j.payments.filter(p => p.kind !== 'pendaftaran').slice(0, 10).map(p => `<div class="kv"><span><b>${rp(p.amount)}</b> · ${p.class}<br><span class="muted">${p.receipt} · ${p.period} · ${p.date} · ${p.method}${p.groupCode ? ` · ${p.groupCode}` : ''}${p.viaTeacherId ? ' · Lewat guru' : ''}${p.hasProof ? ' · Ada bukti' : ''}</span></span><span class="muted">${p.note ? expandableText(p.note) : ''}</span></div>`).join('') + (j.payments.filter(p => p.kind !== 'pendaftaran').length > 10 ? `<p class="muted">dan ${j.payments.filter(p => p.kind !== 'pendaftaran').length - 10} pembayaran lainnya.</p>` : '') : '<p class="muted">Belum ada pembayaran tercatat untuk murid ini.</p>';
-  const attHtml = j.attendance.length ? j.attendance.slice(0, 10).map(a => `<div class="kv"><span><b>${a.class || '-'}</b>${a.time ? ` · ${a.time}` : ''} · ${a.date}<br><span class="muted">${esc(a.teacherName || '')}${a.manual ? ' · Absensi manual' : ' · Dari jadwal'}</span></span><span class="badge">${a.status}</span></div>`).join('') + (j.attendance.length > 10 ? `<p class="muted">dan ${j.attendance.length - 10} absensi lainnya — lihat rekap di menu Absensi.</p>` : '') : '<p class="muted">Belum ada absensi tercatat untuk murid ini.</p>';
+  const attHtml = j.attendance.length ? j.attendance.slice(0, 10).map(a => `<div class="kv"><span><b>${a.class || '-'}</b>${a.time ? ` · ${fmtTime(a.time)}` : ''} · ${a.date}<br><span class="muted">${esc(a.teacherName || '')}${a.manual ? ' · Absensi manual' : ' · Dari jadwal'}</span></span><span class="badge">${a.status}</span></div>`).join('') + (j.attendance.length > 10 ? `<p class="muted">dan ${j.attendance.length - 10} absensi lainnya — lihat rekap di menu Absensi.</p>` : '') : '<p class="muted">Belum ada absensi tercatat untuk murid ini.</p>';
   body.innerHTML = `<div class="card"><h3>${esc(s.name)} (${s.nim})</h3>
       <div class="kv"><span>Nama Lengkap</span><b>${esc(s.name)}</b></div>
       <div class="kv"><span>Nama Panggilan</span><b>${esc(s.nickname || '-')}</b></div>
+      <div class="kv"><span>Jenis Kelamin</span><b>${esc(s.gender || '—')}</b></div>
       <div class="kv"><span>No HP</span><b>${esc(s.phone || '-')}</b></div>
       <div class="kv"><span>Alamat</span><b>${esc(s.address || '-')}</b></div>
       <div class="kv"><span>Status</span><b>${s.active ? 'Aktif' : 'Nonaktif'}</b></div>
@@ -590,7 +650,7 @@ async function renderMurid() {
       const a = billArrears[s.id];
       return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
       <div><b>${esc(s.name)}</b> <span class="muted">${s.nim}</span> ${s.active ? '<span class="badge">Aktif</span>' : '<span class="badge grey">Nonaktif</span>'}${a ? ` <span class="badge red">${esc(arrearsText(a))}</span>` : ''}${s.nickname ? `<br><span class="muted">Panggilan: ${esc(s.nickname)}</span>` : ''}<br>
-      <span class="muted">${esc(s.phone || '-')}</span><br>
+      <span class="muted">${s.gender ? esc(s.gender) + ' · ' : ''}${esc(s.phone || '-')}</span><br>
       ${s.enrollments.map(e => `<span class="chip">${e.class} · ${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '?')} · ${TYPES[e.type]}</span>`).join('')}</div>
       <div style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap">
         <button class="btn ghost small" data-detail="${s.id}">Detail</button>
@@ -631,6 +691,7 @@ function studentForm(id) {
   const body = openModal(`<h3>${st ? 'Ubah Murid' : 'Tambah Murid'}</h3>
     <label>Nama lengkap</label><input id="sfName" value="${st ? esc(st.name) : ''}">
     <label>Nama Panggilan (opsional)</label><input id="sfNickname" value="${st ? esc(st.nickname || '') : ''}" placeholder="mis. Lya" maxlength="60">
+    <label>Jenis Kelamin</label><select id="sfGender">${genderOptions(st && st.gender)}</select>
     <label>No HP</label><input id="sfPhone" value="${st ? esc(st.phone) : ''}" placeholder="08xxxxxxxxxx">
     <label>Alamat (opsional)</label><textarea id="sfAddress" rows="2" placeholder="Alamat tempat tinggal">${st ? esc(st.address || '') : ''}</textarea>
     ${!st && regFee > 0 ? `<div class="card" style="background:#f8fafc;margin-top:10px"><p class="muted" style="margin:0 0 6px">Biaya administrasi pendaftaran: <b>${rp(regFee)}</b></p>
@@ -678,7 +739,7 @@ function studentForm(id) {
       teacherId: r.querySelector('.enr-teacher').value,
       type: r.querySelector('.enr-type').value,
     }));
-    const payload = { name: $('#sfName').value, nickname: $('#sfNickname').value, phone: $('#sfPhone').value, address: $('#sfAddress').value, active: $('#sfActive').value === '1', enrollments };
+    const payload = { name: $('#sfName').value, nickname: $('#sfNickname').value, gender: $('#sfGender').value, phone: $('#sfPhone').value, address: $('#sfAddress').value, active: $('#sfActive').value === '1', enrollments };
     if (!st && regFeeCheck && regFeeCheck.checked) { payload.chargeRegFee = true; payload.regFeeMethod = ($('#sfRegFeeMethod') || {}).value || 'tunai'; }
     const j = st ? await api(`/api/students/${st.id}`, 'PUT', payload) : await api('/api/students', 'POST', payload);
     if (!j.ok) return errBox($('#sfErr'), j.error);
@@ -732,6 +793,7 @@ function renderGuru() {
     if (!j.ok) { body.innerHTML = `<div class="err">${esc(j.error || 'Guru tidak ditemukan.')}</div>`; return; }
     const t = j.teacher;
     body.innerHTML = `<h3>${esc(t.name)} (${t.nig})${t.isOwner ? ' <span class="badge amber">Juga owner</span>' : ''}</h3>
+      <div class="kv"><span>Jenis Kelamin</span><b>${esc(t.gender || '—')}</b></div>
       <div class="kv"><span>No HP</span><b>${esc(t.phone || '-')}</b></div>
       <div class="kv"><span>Status</span><b>${t.status === 'nonaktif' ? 'Nonaktif' : 'Aktif'}</b></div>
       <div class="kv"><span>Alamat</span><b>${esc(t.address || '-')}</b></div>
@@ -749,6 +811,7 @@ function renderGuru() {
     openModal(`<h3>${t ? `Ubah Guru — ${esc(t.name)} (${t.nig})` : 'Tambah Guru'}</h3>
       ${t ? '' : '<p class="muted">NIG dibuat otomatis (nomor berikutnya, tidak dipakai ulang).</p>'}
       <label>Nama lengkap</label><input id="tfName" value="${t ? esc(t.name) : ''}">
+      <label>Jenis Kelamin</label><select id="tfGender">${genderOptions(t && t.gender)}</select>
       <label>No HP / WA</label><input id="tfPhone" value="${t ? esc(t.phone) : ''}" placeholder="08xxxxxxxxxx">
       <label>Alamat (opsional)</label><textarea id="tfAddress" rows="2" placeholder="Alamat tempat tinggal">${t ? esc(t.address || '') : ''}</textarea>
       <label>Catatan (opsional)</label><textarea id="tfNotes" rows="2" placeholder="Catatan tentang guru">${t ? esc(t.notes || '') : ''}</textarea>
@@ -761,7 +824,7 @@ function renderGuru() {
     $('#tfCancel').onclick = () => closeModal();
     $('#tfSave').onclick = async () => {
       const classes = [...document.querySelectorAll('.tf-class:checked')].map(x => x.value);
-      const payload = { name: $('#tfName').value, phone: $('#tfPhone').value, classes, address: $('#tfAddress').value, notes: $('#tfNotes').value, status: $('#tfStatus').value, isOwner: $('#tfOwner').value === 'owner' };
+      const payload = { name: $('#tfName').value, gender: $('#tfGender').value, phone: $('#tfPhone').value, classes, address: $('#tfAddress').value, notes: $('#tfNotes').value, status: $('#tfStatus').value, isOwner: $('#tfOwner').value === 'owner' };
       const j = t ? await api(`/api/teachers/${t.id}`, 'PUT', payload) : await api('/api/teachers', 'POST', payload);
       if (!j.ok) return errBox($('#tfErr'), j.error);
       await loadRefs();
@@ -832,6 +895,7 @@ function renderKelas() {
     }
     openModal(`<h3>${esc(s.name)} (${s.nim})</h3>
       ${s.nickname ? `<div class="kv"><span>Nama Panggilan</span><b>${esc(s.nickname)}</b></div>` : ''}
+      ${s.gender ? `<div class="kv"><span>Jenis Kelamin</span><b>${esc(s.gender)}</b></div>` : ''}
       <div class="kv"><span>No HP</span><b>${esc(s.phone || '-')}</b></div>
       <div class="kv"><span>Alamat</span><b>${esc(s.address || '-')}</b></div>
       <div class="kv"><span>Status</span><b>${s.active ? 'Aktif' : 'Nonaktif'}</b></div>
@@ -1020,7 +1084,7 @@ async function renderJadwalHarian() {
       <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Guru</th><th>Ruangan</th><th>Absensi</th><th></th></tr>
       ${slots.map(s => {
         const a = j.attendance.find(x => x.slotKey === s.key);
-        return `<tr><td data-label="Jam">${s.time}</td><td data-label="Murid">${esc(s.studentName)}<br><span class="muted">${s.studentNim}</span>${s.replacementFor ? '<br><span class="badge">pengganti</span>' : ''}</td><td data-label="Kelas">${s.class}</td><td data-label="Guru">${esc(s.teacherName)}</td><td data-label="Ruangan">${s.room}</td><td data-label="Absensi">${a ? `<span class="badge">${a.status}</span>` : '<span class="muted">Belum diabsen</span>'}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-move="${s.key}">Pindah</button> <button class="btn ghost small" data-edit="${s.key}">Ubah</button> <button class="btn danger small" data-del="${s.key}">Hapus</button></td></tr>`;
+        return `<tr><td data-label="Jam">${fmtTime(s.time)}</td><td data-label="Murid">${esc(s.studentName)}<br><span class="muted">${s.studentNim}</span>${s.replacementFor ? '<br><span class="badge">pengganti</span>' : ''}</td><td data-label="Kelas">${s.class}</td><td data-label="Guru">${esc(s.teacherName)}</td><td data-label="Ruangan">${s.room}</td><td data-label="Absensi">${a ? `<span class="badge">${a.status}</span>` : '<span class="muted">Belum diabsen</span>'}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-move="${s.key}">Pindah</button> <button class="btn ghost small" data-edit="${s.key}">Ubah</button> <button class="btn danger small" data-del="${s.key}">Hapus</button></td></tr>`;
       }).join('')}</table>` : `<p class="muted" style="margin-top:10px">${q ? `Tidak ada jadwal yang cocok dengan “${esc(q)}” pada tanggal ini.` : 'Tidak ada jadwal pada tanggal ini.'}</p>`;
     if (q && slots.length) html += `<p class="muted" style="margin-top:6px">${slots.length} jadwal cocok.</p>`;
     $('#schList').innerHTML = html;
@@ -1034,7 +1098,7 @@ async function renderJadwalHarian() {
       <p class="muted">Pertemuan asal dicatat Izin/Sakit (sesuai alasan) tanpa mengurangi sisa pertemuan; jadwal pengganti langsung dibuat.</p>
       <div class="row">
         <div><label>Tanggal baru</label><input type="date" id="mvDate" value="${S.date}"></div>
-        <div><label>Jam baru</label><input type="time" id="mvTime" value="${slot.time}"></div>
+        <div><label>Jam baru</label>${timeInput('id="mvTime"', slot.time)}</div>
         <div><label>Ruangan baru</label><select id="mvRoom">${roomOptions(slot.room)}</select></div>
         <div><label>Alasan</label><select id="mvReason"><option value="libur">Tanggal merah</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="guru">Guru berhalangan</option></select></div>
       </div>
@@ -1049,10 +1113,10 @@ async function renderJadwalHarian() {
       const box = $('#mvAvail');
       if (!box) return;
       if (!j.ok) { box.innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
-      box.innerHTML = `<h4>Ketersediaan ruangan ${date} (08:00–21:00)</h4>` + j.rooms.map(r => `<div class="kv" style="display:block">
+      box.innerHTML = `<h4>Ketersediaan ruangan ${date} (${fmtTime('08:00')}–${fmtTime('21:00')})</h4>` + j.rooms.map(r => `<div class="kv" style="display:block">
         <b>${esc(r.room)}</b><br>
-        <span class="muted">Terisi: ${r.occupied.length ? r.occupied.map(o => `${o.start}–${o.end} · ${esc(o.studentName)} (${o.class})`).join('; ') : '—'}</span><br>
-        <span>Jam kosong: ${r.free.length ? r.free.map(f => `${f.start}–${f.end}`).join(', ') : '—'}</span>
+        <span class="muted">Terisi: ${r.occupied.length ? r.occupied.map(o => `${fmtTime(o.start)}–${fmtTime(o.end)} · ${esc(o.studentName)} (${o.class})`).join('; ') : '—'}</span><br>
+        <span>Jam kosong: ${r.free.length ? r.free.map(f => `${fmtTime(f.start)}–${fmtTime(f.end)}`).join(', ') : '—'}</span>
       </div>`).join('');
     };
     $('#mvDate').onchange = loadAvail;
@@ -1071,14 +1135,14 @@ async function renderJadwalHarian() {
     openModal(`<h3>Ubah Jadwal — ${esc(slot.studentName)} · ${slot.class}</h3>
       <p class="muted">${slot.date} · Guru: ${esc(slot.teacherName)}${slot.templateId ? ' · (berasal dari template mingguan — ubahan ini hanya berlaku untuk tanggal ini, template mingguan tidak berubah)' : ''}</p>
       <div class="row">
-        <div><label>Jam</label><input type="time" id="edTime" value="${slot.time}"></div>
+        <div><label>Jam</label>${timeInput('id="edTime"', slot.time)}</div>
         <div><label>Sesi (45 menit)</label><select id="edSessions">${[1, 2, 3, 4].map(n => `<option value="${n}" ${slot.sessions === n ? 'selected' : ''}>${n} sesi</option>`).join('')}</select></div>
         <div><label>Jam selesai</label><input id="edEnd" readonly value=""></div>
         <div><label>Ruangan</label><select id="edRoom">${roomOptions(slot.room)}</select></div>
       </div>
       <div style="margin-top:12px" class="row"><button class="btn" id="edSave">Simpan Ubahan</button><button class="btn ghost" id="edCancel">Batal</button></div>
       <div id="edErr"></div>`, { wide: true });
-    const syncEnd = () => { const el = $('#edEnd'); if (el) el.value = endTimeOf($('#edTime').value, $('#edSessions').value); };
+    const syncEnd = () => { const el = $('#edEnd'); if (el) el.value = fmtTime(endTimeOf($('#edTime').value, $('#edSessions').value)); };
     $('#edTime').onchange = syncEnd;
     $('#edSessions').onchange = syncEnd;
     syncEnd();
@@ -1093,7 +1157,7 @@ async function renderJadwalHarian() {
   };
   // ---- Hapus Jadwal Harian ----
   const deleteSlot = async (slot) => {
-    if (!confirm(`Hapus jadwal ${slot.studentName} · ${slot.class} pukul ${slot.time} tanggal ${slot.date}?${slot.templateId ? ' Jadwal template di tanggal ini tidak akan muncul lagi (bisa dibentuk ulang lewat "Terapkan Template" di tab Template Mingguan).' : ''}`)) return;
+    if (!confirm(`Hapus jadwal ${slot.studentName} · ${slot.class} pukul ${fmtTime(slot.time)} tanggal ${slot.date}?${slot.templateId ? ' Jadwal template di tanggal ini tidak akan muncul lagi (bisa dibentuk ulang lewat "Terapkan Template" di tab Template Mingguan).' : ''}`)) return;
     const j = await api(`/api/slots/${encodeURIComponent(slot.key)}`, 'DELETE');
     if (!j.ok) { alert(j.error); return; }
     loadAll();
@@ -1117,7 +1181,7 @@ async function renderJadwalHarian() {
       <div id="manSingle">
         <div class="row">
           <div><label>Guru</label><select id="manTeacher" disabled></select></div>
-          <div><label>Jam</label><input id="manTime" type="time" value="15:00"></div>
+          <div><label>Jam</label>${timeInput('id="manTime"', '15:00')}</div>
           <div><label>Sesi (45 menit)</label><select id="manSessions"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
           <div><label>Jam selesai</label><input id="manEnd" readonly value=""></div>
           <div><label>Ruangan</label><select id="manRoom">${roomOptions()}</select></div>
@@ -1170,22 +1234,23 @@ async function renderJadwalHarian() {
         return `<div class="card" style="background:#f8fafc;margin-top:8px;padding:12px">
           <b>${e.class}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})</span>
           <div class="row">
-            <div><label>Jam</label><input type="time" data-mtime="${e.class}" value="15:00"></div>
+            <div><label>Jam</label>${timeInput(`data-mtime="${e.class}"`, '15:00')}</div>
             <div><label>Sesi (45 menit)</label><select data-msessions="${e.class}"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
-            <div><label>Jam selesai</label><input data-mend="${e.class}" readonly value="${endTimeOf('15:00', 1)}"></div>
+            <div><label>Jam selesai</label><input data-mend="${e.class}" readonly value="${fmtTime(endTimeOf('15:00', 1))}"></div>
             <div><label>Ruangan</label><select data-mroom="${e.class}">${roomOptions()}</select></div>
           </div>
         </div>`;
       }).join('');
+      initTimePickers(box);
       box.querySelectorAll('[data-mtime]').forEach(inp => {
-        const sync = () => { const end = box.querySelector(`[data-mend="${inp.dataset.mtime}"]`); const ses = box.querySelector(`[data-msessions="${inp.dataset.mtime}"]`); if (end && ses) end.value = endTimeOf(inp.value, ses.value); };
+        const sync = () => { const end = box.querySelector(`[data-mend="${inp.dataset.mtime}"]`); const ses = box.querySelector(`[data-msessions="${inp.dataset.mtime}"]`); if (end && ses) end.value = fmtTime(endTimeOf(inp.value, ses.value)); };
         inp.onchange = sync;
         const ses = box.querySelector(`[data-msessions="${inp.dataset.mtime}"]`);
         if (ses) ses.onchange = sync;
       });
     };
     refreshManStudents();
-    const syncManEnd = () => { $('#manEnd').value = endTimeOf($('#manTime').value, $('#manSessions').value); };
+    const syncManEnd = () => { $('#manEnd').value = fmtTime(endTimeOf($('#manTime').value, $('#manSessions').value)); };
     $('#manTime').onchange = syncManEnd;
     $('#manSessions').onchange = syncManEnd;
     syncManEnd();
@@ -1257,11 +1322,11 @@ async function renderJadwalTemplate() {
     list.forEach(t => { (groups[t.day] = groups[t.day] || []).push(t); });
     $('#tplList').innerHTML = Object.keys(groups).sort((a, b) => a - b).map(d => `<h4 style="margin-top:12px">${DAYS[d]}</h4><table class="rtable">
       <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Guru</th><th>Ruangan</th><th></th></tr>
-      ${groups[d].map(t => `<tr><td data-label="Jam">${t.time}</td><td data-label="Murid">${esc(t.studentName)}<br><span class="muted">${t.studentNim}</span></td><td data-label="Kelas">${t.class}</td><td data-label="Guru">${esc(t.teacherName)}</td><td data-label="Ruangan">${t.room}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-tpledit="${t.id}">Ubah</button> <button class="btn danger small" data-tpl="${t.id}">Hapus</button></td></tr>`).join('')}</table>`).join('');
+      ${groups[d].map(t => `<tr><td data-label="Jam">${fmtTime(t.time)}</td><td data-label="Murid">${esc(t.studentName)}<br><span class="muted">${t.studentNim}</span></td><td data-label="Kelas">${t.class}</td><td data-label="Guru">${esc(t.teacherName)}</td><td data-label="Ruangan">${t.room}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-tpledit="${t.id}">Ubah</button> <button class="btn danger small" data-tpl="${t.id}">Hapus</button></td></tr>`).join('')}</table>`).join('');
     document.querySelectorAll('[data-tpledit]').forEach(b => b.onclick = () => openTplEditForm(tplMap[b.dataset.tpledit]));
     document.querySelectorAll('[data-tpl]').forEach(b => b.onclick = async () => {
       const t = tplMap[b.dataset.tpl];
-      if (!confirm(`Hapus template ${t.studentName} · ${t.class} (${DAYS[t.day]} pukul ${t.time})? Jadwal harian dari template ini tidak akan terbentuk lagi.`)) return;
+      if (!confirm(`Hapus template ${t.studentName} · ${t.class} (${DAYS[t.day]} pukul ${fmtTime(t.time)})? Jadwal harian dari template ini tidak akan terbentuk lagi.`)) return;
       await api(`/api/templates/${b.dataset.tpl}`, 'DELETE');
       reloadTpl();
     });
@@ -1283,7 +1348,7 @@ async function renderJadwalTemplate() {
         <div><label>Murid</label><input id="edStudentQ" placeholder="Cari nama / NIM murid…"><select id="edStudent" style="margin-top:6px"></select><div id="edStudentNote" class="muted" style="margin-top:4px"></div></div>
         <div><label>Kelas</label><select id="edClass"></select></div>
         <div><label>Guru</label><select id="edTeacher" disabled></select></div>
-        <div><label>Jam</label><input id="edTime" type="time" value="${t.time}"></div>
+        <div><label>Jam</label>${timeInput('id="edTime"', t.time)}</div>
         <div><label>Sesi (45 menit)</label><select id="edSessions">${[1, 2, 3, 4].map(n => `<option value="${n}" ${t.sessions === n ? 'selected' : ''}>${n} sesi</option>`).join('')}</select></div>
         <div><label>Jam selesai</label><input id="edEnd" readonly value=""></div>
         <div><label>Ruangan</label><select id="edRoom">${roomOptions(t.room)}</select></div>
@@ -1312,7 +1377,7 @@ async function renderJadwalTemplate() {
     edStudent._lastValid = t.studentId;
     syncEdTeacher();
     edClass.onchange = () => { syncEdTeacher(); refreshEdStudents(); };
-    const syncEnd = () => { const el = $('#edEnd'); if (el) el.value = endTimeOf($('#edTime').value, $('#edSessions').value); };
+    const syncEnd = () => { const el = $('#edEnd'); if (el) el.value = fmtTime(endTimeOf($('#edTime').value, $('#edSessions').value)); };
     $('#edTime').onchange = syncEnd;
     $('#edSessions').onchange = syncEnd;
     syncEnd();
@@ -1338,7 +1403,7 @@ async function renderJadwalTemplate() {
           <div><label>Kelas</label><select id="tplClass">${CLASSES.map(c => `<option ${c === 'Piano' ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
           <div><label>Murid</label><input id="tplStudentQ" placeholder="Cari nama / NIM murid…"><select id="tplStudent" style="margin-top:6px"></select><div id="tplStudentNote" class="muted" style="margin-top:4px"></div></div>
           <div><label>Guru</label><select id="tplTeacher" disabled></select></div>
-          <div><label>Jam</label><input id="tplTime" type="time" value="15:00"></div>
+          <div><label>Jam</label>${timeInput('id="tplTime"', '15:00')}</div>
           <div><label>Sesi (45 menit)</label><select id="tplSessions"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
           <div><label>Jam selesai</label><input id="tplEnd" readonly value=""></div>
           <div><label>Ruangan</label><select id="tplRoom">${roomOptions()}</select></div>
@@ -1370,22 +1435,23 @@ async function renderJadwalTemplate() {
           <b>${e.class}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})</span>
           <div class="row">
             <div><label>Hari</label><select data-tday="${e.class}">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select></div>
-            <div><label>Jam</label><input type="time" data-ttime="${e.class}" value="15:00"></div>
+            <div><label>Jam</label>${timeInput(`data-ttime="${e.class}"`, '15:00')}</div>
             <div><label>Sesi (45 menit)</label><select data-tsessions="${e.class}"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
-            <div><label>Jam selesai</label><input data-tend="${e.class}" readonly value="${endTimeOf('15:00', 1)}"></div>
+            <div><label>Jam selesai</label><input data-tend="${e.class}" readonly value="${fmtTime(endTimeOf('15:00', 1))}"></div>
             <div><label>Ruangan</label><select data-troom="${e.class}">${roomOptions()}</select></div>
           </div>
         </div>`;
       }).join('');
+      initTimePickers(box);
       box.querySelectorAll('[data-ttime]').forEach(inp => {
-        const sync = () => { const end = box.querySelector(`[data-tend="${inp.dataset.ttime}"]`); const ses = box.querySelector(`[data-tsessions="${inp.dataset.ttime}"]`); if (end && ses) end.value = endTimeOf(inp.value, ses.value); };
+        const sync = () => { const end = box.querySelector(`[data-tend="${inp.dataset.ttime}"]`); const ses = box.querySelector(`[data-tsessions="${inp.dataset.ttime}"]`); if (end && ses) end.value = fmtTime(endTimeOf(inp.value, ses.value)); };
         inp.onchange = sync;
         const ses = box.querySelector(`[data-tsessions="${inp.dataset.ttime}"]`);
         if (ses) ses.onchange = sync;
       });
     };
     refreshTplStudents();
-    const syncTplEnd = () => { $('#tplEnd').value = endTimeOf($('#tplTime').value, $('#tplSessions').value); };
+    const syncTplEnd = () => { $('#tplEnd').value = fmtTime(endTimeOf($('#tplTime').value, $('#tplSessions').value)); };
     $('#tplTime').onchange = syncTplEnd;
     $('#tplSessions').onchange = syncTplEnd;
     syncTplEnd();
@@ -1441,7 +1507,7 @@ async function renderJadwalTemplate() {
       if (!msgEl) return;
       if (!j.ok) return errBox(msgEl, j.error);
       let msg = `Template diterapkan ke ${date}: ${j.applied} jadwal terbentuk.`;
-      if (j.skipped.length) msg += ` ${j.skipped.length} dilewati karena bentrok: ` + j.skipped.map(s => `${s.studentName} · ${s.class} ${s.time}`).join('; ') + '.';
+      if (j.skipped.length) msg += ` ${j.skipped.length} dilewati karena bentrok: ` + j.skipped.map(s => `${s.studentName} · ${s.class} ${fmtTime(s.time)}`).join('; ') + '.';
       okBox(msgEl, msg);
       reloadTpl();
     };
@@ -1512,7 +1578,7 @@ async function renderJadwalRuangan() {
   const body = $('#jadwalBody');
   body.innerHTML = `
     <div class="card"><h3>Ketersediaan Ruangan</h3>
-      <p class="muted">Jam operasional 08:00–21:00. Jam terisi dan jam kosong per ruangan.</p>
+      <p class="muted">Jam operasional ${fmtTime('08:00')}–${fmtTime('21:00')}. Jam terisi dan jam kosong per ruangan.</p>
       <div class="row"><div><label style="margin-top:0">Tanggal</label><input type="date" id="roomDate" value="${S.date}"></div></div>
       <div id="roomList" style="margin-top:10px"><div class="skel">Memuat ketersediaan…</div></div>
     </div>`;
@@ -1523,8 +1589,8 @@ async function renderJadwalRuangan() {
     if (!j.ok) { $('#roomList').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
     $('#roomList').innerHTML = `<h4 style="margin-bottom:8px">${date} (${DAYS[new Date(date + 'T00:00:00').getDay()]})</h4>` + j.rooms.map(r => `<div class="kv" style="display:block">
       <b>${esc(r.room)}</b><br>
-      <span class="muted">Terisi: ${r.occupied.length ? r.occupied.map(o => `${o.start}–${o.end} · ${esc(o.studentName)} (${o.class})`).join('; ') : '—'}</span><br>
-      <span>Jam kosong: ${r.free.length ? r.free.map(f => `${f.start}–${f.end}`).join(', ') : '—'}</span>
+      <span class="muted">Terisi: ${r.occupied.length ? r.occupied.map(o => `${fmtTime(o.start)}–${fmtTime(o.end)} · ${esc(o.studentName)} (${o.class})`).join('; ') : '—'}</span><br>
+      <span>Jam kosong: ${r.free.length ? r.free.map(f => `${fmtTime(f.start)}–${fmtTime(f.end)}`).join(', ') : '—'}</span>
     </div>`).join('');
   };
   $('#roomDate').onchange = e => { S.date = e.target.value; load(); };
@@ -1566,7 +1632,7 @@ async function renderAbsensiMain() {
       <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Status</th><th></th></tr>
       ${j.slots.map(s => {
         const a = j.attendance.find(x => x.slotKey === s.key);
-        return `<tr><td data-label="Jam">${s.time}</td><td data-label="Murid">${esc(s.studentName)}</td><td data-label="Kelas">${s.class}</td><td data-label="Status">
+        return `<tr><td data-label="Jam">${fmtTime(s.time)}</td><td data-label="Murid">${esc(s.studentName)}</td><td data-label="Kelas">${s.class}</td><td data-label="Status">
           ${statuses.map(st => `<button class="statbtn ${a && a.status === st ? 'on' : ''}" data-key="${s.key}" data-student="${s.studentId}" data-status="${st}">${st}</button>`).join('')}
         </td><td data-label="" style="white-space:nowrap">${a ? `<button class="btn danger small" data-attdel="${s.key}" data-student="${esc(s.studentName)}">Hapus</button>` : ''}</td></tr>`;
       }).join('')}</table>`;
@@ -2213,7 +2279,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo-dokumen.svg?v=16',
+    logo: school.logoDokumen || 'logo-dokumen.svg?v=17',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2543,7 +2609,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo-dokumen.svg?v=16',
+    logo: d.logo || 'logo-dokumen.svg?v=17',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -3192,16 +3258,408 @@ async function renderKeuangan() {
   await load();
 }
 
+// ---------- Unduh PDF Laporan Bulanan ----------
+// Tombol Cetak tetap window.print(). Tombol Unduh PDF membuat file PDF
+// langsung di browser (tanpa dialog cetak) dengan tampilan sama seperti
+// hasil cetak: kepala logo dokumen + nama sekolah di tengah, garis ganda,
+// kartu bagian utuh tidak terpotong di tengah halaman (bagian yang lebih
+// panjang dari satu halaman terpotong di antara baris, kepala tabel
+// berulang di halaman lanjutan). Teks vektor Helvetica supaya tajam dan
+// bisa diseleksi; tidak ada library tambahan.
+const pdfWinAnsi = { '·': '\xB7', '—': '\x97', '–': '\x96', '‘': '\x91', '’': '\x92', '“': '\x93', '”': '\x94', '•': '\x95', '×': '\xD7', '…': '\x85' };
+function pdfText(s) {
+  return String(s ?? '')
+    .replace(/[·—–‘’“”•×…]/g, c => pdfWinAnsi[c])
+    .replace(/[^\x20-\x7E\x80-\xFF]/g, '?')
+    .replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+const pdfMeasCtx = document.createElement('canvas').getContext('2d');
+// Lebar teks Helvetica didekati metrik Arial (kompatibel secara metrik).
+function pdfW(str, size, bold) {
+  pdfMeasCtx.font = `${bold ? '700 ' : ''}${size}px Arial`;
+  return pdfMeasCtx.measureText(String(str ?? '')).width;
+}
+function pdfWrap(str, size, bold, maxW) {
+  const words = String(str ?? '').split(/\s+/).filter(Boolean);
+  if (!words.length) return [''];
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (pdfW(t, size, bold) <= maxW || !cur) cur = t;
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+// Logo dokumen -> JPEG untuk disematkan ke PDF (latar putih, halaman putih).
+async function pdfLogoJpeg(src) {
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+    const nw = img.naturalWidth || 300, nh = img.naturalHeight || 150;
+    const scale = Math.min(1, 560 / Math.max(nw, nh));
+    const w = Math.max(1, Math.round(nw * scale)), h = Math.max(1, Math.round(nh * scale));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const bin = atob(c.toDataURL('image/jpeg', 0.92).split(',')[1]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { bytes, w, h, aspect: w / h };
+  } catch (e) { return null; }
+}
+function buildLaporanPdf(j, month, settings, logo) {
+  const PW = 595.28, PH = 841.89, ML = 34, MT = 40, MB = 46;
+  const CW = PW - ML * 2, PADX = 12, IW = CW - PADX * 2;
+  const INK = '#141a38', MUT = '#6b7194', LINE = '#e7e5f4', PUR = '#6d5df6', SOFT = '#ede9fe';
+  const f = n => Math.round(n * 100) / 100;
+  const col = hex => { const n = parseInt(hex.slice(1), 16); return `${f(((n >> 16) & 255) / 255)} ${f(((n >> 8) & 255) / 255)} ${f((n & 255) / 255)}`; };
+  // Primitif gambar; yTop diukur dari atas halaman.
+  const T = (ops, str, x, yTop, size, bold, color, align, spacing) => {
+    const w = pdfW(str, size, bold) + (spacing ? spacing * String(str).length : 0);
+    let tx = x;
+    if (align === 'center') tx = x - w / 2;
+    if (align === 'right') tx = x - w;
+    ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${col(color)} rg ${spacing ? f(spacing) : 0} Tc ${f(tx)} ${f(PH - yTop - size * 0.85)} Td (${pdfText(str)}) Tj ET`);
+  };
+  const LN = (ops, x1, yTop, x2, color, width, dash) => {
+    ops.push(`q ${col(color)} RG ${width} w ${dash ? '[2.5 2.5] 0 d ' : ''}${f(x1)} ${f(PH - yTop)} m ${f(x2)} ${f(PH - yTop)} l S Q`);
+  };
+  const RR = (ops, x, yTop, w, h, r, fillC, strokeC) => {
+    const yb = PH - yTop - h, yt = PH - yTop, k = r * 0.5523;
+    const d = `${f(x + r)} ${f(yb)} m ${f(x + w - r)} ${f(yb)} l ${f(x + w - r + k)} ${f(yb)} ${f(x + w)} ${f(yb + r - k)} ${f(x + w)} ${f(yb + r)} c ${f(x + w)} ${f(yt - r)} l ${f(x + w)} ${f(yt - r + k)} ${f(x + w - r + k)} ${f(yt)} ${f(x + w - r)} ${f(yt)} c ${f(x + r)} ${f(yt)} l ${f(x + r - k)} ${f(yt)} ${f(x)} ${f(yt - r + k)} ${f(x)} ${f(yt - r)} c ${f(x)} ${f(yb + r)} l ${f(x)} ${f(yb + r - k)} ${f(x + r - k)} ${f(yb)} ${f(x + r)} ${f(yb)} c h`;
+    ops.push(`q ${fillC ? col(fillC) + ' rg ' : ''}${strokeC ? col(strokeC) + ' RG 0.8 w ' : ''}${d} ${fillC && strokeC ? 'B' : fillC ? 'f' : 'S'} Q`);
+  };
+  // Pembangun item isi kartu: {h, keepNext, draw(ops, x, yTop)}.
+  const h3 = title => ({ h: 25, keepNext: true, draw: (ops, x, y) => T(ops, title, x, y + 2, 13, true, INK) });
+  const h4 = (title, mt) => ({ h: 20 + (mt || 0), keepNext: true, draw: (ops, x, y) => T(ops, title, x, y + (mt || 0) + 2, 11, true, INK) });
+  const muted = (str, mt) => {
+    const lines = pdfWrap(str, 9.5, false, IW);
+    return { h: (mt || 0) + lines.length * 13 + 4, draw: (ops, x, y) => lines.forEach((ln, i) => T(ops, ln, x, y + (mt || 0) + i * 13, 9.5, false, MUT)) };
+  };
+  const kv = (label, value, opts) => {
+    opts = opts || {};
+    const vw = pdfW(value, 10.5, true);
+    const lines = pdfWrap(label, 10.5, false, IW - vw - 14);
+    const h = Math.max(lines.length, 1) * 13.5 + 9;
+    return {
+      h, draw: (ops, x, y) => {
+        lines.forEach((ln, i) => T(ops, ln, x, y + 3 + i * 13.5, 10.5, false, INK));
+        T(ops, value, x + IW, y + 3, 10.5, true, INK, 'right');
+        if (!opts.last) LN(ops, x, y + h - 1, x + IW, LINE, 0.7, true);
+      },
+    };
+  };
+  const table = (headers, rows, colFr, aligns) => {
+    const colX = [];
+    let acc = 0;
+    colFr.forEach(fr => { colX.push(acc * IW); acc += fr; });
+    const colW = colFr.map(fr => fr * IW);
+    const head = {
+      h: 20, keepNext: true, isTableHead: true, draw: (ops, x, y) => {
+        headers.forEach((hd, i) => {
+          const ax = aligns[i] === 'right' ? x + colX[i] + colW[i] - 4 : x + colX[i] + (i ? 4 : 0);
+          T(ops, hd.toUpperCase(), ax, y + 3, 8.5, true, MUT, aligns[i] === 'right' ? 'right' : 'left', 0.4);
+        });
+        LN(ops, x, y + 19, x + IW, LINE, 0.8);
+      },
+    };
+    const rowItems = rows.map(r => {
+      const cellLines = r.map((c, i) => pdfWrap(c, 10.5, false, colW[i] - 10));
+      const h = Math.max(...cellLines.map(l => l.length)) * 13.5 + 11;
+      return {
+        h, isTableRow: true, draw: (ops, x, y) => {
+          cellLines.forEach((lines, i) => lines.forEach((ln, li) => {
+            const ax = aligns[i] === 'right' ? x + colX[i] + colW[i] - 4 : x + colX[i] + (i ? 4 : 0);
+            T(ops, ln, ax, y + 4 + li * 13.5, 10.5, false, INK, aligns[i] === 'right' ? 'right' : 'left');
+          }));
+          LN(ops, x, y + h - 1, x + IW, LINE, 0.7);
+        },
+      };
+    });
+    return [head, ...rowItems];
+  };
+  const gridRow = cards => {
+    const gap = 9, cw = (IW - gap * 2) / 3;
+    const prep = cards.map(c => {
+      let vs = 17;
+      while (vs > 11 && pdfW(c.value, vs, true) > cw - 18) vs -= 0.5;
+      const noteLines = c.note ? pdfWrap(c.note, 9, false, cw - 18).slice(0, 2) : [];
+      return { ...c, vs, noteLines };
+    });
+    const h = 62 + (prep.some(c => c.noteLines.length > 1) ? 11 : 0);
+    return {
+      h: h + 4, draw: (ops, x, y) => {
+        prep.forEach((c, i) => {
+          const cx = x + i * (cw + gap);
+          RR(ops, cx, y, cw, h, 11, '#ffffff', LINE);
+          T(ops, c.label, cx + 10, y + 8, 9.5, false, MUT);
+          T(ops, c.value, cx + 10, y + 21, c.vs, true, INK);
+          c.noteLines.forEach((ln, li) => T(ops, ln, cx + 10, y + 43 + li * 11, 9, false, MUT));
+        });
+      },
+    };
+  };
+  const barItem = (label, amount, max, sub) => {
+    const labelW = 118, valW = 128, trackX = labelW + 8, trackW = IW - trackX - valW - 8;
+    const pct = max > 0 ? amount / max : 0;
+    return {
+      h: 23, draw: (ops, x, y) => {
+        pdfWrap(label, 10.5, false, labelW).slice(0, 2)
+          .forEach((ln, i) => T(ops, ln, x, y + 3 + i * 12, 10.5, false, INK));
+        RR(ops, x + trackX, y + 3, trackW, 13, 6.5, SOFT, LINE);
+        if (pct > 0) RR(ops, x + trackX, y + 3, Math.max(13, trackW * Math.min(1, pct)), 13, 6.5, PUR, null);
+        const subW = sub ? pdfW(' ' + sub, 9, false) : 0;
+        T(ops, rp(amount), x + IW - subW, y + 4, 10.5, true, INK, 'right');
+        if (sub) T(ops, ' ' + sub, x + IW, y + 5, 9, false, MUT, 'right');
+      },
+    };
+  };
+  // Isi laporan: sama persis dengan tampilan layar / hasil cetak.
+  const fin = j.finance, pay = j.payroll, att = j.attendance;
+  const maxInOut = Math.max(fin.incomeTotal, fin.expenseTotal, 0);
+  const maxCat = Math.max(0, ...j.expenseByCategory.map(c => c.amount));
+  const attList = [['Hadir', att.Hadir], ['Izin', att.Izin], ['Sakit', att.Sakit], ['Alpa', att.Alpa], ['Libur', att.Libur]];
+  const moneyTable = (title, headLabel, rows, totalLabel, total) => ({
+    items: [
+      h3(title),
+      ...(rows.length
+        ? [...table([headLabel, 'Jumlah', 'Nominal'], rows, [0.34, 0.30, 0.36], ['left', 'left', 'right']),
+           kv(totalLabel, rp(total), { last: true })]
+        : [muted('Tidak ada data bulan ini.')]),
+    ],
+  });
+  const sections = [
+    { items: [
+      h3(`Ringkasan Keuangan (${month})`),
+      gridRow([
+        { label: 'Pemasukan', value: rp(fin.incomeTotal) },
+        { label: 'Pengeluaran', value: rp(fin.expenseTotal) },
+        { label: fin.surplus >= 0 ? 'Surplus' : 'Defisit', value: rp(Math.abs(fin.surplus || 0)), note: fin.surplus >= 0 ? 'Pemasukan lebih besar dari pengeluaran' : 'Pengeluaran lebih besar dari pemasukan' },
+      ]),
+      gridRow([
+        { label: 'Saldo kas kumulatif', value: rp(fin.total), note: 'Sampai akhir ' + month },
+        { label: 'Kas Tunai', value: rp(fin.tunai) },
+        { label: 'Rekening', value: rp(fin.rekening) },
+      ]),
+    ] },
+    { items: [
+      h3('Diagram'),
+      h4('Pemasukan vs Pengeluaran'),
+      barItem('Pemasukan', fin.incomeTotal, maxInOut),
+      barItem('Pengeluaran', fin.expenseTotal, maxInOut),
+      h4('Pengeluaran per kategori', 10),
+      ...(j.expenseByCategory.length
+        ? j.expenseByCategory.map(c => barItem(c.category, c.amount, maxCat, c.count + ' pengeluaran'))
+        : [muted('Tidak ada pengeluaran bulan ini.')]),
+    ] },
+    (() => {
+      const sec = moneyTable('Pemasukan per Kelas', 'Kelas',
+        j.incomeByClass.map(r => [r.class, String(r.count), rp(r.amount)]),
+        'Total pemasukan masuk kas', fin.incomeTotal);
+      if (fin.viaTeacherTotal) sec.items.push(muted(`Di luar total di atas: ${rp(fin.viaTeacherTotal)} dari ${fin.viaTeacherCount} pembayaran lewat guru masih dipegang guru (tidak masuk kas).`, 4));
+      return sec;
+    })(),
+    moneyTable('Pemasukan per Metode', 'Metode',
+      j.incomeByMethod.map(r => [r.label, String(r.count), rp(r.amount)]),
+      'Total pemasukan masuk kas', fin.incomeTotal),
+    moneyTable('Pengeluaran per Kategori', 'Kategori',
+      j.expenseByCategory.map(r => [r.category, String(r.count), rp(r.amount)]),
+      'Total pengeluaran', fin.expenseTotal),
+    { items: [
+      h3('Murid'),
+      h4(`Murid baru bulan ini (${j.students.newStudents.length})`),
+      ...(j.students.newStudents.length
+        ? j.students.newStudents.map((s, i, arr) => kv(`${s.name} (${s.nim}) · ${s.classes.join(', ')}`, 'Baru', { last: i === arr.length - 1 }))
+        : [muted('Tidak ada murid baru bulan ini.')]),
+      h4(`Murid aktif per kelas (${j.students.activeCount} murid aktif)`, 10),
+      ...(j.students.activeByClass.length
+        ? table(['Kelas', 'Murid Aktif'], j.students.activeByClass.map(r => [r.class, String(r.count)]), [0.6, 0.4], ['left', 'left'])
+        : [muted('Tidak ada murid aktif.')]),
+      h4(`Murid nonaktif saat ini (${j.students.inactive.length})`, 10),
+      ...(j.students.inactive.length
+        ? j.students.inactive.map((s, i, arr) => kv(`${s.name} (${s.nim})${s.classes.length ? ' · ' + s.classes.join(', ') : ''}`, 'Nonaktif', { last: i === arr.length - 1 }))
+        : [muted('Tidak ada murid nonaktif.')]),
+      muted(j.students.inactiveNote, 6),
+    ] },
+    { items: [
+      h3(`Kehadiran Bulan Ini (${att.total} catatan)`),
+      gridRow(attList.slice(0, 3).map(([label, n]) => ({ label, value: String(n) }))),
+      gridRow([...attList.slice(3).map(([label, n]) => ({ label, value: String(n) })), { label: 'Total', value: String(att.total) }]),
+      ...(att.total ? [] : [muted('Tidak ada catatan kehadiran bulan ini.')]),
+    ] },
+    { items: [
+      h3(`Penggajian (${month})`),
+      kv('Total gaji guru — Reguler', rp(pay.regTotal)),
+      kv('Total gaji guru — Home Privat', rp(pay.hpTotal)),
+      kv('Total gaji guru', rp(pay.teacherTotal)),
+      kv('Gaji guru sudah dibayar', rp(pay.teacherPaid)),
+      kv('Sisa gaji guru harus dibayar', rp(pay.teacherRemaining)),
+      kv('Gaji admin', rp(pay.adminSalary)),
+      kv('Gaji admin sudah dibayar', rp(pay.adminPaid)),
+      kv('Sisa gaji admin', rp(pay.adminRemaining), { last: true }),
+    ] },
+    { items: [
+      h3(`Tunggakan — ${rp(j.arrearsTotal)} (${j.arrearsCount} tagihan)`),
+      ...(j.arrears.length
+        ? j.arrears.map((x, i, arr) => kv(`${x.studentName} (${x.nim}) · ${x.class}${x.arrearsMonths ? ` · menunggak ${x.arrearsMonths} bulan sejak ${x.firstArrearsMonth || ''}` : ''}`, rp(x.arrears), { last: i === arr.length - 1 }))
+        : [muted('Tidak ada murid yang menunggak.')]),
+    ] },
+    { items: [
+      h3(`Kelebihan Bayar / Kredit Murid — ${rp(j.creditTotal || 0)}`),
+      ...((j.credits || []).length
+        ? j.credits.map((c, i, arr) => kv(`${c.studentName} (${c.nim}) · ${c.class}`, rp(c.amount), { last: i === arr.length - 1 }))
+        : [muted('Tidak ada kelebihan bayar.')]),
+    ] },
+  ];
+  // Kepala dokumen halaman pertama (logo + nama sekolah di tengah).
+  const st = settings || {};
+  const school = st.schoolName || 'Synonym Music Course';
+  const contact = docContact(st.address, st.whatsapp, st.email);
+  let logoH = 0, logoW = 0;
+  if (logo) {
+    logoH = 42; logoW = logoH * logo.aspect;
+    if (logoW > 210) { logoW = 210; logoH = logoW / logo.aspect; }
+  }
+  const schoolLines = pdfWrap(school, 15, true, CW);
+  const contactLines = contact ? pdfWrap(contact, 9.5, false, CW) : [];
+  const headerH = (logo ? logoH + 6 : 0) + schoolLines.length * 19
+    + contactLines.length * 13 + 8 + 12 + 19 + 14 + 12;
+  const drawHeader = ops => {
+    let y = MT;
+    if (logo) {
+      ops.push(`q ${f(logoW)} 0 0 ${f(logoH)} ${f((PW - logoW) / 2)} ${f(PH - y - logoH)} cm /Im1 Do Q`);
+      y += logoH + 6;
+    }
+    schoolLines.forEach(ln => { T(ops, ln, PW / 2, y, 15, true, INK, 'center'); y += 19; });
+    contactLines.forEach(ln => { T(ops, ln, PW / 2, y, 9.5, false, MUT, 'center'); y += 13; });
+    y += 8;
+    LN(ops, ML, y, ML + CW, PUR, 1.6);
+    LN(ops, ML, y + 3.2, ML + CW, PUR, 0.7);
+    y += 12;
+    T(ops, 'LAPORAN BULANAN', PW / 2, y, 13, true, INK, 'center', 1.8);
+    y += 19;
+    T(ops, 'Periode ' + month, PW / 2, y, 9.5, false, MUT, 'center');
+  };
+  // Paginasi: kartu utuh bila muat; bagian panjang terpotong antarbaris.
+  const pageBottom = PH - MB;
+  const pages = [[]];
+  let cursor = MT + headerH;
+  const newPage = () => { pages.push([]); cursor = MT; };
+  sections.forEach((sec, si) => {
+    const secH = 11 + sec.items.reduce((a, i) => a + i.h, 0) + 11;
+    if (secH > pageBottom - cursor && secH <= pageBottom - MT) newPage();
+    let firstOnPage = true;
+    let lastHead = null, prevItem = null;
+    sec.items.forEach((item, ii) => {
+      const next = sec.items[ii + 1];
+      const need = (firstOnPage ? 11 : 0) + item.h + (item.keepNext && next ? next.h : 0) + 11;
+      if (cursor + need > pageBottom && pages[pages.length - 1].length) {
+        newPage();
+        firstOnPage = true;
+        if (lastHead && prevItem && prevItem.isTableRow && !item.isTableHead) {
+          pages[pages.length - 1].push({ item: lastHead, y: cursor + 11, section: si });
+          cursor += 11 + lastHead.h;
+          firstOnPage = false;
+        }
+      }
+      const y = cursor + (firstOnPage ? 11 : 0);
+      pages[pages.length - 1].push({ item, y, section: si });
+      cursor = y + item.h;
+      firstOnPage = false;
+      if (item.isTableHead) lastHead = item;
+      prevItem = item;
+      if (ii === sec.items.length - 1) cursor += 11 + 8;
+    });
+  });
+  const pageOps = pages.map((placed, pi) => {
+    const ops = [];
+    if (pi === 0) drawHeader(ops);
+    let i = 0;
+    while (i < placed.length) {
+      let k = i;
+      while (k + 1 < placed.length && placed[k + 1].section === placed[i].section) k++;
+      const top = placed[i].y - 11;
+      const bottom = placed[k].y + placed[k].item.h + 11;
+      RR(ops, ML, top, CW, bottom - top, 15, '#ffffff', LINE);
+      i = k + 1;
+    }
+    placed.forEach(pl => pl.item.draw(ops, ML + PADX, pl.y));
+    T(ops, `Laporan Bulanan ${month} · Halaman ${pi + 1} dari ${pages.length}`, PW / 2, PH - 30, 8.5, false, MUT, 'center');
+    return ops.join('\n');
+  });
+  // Rakit file PDF (objek + xref, offset byte persis).
+  const firstPageId = logo ? 6 : 5;
+  const kids = pages.map((_, i) => `${firstPageId + i * 2} 0 R`).join(' ');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+  ];
+  if (logo) {
+    let bin = '';
+    for (let i = 0; i < logo.bytes.length; i += 8192) {
+      bin += String.fromCharCode(...logo.bytes.subarray(i, i + 8192));
+    }
+    objects.push(`<< /Type /XObject /Subtype /Image /Width ${logo.w} /Height ${logo.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logo.bytes.length} >>\nstream\n${bin}\nendstream`);
+  }
+  pages.forEach((_, i) => {
+    const contentId = firstPageId + i * 2 + 1;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${logo ? ' /XObject << /Im1 5 0 R >>' : ''} >> /Contents ${contentId} 0 R >>`);
+    objects.push(`<< /Length ${pageOps[i].length} >>\nstream\n${pageOps[i]}\nendstream`);
+  });
+  objects.push(`<< /Title (Laporan Bulanan ${month}) /Creator (Synonym Music Course) >>`);
+  const infoId = objects.length;
+  let pdf = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  const offsets = [0];
+  objects.forEach((body, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xrefPos = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+  const bytes = new Uint8Array(pdf.length);
+  for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
+  return new Blob([bytes], { type: 'application/pdf' });
+}
+
 // ---------- Laporan Bulanan (menu sendiri) ----------
 // Satu panggilan /api/monthly-report untuk semua 9 bagian halaman ini.
 async function renderLaporanBulanan() {
   const m = $('#main');
   m.innerHTML = `<h2 class="noprint">Laporan Bulanan</h2>
-    <div class="card noprint"><div class="row" style="align-items:flex-end"><div style="flex:1;min-width:160px">${monthPicker()}</div><div style="flex:0 0 auto"><button class="btn" id="lapXlsxBtn">Unduh Excel</button> <button class="btn" id="lapCsvBtn">Unduh CSV</button> <button class="btn" id="lapPrintBtn">Cetak</button></div></div></div>
+    <div class="card noprint"><div class="row" style="align-items:flex-end"><div style="flex:1;min-width:160px">${monthPicker()}</div><div style="flex:1 1 auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn" id="lapXlsxBtn">Unduh Excel</button><button class="btn" id="lapCsvBtn">Unduh CSV</button><button class="btn" id="lapPdfBtn">Unduh PDF</button><button class="btn" id="lapPrintBtn">Cetak</button></div></div></div>
     <div id="lapBox"><div class="skel">Memuat laporan bulanan…</div></div>`;
   $('#lapXlsxBtn').onclick = () => downloadFile(`/api/laporan-bulanan?month=${S.month}&format=xlsx`, `laporan-bulanan-${S.month}.xlsx`);
   $('#lapCsvBtn').onclick = () => downloadFile(`/api/laporan-bulanan?month=${S.month}&format=csv`, `laporan-bulanan-${S.month}.csv`);
   $('#lapPrintBtn').onclick = () => window.print();
+  let lapData = null, lapMonth = null;
+  $('#lapPdfBtn').onclick = async () => {
+    const btn = $('#lapPdfBtn');
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Membuat PDF…';
+    try {
+      let data = (lapData && lapMonth === S.month) ? lapData : null;
+      if (!data) {
+        const j = await api(`/api/monthly-report?month=${S.month}`);
+        if (!j.ok) throw new Error(j.error || 'Gagal memuat laporan.');
+        data = j;
+      }
+      const logo = await pdfLogoJpeg(docLogoSrc());
+      const blob = buildLaporanPdf(data, S.month, S.settings, logo);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `laporan-bulanan-${S.month}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) { alert('Gagal membuat PDF: ' + (e.message || e)); }
+    btn.disabled = false; btn.textContent = old;
+  };
   const bar = (label, amount, max, sub) => {
     const pct = max > 0 ? Math.round(amount / max * 100) : 0;
     return `<div class="bar-row"><div class="bar-label">${esc(label)}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div><div class="bar-val">${rp(amount)}${sub ? ` <span class="muted">${esc(sub)}</span>` : ''}</div></div>`;
@@ -3209,6 +3667,7 @@ async function renderLaporanBulanan() {
   const load = async () => {
     const j = await api(`/api/monthly-report?month=${S.month}`);
     if (!j.ok) { $('#lapBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+    lapData = j; lapMonth = S.month;
     const f = j.finance, p = j.payroll, a = j.attendance;
     const maxInOut = Math.max(f.incomeTotal, f.expenseTotal, 0);
     const maxCat = Math.max(0, ...j.expenseByCategory.map(c => c.amount));
@@ -3513,6 +3972,15 @@ function renderPengTabAkun(body) {
         <button class="btn" id="logoDocEditBtn">Ubah Logo Dokumen</button>
       </div>
     </div>
+    <div class="card"><h3>Format Jam</h3>
+      <p class="muted">Cara jam ditampilkan dan dipilih di seluruh aplikasi (Jadwal, Absensi, Jadwal Hari Ini di Beranda). Jam yang tersimpan di data tidak berubah. Pilihan tersimpan di perangkat ini — desktop dan HP boleh memakai format berbeda.</p>
+      <label>Pilihan format</label>
+      <select id="timeFmtSel">
+        <option value="24" ${timeFormat() === '24' ? 'selected' : ''}>24 jam (mis. 14:00)</option>
+        <option value="ampm" ${timeFormat() === 'ampm' ? 'selected' : ''}>AM/PM (mis. 2:00 PM)</option>
+      </select>
+      <p class="muted" id="timeFmtNote" style="margin-top:8px"></p>
+    </div>
     <div class="card"><h3>Ruangan</h3>
       <p class="muted">Ubah nama ruangan — template mingguan dan jadwal harian yang memakai ruangan itu ikut diperbarui, jadi jadwal lama tidak rusak.</p>
       <div id="roomList"></div>
@@ -3535,6 +4003,12 @@ function renderPengTabAkun(body) {
       <button class="btn" id="restoreDemoBtn">Pulihkan Data Contoh</button>
       <p class="muted" style="margin-top:8px">Pulihkan Data Contoh — kembali ke data contoh standar, tidak nol (12 murid, pemasukan Rp2.700.000, saldo Rp3.965.000).</p>
     </div>`;
+  $('#timeFmtSel').onchange = e => {
+    try { localStorage.setItem('smc-time-format', e.target.value); } catch (err) {}
+    $('#timeFmtNote').textContent = e.target.value === 'ampm'
+      ? 'Format jam sekarang AM/PM — contoh jam dua siang tampil 2:00 PM di daftar jadwal dan pemilih jam.'
+      : 'Format jam sekarang 24 jam — contoh jam dua siang tampil 14:00 di daftar jadwal dan pemilih jam.';
+  };
   // ---- Ubah Akun Admin / Data Sekolah (popup) ----
   // Catatan: server demo tidak punya endpoint untuk mengubah nama/username
   // admin (hanya /api/settings untuk data sekolah + /api/change-password
@@ -3617,7 +4091,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews(isWeb ? 'logo-web.svg?v=16' : 'logo-dokumen.svg?v=16');
+      setPreviews(isWeb ? 'logo-web.svg?v=17' : 'logo-dokumen.svg?v=17');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo SMC navy bawaan.');
     };

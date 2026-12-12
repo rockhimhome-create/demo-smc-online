@@ -1,1 +1,1 @@
-{"dependencies":{"tunnelmole":"^2.4.3","xlsx":"^0.18.5"},"description":"Demo publik Synonym Music Course — data contoh fiktif","engines":{"node":">=18"},"name":"demo-smc-online","scripts":{"start":"node server.js"},"version":"1.0.0"}
+{"dependencies":{"exceljs":"^4.4.0","tunnelmole":"^2.4.3","xlsx":"^0.18.5"},"description":"Demo publik Synonym Music Course — data contoh fiktif","engines":{"node":">=18"},"name":"demo-smc-online","scripts":{"start":"node server.js"},"version":"1.0.0"}

@@ -403,3 +403,121 @@ Yusuf Hamdani" masih menyebut nama lama.
 pkill -f "bin/run_app.sh"
 # lalu bunuh sisa proses node server.js bila ada
 ```
+
+## Revisi 6 butir — reset demo ke kosong (2026-12-11)
+
+Atas perintah Oim (chat 2026-12-11 09:51 WIB), demo di-reset total supaya
+Oim bisa input murid dan keuangan sendiri dari nol. Commit
+`977458afd4d2d6154ef979c78942f94c4be51dd3`, tayang di Railway (`?v=7`).
+
+**Seed baru = kosong.** `seed()` di `server.js` dan `data/db.json` repo kini:
+murid 0, pembayaran 0, pengeluaran 0, slip gaji 0, template/jadwal/absensi 0,
+saldo awal Kas Tunai Rp0 / Rekening Rp0, biaya admin bank mode Rupiah nilai 0
+(tidak berlaku), counter nomor kembali ke awal (murid SMC-0001, pembayaran
+SMC-BYR-0001, gabungan SMC-GAB-0001, slip SMC-GJI-0001; broadcast dibiarkan
+SMC-BC-0001). Yang dipertahankan: 9 guru asli, 3 owner (Fonso, Apray,
+Ary Pran), 18 tarif, 10 aturan gaji reguler, 3 aturan Home Privat, 6 ruangan,
+25 libur nasional, 1 broadcast contoh. Data live di Railway di-reset dengan
+`POST /api/reset-demo` (memakai seed baru) lalu acara konser "GTC"
+(2026-12-11, TRANSMART) dibuat ulang lewat API karena tidak ada di seed.
+Angka live akhir terverifikasi: murid 0, pemasukan 0, pengeluaran 0,
+saldo total Rp0, gaji 0. Angka seed lama (12 murid, pemasukan Rp2.700.000,
+saldo Rp3.965.000) di bagian atas README ini sudah tidak berlaku.
+
+**Fitur baru di revisi ini:**
+- Murid: field "Nama Lengkap" (wajib) + "Nama Panggilan" (opsional);
+  pencarian murid cocok dengan nama lengkap ATAU panggilan ATAU NIM/HP
+  (daftar Murid + semua picker Jadwal/Bayar/Absensi/Kelas); kartu murid
+  menampilkan panggilan sebagai subteks; export Excel/CSV kini 23 kolom
+  ("Nama Panggilan" setelah "Nama"); import menerima 23/22/16 kolom.
+- Alamat: textarea "Alamat (opsional)" di form Tambah/Ubah Murid (model
+  dan export/import sudah punya alamat sebelumnya; yang belum ada hanya
+  field di form).
+- Biaya administrasi pendaftaran: setting baru `settings.biayaPendaftaran`
+  default Rp100.000, diubah di Pengaturan → Tarif (kartu "Biaya
+  Administrasi Pendaftaran"). Form Tambah Murid menampilkan info biaya +
+  checkbox (default terceklis) + metode Tunai/Transfer/QRIS/Lainnya;
+  bila setting 0, checkbox disembunyikan. Bila aktif, server mencatat
+  pemasukan Keuangan kategori "Pendaftaran" (dompet ikut metode) — hanya
+  Tambah Murid manual, BUKAN import. Di Laporan Bulanan masuk bucket
+  "Pendaftaran" (bukan ke kelas murid); tidak memengaruhi tagihan,
+  tunggakan, kredit, atau gaji; tidak memakai nomor kwitansi SMC-BYR;
+  tidak muncul di Riwayat Bayar.
+- Laporan Bulanan: tombol "Unduh Excel" dan "Unduh CSV" (endpoint baru
+  `GET /api/laporan-bulanan?month=YYYY-MM&format=xlsx|csv`, auth sama
+  seperti unduhan lain; memakai komputasi yang sama dengan tampilan layar
+  sehingga angka dijamin cocok; XLSX 9 sheet, CSV berseksi). Tab Laporan
+  Bulanan di Keuangan tidak diubah.
+- Keuangan → Tambah/Ubah Pengeluaran: kategori baru Listrik, Wifi,
+  Kebersihan, Cicilan Bank, PDAM Air, PBB. Biaya Admin Bank tetap
+  otomatis saja (server tetap menolak manual).
+- Endpoint baru `DELETE /api/slips/:id` (terima id atau nomor slip;
+  tanpa tombol di UI) — ditambahkan untuk keperluan reset.
+
+## Biaya admin/bunga per transaksi + data contoh + tombol Reset Demo (2026-12-11)
+
+- **Biaya admin / bunga per transaksi** (bukan setting Pengaturan —
+  keputusan Oim 2026-12-11 13:12: fleksibel, admin isi di form). Field
+  "Biaya admin / bunga (Rp)" di form Tambah/Ubah Pengeluaran dan Bayar
+  Gaji, tampil hanya bila metode = Transfer; opsional, boleh 0; form
+  menampilkan total keluar (jumlah + biaya). Server membuat catatan
+  pengeluaran terpisah dari Rekening berkategori "Biaya Admin / Bunga"
+  yang tertaut ke sumbernya; ikut berubah/dihapus mengikuti sumber.
+  Pembuatan manual kategori itu ditolak server (seperti Biaya Admin
+  Bank). Biaya masuk saldo Rekening, total pengeluaran, daftar
+  pengeluaran, dan Laporan Bulanan; tidak muncul di slip gaji guru atau
+  bukti murid (hanya baris di layar detail slip admin). Gaji guru via
+  transfer: gaji tetap tidak masuk Keuangan, biayanya tetap tercatat.
+  Gaji admin via transfer: gaji + biaya sama-sama mengurangi Rekening.
+  Tidak berlaku untuk pemasukan SPP via transfer, Bayar Lewat Guru
+  tujuan Guru, dan Pindah Dana.
+- **Data contoh dipulihkan** dari git (commit `cf60336`, sebelum
+  `977458a`): `seed()` + `data/db.json` kembali ke seed lama (12 murid
+  contoh, 11 aktif; income kas Des Rp2.700.000; pengeluaran Rp235.000;
+  saldo Rp3.965.000). Seed kosong lama dipertahankan sebagai
+  `emptySeed()`. Acara konser "GTC" tidak ikut pulih (seed git tidak
+  punya acara; GTC itu acara Oim sendiri).
+- **Tombol Reset Demo** di Pengaturan → Akun & Sekolah (kartu paling
+  bawah, KHUSUS demo): modal menjelaskan yang dihapus vs dipertahankan,
+  konfirmasi dengan mengetik RESET, memanggil
+  `POST /api/reset-demo {empty:true}` lalu kembali ke halaman login.
+  Endpoint `POST /api/reset-demo` kini dukung `{empty:true}` (kosong)
+  dan bawaan (data contoh).
+
+## Excel berwarna + Unduh PDF + Jenis Kelamin + Format Jam (2026-12-12)
+
+Empat revisi Oim dari panggilan suara 13:28–13:39 WIB; demo saja,
+fungsi/angka/data tidak berubah (aset `?v=17`).
+
+- **Export Excel berwarna** (dependency baru `exceljs`; `xlsx`/SheetJS
+  tetap dipakai membaca impor murid): Laporan Bulanan (9 sheet sama),
+  Keuangan Pemasukan & Pengeluaran, rincian slip gaji, export murid, dan
+  template impor kini berkepala judul sekolah + periode (kecuali
+  export/template murid yang kepalanya tetap baris 1 supaya bisa diimpor
+  kembali), kepala tabel ungu teks putih tebal rata tengah, baris
+  selang-seling ungu lembut, baris total dibedakan, border tipis, lebar
+  kolom pas isi, freeze panes, uang tetap angka berformat `Rp2.700.000`.
+  CSV tetap teks polos.
+- **Tombol Unduh PDF** di Laporan Bulanan (di samping Unduh Excel/CSV/
+  Cetak): mengunduh langsung `laporan-bulanan-YYYY-MM.pdf` tanpa dialog
+  cetak. PDF dibuat di browser (teks vektor Helvetica + logo dokumen
+  tersemat, tanpa library tambahan) dengan tampilan sama seperti hasil
+  cetak; bagian utuh tidak terpotong di tengah halaman, bagian panjang
+  terpotong antarbaris dan kepala tabel berulang.
+- **Jenis Kelamin** murid & guru: pilihan opsional Laki-laki/Perempuan
+  di form Tambah/Ubah, tampil di Detail (kosong tampil "—"), ikut di
+  kartu murid bila terisi. Export murid jadi 24 kolom; impor tetap
+  menerima format lama 23/22/ringkas dan nilai L/P; nilai tidak dikenal
+  dilaporkan per baris. Murid contoh fiktif terisi sesuai nama; 9 guru
+  asli sengaja dikosongkan (tidak ditebak) untuk diisi admin.
+- **Format Jam** di Pengaturan → Akun & Sekolah: pilihan 24 jam
+  (bawaan) atau AM/PM, tersimpan per perangkat di localStorage
+  (`smc-time-format`, seperti tema) sehingga desktop dan HP boleh
+  berbeda. Semua pemilih jam bawaan browser diganti pemilih aplikasi
+  sendiri (jadwal harian tambah/ubah, template mingguan, Pindah Jadwal,
+  mode semua-kelas); menit 00–59, jam selesai otomatis tetap bekerja.
+  Tampilan jam di daftar (Jadwal, Absensi, Beranda, ketersediaan
+  ruangan) mengikuti format. Data tersimpan tetap `HH:MM` 24 jam.
+- Perbaikan bug lama yang ketemu saat pengujian: Ubah/Hapus jadwal
+  manual gagal ("Jadwal tidak ditemukan") karena kunci slot `man-<id>`
+  tidak dicocokkan ke id slot; kini awalan `man-` dilepas di server.
