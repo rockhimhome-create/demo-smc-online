@@ -133,7 +133,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#modalRoot') && $('#modalRoot').innerHTML) closeModal();
 });
 // Logo kustom (data URL di settings) atau logo.svg bawaan.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo.svg';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo.svg?v=11';
 
 // ---------- views ----------
 function showLogin() {
@@ -192,15 +192,15 @@ const MENU_ICONS = {
   beranda: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
   murid: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   guru: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-  kelas: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+  kelas: '<rect x="3" y="3" width="18" height="12" rx="2"/><polyline points="7 11 10 8 13 10 17 6"/><path d="M12 15v3"/><path d="m8 21 4-3 4 3"/>',
   jadwal: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
   bayar: '<rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>',
   broadcast: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
-  absensi: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><polyline points="9 14 11 16 15 12"/>',
-  penggajian: '<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
-  keuangan: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
+  absensi: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
+  penggajian: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+  keuangan: '<path d="M3 3v18h18"/><path d="M8 17v-6M13 17V7M18 17v-3"/>',
   laporan: '<line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/>',
-  konser: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  konser: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
   pengaturan: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
 };
 const menuSvg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
@@ -221,9 +221,9 @@ function renderSidebar() {
     const items = [
       ['beranda', 'Beranda', '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>'],
       ['murid', 'Murid', '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'],
-      ['bayar', 'Bayar', '<rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>'],
+      ['bayar', 'Bayar', '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>'],
       ['jadwal', 'Jadwal', '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>'],
-      ['absensi', 'Absensi', '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'],
+      ['absensi', 'Absensi', '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>'],
     ];
     bb.innerHTML = items.map(([id, label, p]) => `<button data-page="${id}" class="${S.page === id ? 'active' : ''}">${bsvg(p)}<span>${label}</span></button>`).join('');
     bb.querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.page));
@@ -309,13 +309,25 @@ async function renderBeranda() {
   const greet = hr >= 4 && hr < 11 ? 'Selamat pagi' : hr >= 11 && hr < 15 ? 'Selamat siang' : hr >= 15 && hr < 19 ? 'Selamat sore' : 'Selamat malam';
   const dateLine = `${DAYS[now.getDay()]}, ${now.getDate()} ${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`;
   const ic = (p, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
-  const icMusic = ic('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>');
+  const icUser = ic('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>');
+  const icBank = ic('<path d="m12 3 9 5H3z"/><path d="M5 21h14"/><path d="M6 18v-7M10 18v-7M14 18v-7M18 18v-7"/><path d="M4 18h16"/>');
+  const icArrowUR = ic('<line x1="7" y1="17" x2="17" y2="7"/><polyline points="8 7 17 7 17 16"/>');
+  const icInfo = ic('<circle cx="12" cy="12" r="10"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/>');
+  const icNote = ic('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>');
+  const icShare = ic('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>');
+  const icCal = ic('<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>');
+  // Ikon alat musik per kelas (Jadwal Hari Ini, seperti gambar desain).
+  const CLASS_ICONS = {
+    Drum: '<ellipse cx="12" cy="8" rx="8" ry="3"/><path d="M4 8v8c0 1.7 3.6 3 8 3s8-1.3 8-3V8"/><path d="m5 3 4 3M19 3l-4 3"/>',
+    Piano: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14"/><path d="M6.5 5v7M12 5v7M17.5 5v7"/>',
+    Biola: '<circle cx="8.5" cy="15.5" r="4.5"/><circle cx="12.5" cy="11.5" r="3"/><path d="m14.5 9.5 6-6"/><circle cx="20.5" cy="3.5" r="1.3"/>',
+    Gitar: '<circle cx="9" cy="15" r="5.5"/><circle cx="9" cy="15" r="1.8"/><path d="m13 11 7-7"/><path d="M17 4h3v3"/>',
+    Bass: '<circle cx="8" cy="16" r="5"/><circle cx="8" cy="16" r="1.6"/><path d="m11.5 12.5 8-8"/><path d="M16.5 4.5h3v3"/>',
+    Vokal: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
+  };
+  const classIcon = cls => ic(CLASS_ICONS[cls] || '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>');
   const icUsers = ic('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>');
   const icUp = ic('<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>');
-  const icCard = ic('<rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>');
-  const icDown = ic('<polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/>');
-  const icAlert = ic('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>');
-  const icDollar = ic('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>');
   m.innerHTML = `<div class="lv-head"><h2>${greet}, Admin</h2><p class="muted">${dateLine} · Ringkasan ${monthLabel(S.month)} — data contoh (fiktif).</p></div>
     <div id="dash"><div class="skel">Memuat ringkasan…</div><div class="skel"></div><div class="skel"></div></div>`;
   // Pakai data bootstrap bila bulannya sama (tanpa permintaan tambahan).
@@ -336,28 +348,28 @@ async function renderBeranda() {
       const [hh, mm] = String(s.time || '00:00').split(':').map(Number);
       const start = hh * 60 + mm, end = start + (Number(s.sessions) || 1) * 45;
       const st = nowMin >= start && nowMin < end ? ['Berlangsung', 'now'] : nowMin < start ? ['Akan Datang', ''] : ['Selesai', 'done'];
-      return `<div class="jrow"><span class="jtime jt-${i % 6}">${esc(s.time)}</span><div class="t"><b>${esc(s.studentName)}</b><span>Kelas ${esc(s.class)}${s.room ? ` · ${esc(s.room)}` : ''}</span></div><span class="jbadge ${st[1]}">${st[0]}</span></div>`;
+      return `<div class="jrow"><span class="jtime jt-${i % 3}">${esc(s.time)}</span><div class="t"><b>${esc(s.studentName)}</b><span><span class="cic">${classIcon(s.class)}</span>Kelas ${esc(s.class)}${s.room ? ` · ${esc(s.room)}` : ''}</span></div><span class="jbadge ${st[1]}">${st[0]}</span></div>`;
     }).join('');
-    jadwalHtml = `<h3>Jadwal Hari Ini<span class="hchip">${slots.length} Kelas · ${now.getDate()} ${MONTH_NAMES[now.getMonth()].slice(0, 3)}</span></h3>`
+    jadwalHtml = `<h3><span class="hic hic-blue">${icCal}</span>Jadwal Hari Ini<span class="hchip">${slots.length} Kelas · ${now.getDate()} ${MONTH_NAMES[now.getMonth()].slice(0, 3)}</span></h3>`
       + (sched.holiday ? `<p class="muted" style="margin-bottom:6px">📅 Tanggal Merah — ${esc(sched.holiday.name)}. Jadwal dicatat Libur tapi tetap dihitung hadir.</p>` : '')
       + (slots.length ? rows + (slots.length > 6 ? `<p class="muted" style="margin-top:8px">dan ${slots.length - 6} jadwal lainnya hari ini.</p>` : '')
         : '<p class="muted">Tidak ada jadwal les hari ini.</p>')
       + `<button type="button" class="lv-foot" data-goto="jadwal">Lihat Semua Jadwal →</button>`;
   } else {
-    jadwalHtml = `<h3>Jadwal Hari Ini</h3><p class="muted">Jadwal hari ini belum bisa dimuat.</p><button type="button" class="lv-foot" data-goto="jadwal">Lihat Semua Jadwal →</button>`;
+    jadwalHtml = `<h3><span class="hic hic-blue">${icCal}</span>Jadwal Hari Ini</h3><p class="muted">Jadwal hari ini belum bisa dimuat.</p><button type="button" class="lv-foot" data-goto="jadwal">Lihat Semua Jadwal →</button>`;
   }
   $('#dash').innerHTML = `
     <div class="lv-stats">
-      <div class="lv-stat" data-goto="murid"><div class="ic lv-ic-violet">${icMusic}</div><div class="lbl">Murid Aktif</div><div class="num">${j.studentsActive}</div><div class="sub">dari ${j.studentsTotal} murid terdaftar</div></div>
-      <div class="lv-stat" data-goto="guru"><div class="ic lv-ic-blue">${icUsers}</div><div class="lbl">Guru</div><div class="num">${j.teachers}</div><div class="sub">pengajar aktif</div></div>
+      <div class="lv-stat" data-goto="murid"><div class="ic lv-ic-blue">${icUsers}</div><div class="lbl">Murid Aktif</div><div class="num">${j.studentsActive}</div><div class="sub">dari ${j.studentsTotal} murid terdaftar</div></div>
+      <div class="lv-stat" data-goto="guru"><div class="ic lv-ic-violet">${icUser}</div><div class="lbl">Guru</div><div class="num">${j.teachers}</div><div class="sub">pengajar aktif</div></div>
       <div class="lv-stat" data-goto="keuangan-pemasukan"><div class="ic lv-ic-green">${icUp}</div><div class="lbl">Pemasukan</div><div class="num">${rp(j.incomeTotal)}</div><div class="sub">Bulan ${monthLabel(S.month)}</div></div>
-      <div class="lv-stat grad" data-goto="keuangan-saldo"><div class="ic">${icCard}</div><div class="lbl">Saldo Kas</div><div class="num">${rp(j.balance)}</div><div class="sub">Tunai ${rp(j.tunai)} · Rekening ${rp(j.rekening)}</div></div>
+      <div class="lv-stat grad" data-goto="keuangan-saldo"><div class="ic">${icBank}</div><div class="lbl">Saldo Kas</div><div class="num">${rp(j.balance)}</div><div class="sub">Tunai ${rp(j.tunai)} · Rekening ${rp(j.rekening)}</div></div>
     </div>
     <div class="lv-row">
-      <div class="lv-card"><h3>Keuangan ${monthLabel(S.month)}</h3>
-        <div class="lv-line" data-goto="keuangan-pengeluaran"><div class="ic lv-ic-rose">${icDown}</div><div class="t"><b>Pengeluaran</b><span>total bulan ini</span></div><div class="v">${rp(j.expenseTotal)}</div></div>
-        <div class="lv-line" data-goto="bayar-tunggakan"><div class="ic lv-ic-amber">${icAlert}</div><div class="t"><b>Tunggakan</b><span>${j.arrearsCount} tagihan menunggak</span></div><div class="v">${rp(j.arrearsTotal)}</div></div>
-        <div class="lv-line" data-goto="penggajian"><div class="ic lv-ic-violet">${icDollar}</div><div class="t"><b>Gaji harus dibayar</b><span>dari total ${rp(j.payrollDue)}</span></div><div class="v">${rp(j.payrollRemaining)}</div></div>
+      <div class="lv-card"><h3><span class="hic hic-violet">${icShare}</span>Keuangan ${monthLabel(S.month)}</h3>
+        <div class="lv-line" data-goto="keuangan-pengeluaran"><div class="ic lv-ic-rose">${icArrowUR}</div><div class="t"><b>Pengeluaran</b><span>total bulan ini</span></div><div class="v">${rp(j.expenseTotal)}</div></div>
+        <div class="lv-line" data-goto="bayar-tunggakan"><div class="ic lv-ic-amber">${icInfo}</div><div class="t"><b>Tunggakan</b><span>${j.arrearsCount} tagihan menunggak</span></div><div class="v">${rp(j.arrearsTotal)}</div></div>
+        <div class="lv-line" data-goto="penggajian"><div class="ic lv-ic-violet">${icNote}</div><div class="t"><b>Gaji harus dibayar</b><span>dari total ${rp(j.payrollDue)}</span></div><div class="v">${rp(j.payrollRemaining)}</div></div>
         <button type="button" class="lv-foot" data-goto="keuangan-saldo">Lihat Detail Keuangan →</button>
       </div>
       <div class="lv-card">${jadwalHtml}</div>
@@ -2138,7 +2150,7 @@ async function showReceipt(receipt) {
     .map(g => `- ${g.studentName} (${g.studentNim}) · ${g.class} · ${rp(g.amount)} (${g.receipt})`).join('\n');
   const waMsg = `Halo, berikut bukti pembayaran Synonym Music Course:\n${waLines}\nPeriode: ${p.period}${p.groupCode ? `\nKode gabungan: ${p.groupCode}` : ''}\nTotal: ${rp(isGroup ? groupTotal : p.amount)}\nTerima kasih.`;
   body.innerHTML = `<div class="receipt">
-    <div class="center"><img src="${school.logo || 'logo.svg'}" alt="Logo sekolah" style="height:64px"><h2 style="margin-top:6px">${esc(school.schoolName)}</h2></div>
+    <div class="center"><img src="${school.logo || 'logo.svg?v=11'}" alt="Logo sekolah" style="height:64px"><h2 style="margin-top:6px">${esc(school.schoolName)}</h2></div>
     <p class="center muted">Bukti Pembayaran${isGroup ? ' Gabungan' : ''} — DEMO</p>
     <div class="kv"><span>No. Kwitansi</span><b>${p.receipt}</b></div>
     <div class="kv"><span>Murid</span><b>${headerNames}</b></div>
@@ -2201,7 +2213,7 @@ function drawReceiptPNG(p, s, t, school, group) {
   }
   lines.push({ t: '' });
   lines.push({ t: `Jumlah: ${rp(p.amount)}`, b: true, big: true });
-  drawDocPNG(school.logo || null, lines, `kwitansi-${p.receipt}.png`);
+  drawDocPNG(school.logo || 'logo.svg?v=11', lines, `kwitansi-${p.receipt}.png`);
 }
 // Gambar dokumen teks ke PNG; bila ada logo, gambar logo di atas teks.
 function drawDocPNG(logo, lines, filename) {
@@ -2357,7 +2369,7 @@ async function showSlipDetail(id) {
   const waMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName} menerima ${rp(d.slipAmount)}. Sisa gaji ${rp(d.remaining)}. — ${d.schoolName}`;
   const waDetailMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}\nRincian per kelas:\n${groups.map(g => `• ${g.class} · ${TYPES[g.type] || g.type} — ${g.items.length} murid × ${rp(g.teacherAmount)} = ${rp(g.teacherAmount * g.items.length)}`).join('\n')}\nDasar tagihan ${rp(d.basis)} · Gaji guru ${rp(d.salary)} · Bagian sekolah ${rp(d.schoolShare)}\nTotal diterima (slip ini) ${rp(d.slipAmount)} · Sisa gaji ${rp(d.remaining)} — ${d.schoolName}`;
   body.innerHTML = `<div class="receipt" id="slipDoc">
-    <div class="center"><img src="${d.logo || 'logo.svg'}" alt="Logo sekolah" style="height:64px"><h2 style="margin-top:6px">${esc(d.schoolName)}</h2><p class="muted">${esc(d.schoolAddress || '')}</p></div>
+    <div class="center"><img src="${d.logo || 'logo.svg?v=11'}" alt="Logo sekolah" style="height:64px"><h2 style="margin-top:6px">${esc(d.schoolName)}</h2><p class="muted">${esc(d.schoolAddress || '')}</p></div>
     <h2 style="margin-top:10px">Slip Gaji</h2>
     <div class="kv"><span>No. Slip</span><b>${slip.slipNo}</b></div>
     <div class="kv"><span>Periode</span><b>${d.period}</b></div>
@@ -2430,7 +2442,7 @@ function drawSlipPNG(d, slip) {
   lines.push({ t: `Total diterima (slip ini): ${rp(d.slipAmount)}`, b: true });
   lines.push({ t: `Total diterima (semua slip): ${rp(d.totalReceived)}` });
   lines.push({ t: `Sisa gaji: ${rp(d.remaining)}`, b: true });
-  drawDocPNG(d.logo || null, lines, `slip-${slip.slipNo}.png`);
+  drawDocPNG(d.logo || 'logo.svg?v=11', lines, `slip-${slip.slipNo}.png`);
 }
 
 // ---------- Broadcast ----------
@@ -3470,9 +3482,9 @@ function renderPengTabAkun(body) {
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings.logo = null;
       const prev = mbody.querySelector('#logoPrevM');
-      if (prev) prev.src = 'logo.svg';
+      if (prev) prev.src = 'logo.svg?v=11';
       const pagePrev = $('#logoPrev');
-      if (pagePrev) pagePrev.src = 'logo.svg';
+      if (pagePrev) pagePrev.src = 'logo.svg?v=11';
       renderSidebar();
       okBox(msgEl(), 'Logo dihapus, kembali ke logo bawaan.');
     };
