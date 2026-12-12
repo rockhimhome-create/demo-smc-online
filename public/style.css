@@ -151,11 +151,12 @@ th{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;le
 .receipt h2{text-align:center;font-size:18px}
 .receipt .center{text-align:center}
 .receipt h4{overflow-wrap:anywhere}
-/* Bukti pembayaran di HP: label tidak boleh terjepit (dulu "Murid"/"Kelas"
-   tampil tegak huruf per huruf karena nilai <b> nowrap dan tak mau mengecil).
-   Label menjaga lebar aslinya, nilai membungkus di sisa lebar. */
-.receipt .kv span{flex-shrink:0}
-.receipt .kv b{white-space:normal;overflow-wrap:anywhere;flex:1;min-width:0;text-align:right}
+/* Bukti pembayaran/slip: label dan nilai sama-sama tidak boleh terjepit.
+   Nilai tidak menyusut di bawah lebar isinya (angka uang utuh satu baris)
+   tapi dibatasi 68% supaya nilai teks panjang (nama, alamat) membungkus
+   di batas kata; label mengambil sisa lebar dan membungkus bila panjang. */
+.receipt .kv>span:first-child{flex:1 1 auto;min-width:0}
+.receipt .kv b{white-space:normal;overflow-wrap:break-word;flex-shrink:0;max-width:68%;min-width:0;text-align:right}
 /* Baris gabungan: baris 1 nama · kelas, baris 2 guru + nominal. */
 .grp-row{padding:8px 0;border-bottom:1px dashed var(--line);overflow-wrap:anywhere}
 .grp-row:last-child{border-bottom:0}
@@ -427,9 +428,14 @@ html.dark .jbadge.done{background:#262e57;color:#9aa3c7}
   table.rtable td::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
   table.rtable td[data-label=""]::before{display:none}
   table.rtable td .statbtn{margin:2px 4px 2px 0}
-  /* Nilai baris .kv (Akun Admin, detail murid/guru) boleh membungkus di HP,
-     supaya kartu tidak meluber gara-gara satu nilai panjang. */
-  .kv b{white-space:normal;overflow-wrap:anywhere;flex:1;min-width:0}
+  /* Baris .kv di HP: nilai tidak menyusut di bawah lebar isinya, jadi angka
+     uang tidak pernah terbelah per karakter gara-gara label panjang (dulu
+     "Saldo kas kumulatif…" membuat Rp3.965.000 tampil tegak huruf per huruf).
+     Nilai dibatasi 68% supaya teks panjang (email/alamat) tetap membungkus
+     di batas kata; label mengambil sisa lebar dan membungkus bila panjang. */
+  .kv>span:first-child{flex:1 1 auto;min-width:0}
+  .kv b{white-space:normal;overflow-wrap:break-word;flex-shrink:0;max-width:68%;min-width:0}
+  .kv .xtext-wrap{flex:3 1 0;min-width:0}
 }
 
 /* ---- Kartu & baris Beranda yang bisa diklik ---- */

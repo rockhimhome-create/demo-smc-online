@@ -194,13 +194,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=17';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=17';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=18';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=18';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=17'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=18'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -214,7 +214,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=17';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=18';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -2279,7 +2279,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo-dokumen.svg?v=17',
+    logo: school.logoDokumen || 'logo-dokumen.svg?v=18',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2609,7 +2609,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo-dokumen.svg?v=17',
+    logo: d.logo || 'logo-dokumen.svg?v=18',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -4091,7 +4091,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews(isWeb ? 'logo-web.svg?v=17' : 'logo-dokumen.svg?v=17');
+      setPreviews(isWeb ? 'logo-web.svg?v=18' : 'logo-dokumen.svg?v=18');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo SMC navy bawaan.');
     };
