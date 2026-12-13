@@ -764,8 +764,14 @@ function lookupTariff(cls, type, teacherId) {
   if (general) return Number(general.amount) || 0;
   return legacyTariffFor(cls, type);
 }
+// Frekuensi les per pendaftaran kelas: 1 = seminggu 1 kali (bawaan, data
+// lama tanpa field freq), 2 = seminggu 2 kali. Frekuensi 2 berarti tagihan
+// bulanan tarif kategori x2 dan kuota pertemuan 8/bulan (bukan 4).
+function freqOf(enr) {
+  return enr && Number(enr.freq) === 2 ? 2 : 1;
+}
 function tariffFor(enr) {
-  return lookupTariff(enr.class, enr.type, enr.teacherId);
+  return lookupTariff(enr.class, enr.type, enr.teacherId) * freqOf(enr);
 }
 // Tampilan baris tarif untuk API (nama guru + penanda bila gurunya sudah
 // dihapus / tidak lagi mengajar kelas itu — barisnya tetap tampil, tidak crash).
@@ -818,23 +824,28 @@ function ownersView() {
 // persen owner, guru biasa memakai persen umum.
 function teacherShare(enr) {
   const tariff = tariffFor(enr);
+  const freq = freqOf(enr);
+  const freqNote = freq === 2 ? ' · 2x seminggu' : '';
   const isHp = enr.type === 'home_privat_dalam_kota' || enr.type === 'home_privat_luar_kota';
   if (isHp) {
     const loc = enr.type === 'home_privat_dalam_kota' ? 'dalam' : 'luar';
     const hr = db.hpRules.find(r => r.class === enr.class && r.teacherId === enr.teacherId && r.location === loc);
-    if (hr) return { amount: hr.teacherAmount, note: `Home Privat ${loc} kota (aturan)` };
+    // Aturan Home Privat nominalnya per paket 4 pertemuan; frekuensi 2
+    // (8 pertemuan) bagian gurunya ikut dobel.
+    if (hr) return { amount: hr.teacherAmount * freq, note: `Home Privat ${loc} kota (aturan)${freqNote}` };
   } else {
     const rule = db.classRules.find(r => r.class === enr.class && r.teacherId === enr.teacherId);
     if (rule) {
-      if (rule.mode === 'percent') return { amount: Math.round(tariff * rule.value / 100), note: `${rule.value}% (aturan kelas)` };
-      return { amount: rule.value, note: `Rp${rule.value.toLocaleString('id-ID')} (aturan kelas)` };
+      if (rule.mode === 'percent') return { amount: Math.round(tariff * rule.value / 100), note: `${rule.value}% (aturan kelas)${freqNote}` };
+      // Aturan nominal tetap per paket 4 pertemuan; frekuensi 2 ikut dobel.
+      return { amount: rule.value * freq, note: `Rp${(rule.value * freq).toLocaleString('id-ID')} (aturan kelas)${freqNote}` };
     }
   }
   if (isOwner(enr.teacherId)) {
     const pct = Number(db.settings.ownerPercent) || 0;
-    return { amount: Math.round(tariff * pct / 100), note: `${pct}% (owner)` };
+    return { amount: Math.round(tariff * pct / 100), note: `${pct}% (owner)${freqNote}` };
   }
-  return { amount: Math.round(tariff * db.settings.teacherPercent / 100), note: `${db.settings.teacherPercent}% (umum)` };
+  return { amount: Math.round(tariff * db.settings.teacherPercent / 100), note: `${db.settings.teacherPercent}% (umum)${freqNote}` };
 }
 // Tarif setelah diskon (persen diskon dari Pengaturan).
 function discountedTariffFor(enr) {
@@ -850,7 +861,7 @@ function billsForMonth(month) {
       if (enr.since && enr.since > month) continue;
       const tariff = tariffFor(enr);
       const share = teacherShare(enr);
-      bills.push({ studentId: st.id, studentName: st.name, nim: st.nim, phone: st.phone, class: enr.class, teacherId: enr.teacherId, type: enr.type, hp: enr.type.startsWith('home_privat'), tariff, teacherAmount: share.amount, schoolAmount: tariff - share.amount, shareNote: share.note, month });
+      bills.push({ studentId: st.id, studentName: st.name, nim: st.nim, phone: st.phone, class: enr.class, teacherId: enr.teacherId, type: enr.type, freq: freqOf(enr), hp: enr.type.startsWith('home_privat'), tariff, teacherAmount: share.amount, schoolAmount: tariff - share.amount, shareNote: share.note, month });
     }
   }
   return bills;
@@ -940,7 +951,8 @@ function meetingsFor(studentId, cls, upToMonth) {
   if (!enr) return null;
   const since = enr.since || upToMonth;
   const months = monthRange(since, upToMonth);
-  const quota = 4 * months.length;
+  // Kuota 4 pertemuan/bulan untuk seminggu 1 kali, 8/bulan untuk 2 kali.
+  const quota = 4 * freqOf(enr) * months.length;
   let used = 0, izin = 0, sakit = 0, libur = 0;
   const liburByWeekday = {}; // "bulan|hari-minggu" -> jumlah tanggal merah
   for (const a of db.attendance.filter(x => x.studentId === studentId)) {
@@ -980,7 +992,7 @@ function meetingsFor(studentId, cls, upToMonth) {
   const replacementDue = izin + sakit + redObligation;
   const replacementDone = db.manualSlots.filter(x => x.studentId === studentId && x.class === cls && x.replacementFor && x.date.slice(0, 7) >= since && x.date.slice(0, 7) <= upToMonth).length;
   return {
-    studentId, studentName: st.name, nim: st.nim, class: cls, type: enr.type,
+    studentId, studentName: st.name, nim: st.nim, class: cls, type: enr.type, freq: freqOf(enr),
     teacherId: enr.teacherId, teacherName: (db.teachers.find(t => t.id === enr.teacherId) || {}).name || '',
     since, quota, used, remaining: quota - used,
     replacementDue, replacementDone, replacementRemaining: Math.max(0, replacementDue - replacementDone),
@@ -1346,7 +1358,7 @@ function billingForMonth(month) {
     const status = cur.remaining === 0 ? 'lunas' : (month < now ? 'tunggakan' : 'belum');
     return {
       ...b,
-      tariffDiscount: discountedTariffFor({ class: b.class, type: b.type, teacherId: b.teacherId }),
+      tariffDiscount: discountedTariffFor({ class: b.class, type: b.type, teacherId: b.teacherId, freq: b.freq }),
       paid: cur.paid, creditApplied: cur.creditApplied, remaining: cur.remaining, status,
       arrears: led.arrears, arrearsMonths: led.arrearsMonths, firstArrearsMonth: led.firstArrearsMonth,
       totalDue: led.arrears + cur.remaining,
@@ -1573,7 +1585,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (req.method === 'GET') {
       const students = db.students
         .filter(s => s.enrollments.some(e => e.teacherId === t.id))
-        .map(s => ({ id: s.id, nim: s.nim, name: s.name, phone: s.phone, active: s.active, classes: s.enrollments.filter(e => e.teacherId === t.id).map(e => ({ class: e.class, type: e.type })) }));
+        .map(s => ({ id: s.id, nim: s.nim, name: s.name, phone: s.phone, active: s.active, classes: s.enrollments.filter(e => e.teacherId === t.id).map(e => ({ class: e.class, type: e.type, freq: freqOf(e) })) }));
       return send(res, 200, { ok: true, teacher: teacherView(t), students });
     }
     if (req.method === 'PUT') {
@@ -1903,6 +1915,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       const t = db.teachers.find(x => x.id === e.teacherId);
       if (!t) return `Guru untuk kelas ${e.class} tidak ditemukan.`;
       if (!(t.classes || []).includes(e.class)) return `${t.name} tidak mengajar kelas ${e.class}. Pilih guru yang mengajar kelas itu.`;
+      if (e.freq !== undefined && e.freq !== null && e.freq !== '' && ![1, 2, '1', '2'].includes(e.freq)) return `Frekuensi kelas ${e.class} harus Seminggu 1 kali atau Seminggu 2 kali.`;
     }
     return null;
   }
@@ -1947,7 +1960,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       name, phone: (body.phone || '').trim(), active: body.active !== false,
       ...extra,
       joinDate: (body.joinDate || '').trim() || TODAY(),
-      enrollments: body.enrollments.map(e => ({ class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', since: MONTH_NOW() })),
+      enrollments: body.enrollments.map(e => ({ class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', freq: freqOf(e), since: MONTH_NOW() })),
     };
     db.students.push(st);
     // Biaya administrasi pendaftaran (hanya Tambah Murid manual, bukan
@@ -1976,15 +1989,18 @@ function syncOwnerLink(teacherId, wantOwner) {
     return send(res, 200, { ok: true, student: st, regFee });
   }
   // Template & ekspor (harus sebelum /api/students/:id).
-  // Format 25 kolom: No, NIM, Nama, Nama Panggilan, Jenis Kelamin, No HP,
+  // Format 31 kolom: No, NIM, Nama, Nama Panggilan, Jenis Kelamin, No HP,
   // Orang Tua, Alamat, Tanggal Lahir, Tanggal Bergabung, Status, Kelas,
   // Guru Drum, Guru Vokal, Guru Biola, Guru Gitar, Guru Piano, Guru Bass,
   // Jenis Drum, Jenis Vokal, Jenis Biola, Jenis Gitar, Jenis Piano,
-  // Jenis Bass, Catatan. Impor membaca berdasarkan NAMA kolom dan
-  // mengabaikan kolom No, jadi format lama 24/23/22/16 kolom tetap diterima.
-  const STUDENT_EXPORT_HEADERS = ['No', 'NIM', 'Nama', 'Nama Panggilan', 'Jenis Kelamin', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), ...CLASSES.map(c => 'Jenis ' + c), 'Catatan'];
-  const STUDENT_EXPORT_TYPES = STUDENT_EXPORT_HEADERS.map(h => h === 'No' ? 'count' : (h === 'Status' || h === 'Jenis Kelamin' || h.startsWith('Tanggal')) ? 'center' : 'text');
-  const STUDENT_EXPORT_WIDTHS = [7, 14, 26, 17, 15, 17, 21, 30, 15, 17, 12, 22, ...CLASSES.map(() => 17), ...CLASSES.map(() => 24), 30];
+  // Jenis Bass, Frekuensi Drum, Frekuensi Vokal, Frekuensi Biola,
+  // Frekuensi Gitar, Frekuensi Piano, Frekuensi Bass, Catatan. Impor
+  // membaca berdasarkan NAMA kolom dan mengabaikan kolom No, jadi format
+  // lama 25/24/23/22/16 kolom tetap diterima (tanpa kolom Frekuensi =
+  // seminggu 1 kali).
+  const STUDENT_EXPORT_HEADERS = ['No', 'NIM', 'Nama', 'Nama Panggilan', 'Jenis Kelamin', 'No HP', 'Orang Tua', 'Alamat', 'Tanggal Lahir', 'Tanggal Bergabung', 'Status', 'Kelas', ...CLASSES.map(c => 'Guru ' + c), ...CLASSES.map(c => 'Jenis ' + c), ...CLASSES.map(c => 'Frekuensi ' + c), 'Catatan'];
+  const STUDENT_EXPORT_TYPES = STUDENT_EXPORT_HEADERS.map(h => h === 'No' ? 'count' : (h === 'Status' || h === 'Jenis Kelamin' || h.startsWith('Tanggal') || h.startsWith('Frekuensi')) ? 'center' : 'text');
+  const STUDENT_EXPORT_WIDTHS = [7, 14, 26, 17, 15, 17, 21, 30, 15, 17, 12, 22, ...CLASSES.map(() => 17), ...CLASSES.map(() => 24), ...CLASSES.map(() => 19), 30];
   function studentExportRow(s, index) {
     const teacherFor = cls => {
       const e = s.enrollments.find(x => x.class === cls);
@@ -1996,12 +2012,18 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (!e) return '';
       return e.type === 'home_privat_dalam_kota' ? 'Home Privat Dalam Kota' : e.type === 'home_privat_luar_kota' ? 'Home Privat Luar Kota' : 'Reguler';
     };
+    const freqFor = cls => {
+      const e = s.enrollments.find(x => x.class === cls);
+      if (!e) return '';
+      return freqOf(e) === 2 ? 'Seminggu 2 kali' : 'Seminggu 1 kali';
+    };
     return [
       index + 1, s.nim, s.name, s.nickname || '', s.gender || '', s.phone || '', s.parent || '', s.address || '',
       s.birthDate || '', s.joinDate || '', s.active ? 'Aktif' : 'Nonaktif',
       s.enrollments.map(e => e.class).join(', '),
       ...CLASSES.map(teacherFor),
       ...CLASSES.map(typeFor),
+      ...CLASSES.map(freqFor),
       s.notes || '',
     ];
   }
@@ -2012,24 +2034,25 @@ function syncOwnerLink(teacherId, wantOwner) {
       ['HANYA kolom Nama yang wajib diisi. Kolom lain boleh dikosongkan dulu dan dilengkapi kemudian lewat menu Murid di web.'],
       ['Kolom No hanya nomor urut baris supaya enak dilihat; saat impor kolom ini diabaikan.'],
       ['Kolom NIM dikosongkan saja; NIM dibuat otomatis berurutan oleh web saat file diunggah. Bila NIM diisi, NIM itu dipakai apa adanya dan ditolak per baris bila sudah dipakai murid lain.'],
-      ['Kolom pilihan bisa DIKLIK (dropdown), tidak perlu mengetik: Jenis Kelamin (Laki-laki/Perempuan), Status (Aktif/Nonaktif), Kelas, Guru per kelas, dan Jenis per kelas (Reguler/Home Privat Dalam Kota/Home Privat Luar Kota).'],
+      ['Kolom pilihan bisa DIKLIK (dropdown), tidak perlu mengetik: Jenis Kelamin (Laki-laki/Perempuan), Status (Aktif/Nonaktif), Kelas, Guru per kelas, Jenis per kelas (Reguler/Home Privat Dalam Kota/Home Privat Luar Kota), dan Frekuensi per kelas (Seminggu 1 kali/Seminggu 2 kali).'],
       ['Kolom Kelas: klik satu kelas, atau ketik beberapa kelas dipisah koma untuk murid multi-kelas, mis. "Piano, Gitar". Kelas boleh dikosongkan; murid tetap dibuat dan kelasnya bisa dipilih kemudian di web.'],
       ['Kolom Guru Drum / Guru Vokal / dst.: klik nama guru pengajar kelas itu, atau ketik NIG (mis. SMC-G001). Boleh dikosongkan; bila kelasnya terisi, guru pertama pengajar kelas itu yang dipakai dan bisa diganti di web.'],
       ['Kolom Jenis per kelas (mis. "Jenis Piano"): klik pilihannya. Kosong = Reguler.'],
+      ['Kolom Frekuensi per kelas (mis. "Frekuensi Piano"): klik Seminggu 1 kali (4 pertemuan/bulan, tarif normal) atau Seminggu 2 kali (8 pertemuan/bulan, tagihan tarif x2). Kosong = Seminggu 1 kali.'],
       ['Kolom Status: klik Aktif atau Nonaktif. Kosong = Aktif.'],
       ['Kolom Tanggal Lahir / Tanggal Bergabung: format YYYY-MM-DD (mis. 2015-06-12). Boleh dikosongkan; Tanggal Bergabung kosong dianggap hari ini.'],
       ['Baris yang salah dilaporkan per nomor baris dan tidak menghentikan baris lain.'],
     ];
     const rows = [
-      [1, '', 'Contoh Murid', 'Contoh', 'Perempuan', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'Fonso', '', '', '', '', '', 'Reguler', '', ''],
-      [2, '', 'Contoh Murid Dua', '', 'Laki-laki', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'Ary Pran', 'Fonso', '', '', '', '', 'Reguler', 'Reguler', '', ''],
+      [1, '', 'Contoh Murid', 'Contoh', 'Perempuan', '081200099001', 'Budi Santoso', 'Jl. Melati No. 1', '2015-06-12', '2026-01-05', 'Aktif', 'Piano', '', '', '', '', 'Fonso', '', '', '', '', '', 'Reguler', '', '', '', '', '', 'Seminggu 1 kali', '', ''],
+      [2, '', 'Contoh Murid Dua', '', 'Laki-laki', '081200099002', '', '', '', '', 'Aktif', 'Gitar, Piano', '', '', '', 'Ary Pran', 'Fonso', '', '', '', '', 'Reguler', 'Reguler', '', '', '', '', 'Seminggu 2 kali', 'Seminggu 1 kali', '', ''],
     ];
     for (let i = 3; i <= 1000; i++) {
       const blank = Array(STUDENT_EXPORT_HEADERS.length).fill('');
       blank[0] = i;
       rows.push(blank);
     }
-    const colLetter = i => String.fromCharCode(65 + i); // A..Y (25 kolom)
+    const colLetter = i => { let s = ''; i += 1; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }; // A..AE (31 kolom)
     const colOf = header => colLetter(STUDENT_EXPORT_HEADERS.indexOf(header));
     const rangeOf = header => `${colOf(header)}2:${colOf(header)}1001`;
     const validations = [
@@ -2047,6 +2070,10 @@ function syncOwnerLink(teacherId, wantOwner) {
       ...CLASSES.map(c => ({
         range: rangeOf('Jenis ' + c),
         values: ['Reguler', 'Home Privat Dalam Kota', 'Home Privat Luar Kota'],
+      })),
+      ...CLASSES.map(c => ({
+        range: rangeOf('Frekuensi ' + c),
+        values: ['Seminggu 1 kali', 'Seminggu 2 kali'],
       })),
     ];
     const buf = await buildStyledXlsx([
@@ -2109,17 +2136,21 @@ function syncOwnerLink(teacherId, wantOwner) {
     const iStatus = ci('status');
     const iParent = ci('orang tua'), iAddress = ci('alamat'), iNotes = ci('catatan') >= 0 ? ci('catatan') : ci('keterangan');
     const iBirth = ci('tanggal lahir'), iJoin = ci('tanggal bergabung');
-    // Guru & Jenis per kelas (format aplikasi asli: "Guru Drum",
-    // "Jenis Piano", dst.); fallback kolom tunggal lama "Guru"/"Jenis".
-    const iTeacherByClass = {}, iTypeByClass = {};
+    // Guru, Jenis & Frekuensi per kelas (format aplikasi asli: "Guru Drum",
+    // "Jenis Piano", "Frekuensi Piano", dst.); fallback kolom tunggal lama
+    // "Guru"/"Jenis"/"Frekuensi". Format lama tanpa kolom Frekuensi tetap
+    // diterima: kosong = seminggu 1 kali.
+    const iTeacherByClass = {}, iTypeByClass = {}, iFreqByClass = {};
     for (const c of CLASSES) {
       const lc = c.toLowerCase();
       iTeacherByClass[c] = exact('guru ' + lc);
       iTypeByClass[c] = exact('jenis ' + lc);
+      iFreqByClass[c] = exact('frekuensi ' + lc);
     }
-    const iTeacher = exact('guru'), iType = exact('jenis');
+    const iTeacher = exact('guru'), iType = exact('jenis'), iFreq = exact('frekuensi');
     if (iName < 0) return send(res, 400, { ok: false, error: 'Kolom Nama wajib ada di file.' });
     const typeMap = { 'reguler': 'reguler', 'regular': 'reguler', 'home privat dalam kota': 'home_privat_dalam_kota', 'dalam kota': 'home_privat_dalam_kota', 'home privat luar kota': 'home_privat_luar_kota', 'luar kota': 'home_privat_luar_kota' };
+    const freqMap = { '': 1, '1': 1, '1x': 1, '1 kali': 1, 'seminggu 1 kali': 1, 'seminggu sekali': 1, 'sekali seminggu': 1, '2': 2, '2x': 2, '2 kali': 2, 'seminggu 2 kali': 2, 'seminggu dua kali': 2, 'dua kali seminggu': 2 };
     const dateOk = v => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v);
     // NIM terisi dihormati; NIM kosong diberi nomor otomatis berikutnya.
     // Semua NIM terisi di file dicadangkan dulu supaya nomor otomatis
@@ -2175,10 +2206,12 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (!classes.length) {
         classes = CLASSES.filter(c =>
           (iTeacherByClass[c] >= 0 && String(row[iTeacherByClass[c]] || '').trim()) ||
-          (iTypeByClass[c] >= 0 && String(row[iTypeByClass[c]] || '').trim()));
+          (iTypeByClass[c] >= 0 && String(row[iTypeByClass[c]] || '').trim()) ||
+          (iFreqByClass[c] >= 0 && String(row[iFreqByClass[c]] || '').trim()));
       }
       const teacherCells = iTeacher >= 0 ? String(row[iTeacher] || '').split(',').map(s => s.trim()) : [];
       const typeCells = iType >= 0 ? String(row[iType] || '').split(',').map(s => s.trim().toLowerCase()) : [];
+      const freqCells = iFreq >= 0 ? String(row[iFreq] || '').split(',').map(s => s.trim().toLowerCase()) : [];
       const enrollments = [];
       let bad = null;
       for (let k = 0; k < classes.length; k++) {
@@ -2193,7 +2226,9 @@ function syncOwnerLink(teacherId, wantOwner) {
         if (!teacher.classes.includes(cls)) { bad = `Guru ${teacher.name} tidak mengajar kelas ${cls}.`; break; }
         const typeCell = (iTypeByClass[cls] >= 0 ? String(row[iTypeByClass[cls]] || '').trim().toLowerCase() : '') || typeCells[k] || '';
         if (typeCell && !typeMap[typeCell]) { bad = `Jenis les "${typeCell}" untuk kelas ${cls} tidak dikenal (pilih Reguler, Home Privat Dalam Kota, atau Home Privat Luar Kota).`; break; }
-        enrollments.push({ class: cls, teacherId: teacher.id, type: typeMap[typeCell] || 'reguler', since: (joinDate || MONTH_NOW()).slice(0, 7) });
+        const freqCell = (iFreqByClass[cls] >= 0 ? String(row[iFreqByClass[cls]] || '').trim().toLowerCase() : '') || freqCells[k] || '';
+        if (!(freqCell in freqMap)) { bad = `Frekuensi "${freqCell}" untuk kelas ${cls} tidak dikenal (pilih Seminggu 1 kali atau Seminggu 2 kali).`; break; }
+        enrollments.push({ class: cls, teacherId: teacher.id, type: typeMap[typeCell] || 'reguler', freq: freqMap[freqCell], since: (joinDate || MONTH_NOW()).slice(0, 7) });
       }
       if (bad) { errors.push({ row: lineNo, message: bad }); continue; }
       let nim = filledNim;
@@ -2299,7 +2334,7 @@ function syncOwnerLink(teacherId, wantOwner) {
         const removedClasses = st.enrollments.map(e => e.class).filter(c => !body.enrollments.some(e => e.class === c));
         st.enrollments = body.enrollments.map(e => {
           const old = st.enrollments.find(x => x.class === e.class);
-          return { class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', since: (old && old.since) || MONTH_NOW() };
+          return { class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', freq: freqOf(e), since: (old && old.since) || MONTH_NOW() };
         });
         // Kelas yang dihapus dari pendaftaran: jadwal template dan jadwal
         // manual mendatang untuk kelas itu ikut dihapus supaya tidak
@@ -2361,7 +2396,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     db.counters.payment += 1;
     const pay = {
       id: payId, receipt: 'SMC-BYR-' + String(db.counters.payment).padStart(4, '0'),
-      studentId, class: enr.class, teacherId: enr.teacherId,
+      studentId, class: enr.class, teacherId: enr.teacherId, freq: freqOf(enr),
       amount, method: method || 'tunai',
       date: date || TODAY(), period: per,
       note: (note || '').trim(),
@@ -2394,7 +2429,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     const month = url.searchParams.get('month') || MONTH_NOW();
     const list = db.payments.filter(x => x.period === month).map(x => {
       const s = db.students.find(v => v.id === x.studentId) || {};
-      return { ...x, studentName: s.name || '(murid dihapus)', studentNickname: s.nickname || '', studentNim: s.nim || '', studentPhone: s.phone || '', hasProof: !!x.proof };
+      const enr = (s.enrollments || []).find(e => e.class === x.class);
+      return { ...x, freq: x.freq || freqOf(enr), studentName: s.name || '(murid dihapus)', studentNickname: s.nickname || '', studentNim: s.nim || '', studentPhone: s.phone || '', hasProof: !!x.proof };
     });
     return send(res, 200, { ok: true, payments: list });
   }
@@ -2476,7 +2512,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       group = db.payments.filter(x => x.groupCode === pay.groupCode && x.period === pay.period).map(x => {
         const gs = db.students.find(v => v.id === x.studentId) || {};
         const gt = db.teachers.find(v => v.id === x.teacherId) || {};
-        return { id: x.id, receipt: x.receipt, studentId: x.studentId, studentName: gs.name || '(murid dihapus)', studentNim: gs.nim || '', studentPhone: gs.phone || '', class: x.class, teacherName: gt.name || '', amount: x.amount, method: x.method, date: x.date, period: x.period };
+        return { id: x.id, receipt: x.receipt, studentId: x.studentId, studentName: gs.name || '(murid dihapus)', studentNim: gs.nim || '', studentPhone: gs.phone || '', class: x.class, freq: x.freq || freqOf((gs.enrollments || []).find(e => e.class === x.class)), teacherName: gt.name || '', amount: x.amount, method: x.method, date: x.date, period: x.period };
       });
     }
     return send(res, 200, { ok: true, payment: pay, student: st, teacher: t, viaTeacher: vt, school: db.settings, pair, group });
@@ -2501,6 +2537,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
       pay.class = enr.class;
       pay.teacherId = enr.teacherId;
+      pay.freq = freqOf(enr);
       if (pay.viaTeacherId && pay.viaDestination === 'guru') {
         const share = teacherShare(enr);
         pay.viaTeacherShare = share.amount;
@@ -3594,14 +3631,14 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (slip.recipientKind !== 'admin') {
       const line = pay.lines.find(l => l.teacherId === slip.teacherId);
       if (!line) return send(res, 404, { ok: false, error: 'Rincian gaji tidak ditemukan untuk periode ini.' });
-      rows = [...line.reg.students, ...line.hp.students].map(s => [s.studentName, s.class, typeLabel(s.type), Number(s.tariff) || 0, Number(s.teacherAmount) || 0, Number(s.schoolAmount) || 0, s.shareNote || '']);
+      rows = [...line.reg.students, ...line.hp.students].map(s => [s.studentName, s.class, typeLabel(s.type), freqOf(s) === 2 ? 'Seminggu 2 kali' : 'Seminggu 1 kali', Number(s.tariff) || 0, Number(s.teacherAmount) || 0, Number(s.schoolAmount) || 0, s.shareNote || '']);
     }
-    const headers = ['Murid', 'Kelas', 'Jenis', 'Tarif (Rp)', 'Bagian Guru (Rp)', 'Bagian SMC (Rp)', 'Keterangan'];
+    const headers = ['Murid', 'Kelas', 'Jenis', 'Frekuensi', 'Tarif (Rp)', 'Bagian Guru (Rp)', 'Bagian SMC (Rp)', 'Keterangan'];
     const sum = i => rows.reduce((a, r) => a + (Number(r[i]) || 0), 0);
     const buf = await buildStyledXlsx([{
       name: 'Rincian', title: schoolTitle(),
       subtitle: `Rincian Slip Gaji ${slip.slipNo} · Periode ${slip.period} · ${slip.recipientName || ''}`,
-      blocks: [{ headers, types: ['text', 'text', 'center', 'money', 'money', 'money', 'text'], rows: [...rows, ['Total', '', '', sum(3), sum(4), sum(5), '']], totalLast: true }],
+      blocks: [{ headers, types: ['text', 'text', 'center', 'center', 'money', 'money', 'money', 'text'], rows: [...rows, ['Total', '', '', '', sum(4), sum(5), sum(6), '']], totalLast: true }],
     }]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="rincian-${slip.slipNo}.xlsx"` });
     return res.end(buf);

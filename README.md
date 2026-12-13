@@ -551,3 +551,38 @@ Permintaan Oim saat trial pendaftaran awal ±500 murid; demo saja
 - Kompatibilitas: format lama 24/23/22/16 kolom dan file ringkas
   (mis. hanya kolom Nama) tetap diterima; export 25 kolom bisa
   diimpor kembali dengan NIM dipertahankan.
+
+## Frekuensi les seminggu 2 kali (2026-12-13)
+
+Permintaan Oim dari kasus nyata: murid les seminggu dua kali dan
+bayar dobel untuk bulan itu; demo saja (aset `?v=20`).
+
+- Tiap pendaftaran kelas murid punya pilihan **Frekuensi**:
+  Seminggu 1 kali (bawaan, data lama tanpa field ini) atau
+  Seminggu 2 kali. Pilihan ada di form Tambah Murid dan Ubah Murid
+  per baris kelas, sejajar pilihan Guru dan Jenis les, dan tampil
+  di kartu murid, detail murid, tabel Kelas, tagihan, kuota,
+  penggajian, dan slip bila 2 kali seminggu.
+- Tagihan bulanan kelas frekuensi 2 = tarif kategori x2 (varian
+  diskon juga x2). Buku besar tagihan, tunggakan, kelebihan bayar
+  (kredit), dan penggajian mengikuti tagihan itu otomatis; aturan
+  pembagian nominal tetap (kelas/Home Privat) bagian gurunya ikut
+  dobel, aturan persen/owner/umum mengikuti tagihan dobel. Murid
+  frekuensi 1 tidak berubah perilakunya sama sekali.
+- Kuota pertemuan kelas frekuensi 2 = 8 per bulan (sisa terbawa
+  seperti sekarang); laporan kuota/absensi menyesuaikan. Jadwal
+  tetap dibuat manual dua template mingguan seperti sebelumnya.
+- Form Catat Pembayaran menampilkan frekuensi pada label kelas dan
+  nominal terisi otomatis sesuai tagihan (dobel untuk frekuensi 2),
+  tetap bisa diubah manual. Pembayaran menyimpan snapshot
+  frekuensi; riwayat, detail, kwitansi (popup/cetak/PNG), dan
+  baris gabungan menampilkan "Seminggu 2 kali" bila berlaku, tanpa
+  membocorkan pembagian internal guru/SMC.
+- Impor/ekspor Excel murid jadi 31 kolom: ditambah kolom
+  **Frekuensi Drum/Vokal/Biola/Gitar/Piano/Bass** setelah kolom
+  Jenis, dengan dropdown Seminggu 1 kali/Seminggu 2 kali (21
+  dropdown di template, baris 2–1001). Kosong = Seminggu 1 kali;
+  isian "2", "2x", "2 kali" juga diterima, nilai lain ditolak per
+  baris. Format lama 25/24/23/22/16 kolom tetap bisa diimpor.
+  Sheet Petunjuk diperbarui. Rincian slip gaji Excel menambah kolom
+  Frekuensi.
