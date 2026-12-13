@@ -605,3 +605,11 @@ dibuat). Audit area lain (kuota/sisa pertemuan, Laporan Bulanan,
 Beranda, teks Tagih via WhatsApp, Broadcast, Bayar Lewat Guru,
 Home Privat frekuensi 2, kewajiban pengganti tanggal merah per
 hari, Pindah Jadwal) terverifikasi sudah mengikuti frekuensi.
+- Biaya pendaftaran dihitung per registrasi (keputusan Oim
+  2026-12-13, aset `?v=22`): pengali = jumlah frekuensi semua
+  kelas yang diambil (1 kelas 2x = Rp200.000; dua kelas masing-
+  masing 1x = Rp200.000; 2 kelas salah satu 2x = Rp300.000;
+  tanpa kelas tetap 1x), mengikuti pengaturan `biayaPendaftaran`.
+  Label di form Tambah Murid menyesuaikan langsung
+  ("… (2× registrasi)"), kotak centang tetap bisa dilepas, dan
+  pencatatan Keuangan kategori Pendaftaran seperti sebelumnya.

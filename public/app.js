@@ -200,13 +200,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=21';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=21';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=22';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=22';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=21'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=22'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -220,7 +220,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=21';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=22';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -701,13 +701,13 @@ function studentForm(id) {
     <label>Jenis Kelamin</label><select id="sfGender">${genderOptions(st && st.gender)}</select>
     <label>No HP</label><input id="sfPhone" value="${st ? esc(st.phone) : ''}" placeholder="08xxxxxxxxxx">
     <label>Alamat (opsional)</label><textarea id="sfAddress" rows="2" placeholder="Alamat tempat tinggal">${st ? esc(st.address || '') : ''}</textarea>
-    ${!st && regFee > 0 ? `<div class="card" style="background:#f8fafc;margin-top:10px"><p class="muted" style="margin:0 0 6px">Biaya administrasi pendaftaran: <b>${rp(regFee)}</b></p>
-      <label style="margin:0"><input type="checkbox" id="sfRegFee" style="width:auto" checked> Kenakan biaya administrasi pendaftaran (${rp(regFee)})</label>
+    ${!st && regFee > 0 ? `<div class="card" style="background:#f8fafc;margin-top:10px"><p class="muted" style="margin:0 0 6px" id="sfRegFeeLabel">Biaya administrasi pendaftaran: <b>${rp(regFee)}</b></p>
+      <label style="margin:0"><input type="checkbox" id="sfRegFee" style="width:auto" checked> <span id="sfRegFeeCheckLabel">Kenakan biaya administrasi pendaftaran (${rp(regFee)})</span></label>
       <div id="sfRegFeeMethodWrap" style="margin-top:8px"><label>Metode pembayaran biaya pendaftaran</label><select id="sfRegFeeMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option><option value="qris">QRIS</option><option value="lainnya">Lainnya</option></select></div>
       <p class="muted" style="margin:6px 0 0">Biaya ini tercatat sebagai pemasukan (kategori Pendaftaran) di Keuangan dan Laporan Bulanan; bukan pembayaran SPP, tanpa kwitansi SMC-BYR.</p></div>` : ''}
     <div id="enrBox">${enrRows}</div>
     <div style="margin-top:10px"><button class="btn ghost small" id="sfAddClass">+ Tambah kelas</button></div>
-    <p class="muted" style="margin:6px 0 0">Frekuensi Seminggu 2 kali: murid les 2 kali seminggu (8 pertemuan/bulan), tagihan bulanannya tarif kategori x2.</p>
+    <p class="muted" style="margin:6px 0 0">Frekuensi Seminggu 2 kali: murid les 2 kali seminggu (8 pertemuan/bulan), tagihan bulanannya tarif kategori x2. Biaya pendaftaran dihitung per registrasi: jumlah frekuensi semua kelas x biaya pendaftaran.</p>
     <label>Status</label><select id="sfActive"><option value="1" ${!st || st.active ? 'selected' : ''}>Aktif</option><option value="0" ${st && !st.active ? 'selected' : ''}>Nonaktif</option></select>
     <div style="margin-top:14px" class="row"><button class="btn" id="sfSave">Simpan</button><button class="btn ghost" id="sfCancel">Batal</button></div>
     <div id="sfErr"></div>`);
@@ -716,6 +716,19 @@ function studentForm(id) {
       row.querySelector('.enr-teacher').innerHTML = teacherOptionsFor(e.target.value, null);
     };
   };
+  // Biaya pendaftaran = biaya per registrasi x jumlah frekuensi semua kelas
+  // (1 kelas seminggu 2 kali = 2x registrasi; dua kelas 1 kali = 2x; tanpa
+  // kelas tetap 1x). Label diperbarui langsung saat baris/frekuensi berubah.
+  const syncRegFee = () => {
+    const label = $('#sfRegFeeLabel'), checkLabel = $('#sfRegFeeCheckLabel');
+    if (!label || !checkLabel) return;
+    const mult = Math.max(1, [...document.querySelectorAll('#enrBox .enr-freq')].reduce((a, s) => a + (Number(s.value) === 2 ? 2 : 1), 0));
+    const total = regFee * mult;
+    const suffix = mult > 1 ? ` (${mult}× registrasi)` : '';
+    label.innerHTML = `Biaya administrasi pendaftaran: <b>${rp(total)}</b>${suffix}`;
+    checkLabel.textContent = `Kenakan biaya administrasi pendaftaran (${rp(total)}${suffix})`;
+  };
+  $('#enrBox').addEventListener('change', syncRegFee);
   document.querySelectorAll('#enrBox .row').forEach(bindClass);
   // Hapus baris kelas (delegasi: berlaku juga untuk baris yang baru ditambah).
   // Menyimpan setelah baris dihapus benar-benar menghapus pendaftaran kelas itu.
@@ -723,6 +736,7 @@ function studentForm(id) {
     const btn = e.target.closest('[data-delrow]');
     if (!btn) return;
     btn.closest('.row').remove();
+    syncRegFee();
     if (!document.querySelectorAll('#enrBox .row').length) {
       $('#enrBox').innerHTML = '<p class="muted" id="enrEmptyNote">Semua baris kelas dihapus — menyimpan akan menghapus semua pendaftaran kelas murid ini.</p>';
     }
@@ -738,6 +752,7 @@ function studentForm(id) {
       <div style="flex:0"><label>&nbsp;</label><button type="button" class="btn danger small" data-delrow="1">Hapus baris</button></div></div>`;
     $('#enrBox').appendChild(d);
     bindClass(d.querySelector('.row'));
+    syncRegFee();
   };
   $('#sfCancel').onclick = () => closeModal();
   const regFeeCheck = $('#sfRegFee');
@@ -2331,7 +2346,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo-dokumen.svg?v=21',
+    logo: school.logoDokumen || 'logo-dokumen.svg?v=22',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2662,7 +2677,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo-dokumen.svg?v=21',
+    logo: d.logo || 'logo-dokumen.svg?v=22',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -4144,7 +4159,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews(isWeb ? 'logo-web.svg?v=21' : 'logo-dokumen.svg?v=21');
+      setPreviews(isWeb ? 'logo-web.svg?v=22' : 'logo-dokumen.svg?v=22');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo SMC navy bawaan.');
     };
@@ -4331,7 +4346,7 @@ async function renderPengTabTarif(body) {
       <div style="margin-top:12px"><button class="btn" id="discEditBtn">Ubah Diskon</button></div>
     </div>
     <div class="card"><h3>Biaya Administrasi Pendaftaran</h3>
-      <p class="muted">Dikenakan sekali saat Tambah Murid manual (bukan impor). Tercatat otomatis sebagai pemasukan kategori Pendaftaran di Keuangan dan Laporan Bulanan — bukan pembayaran SPP, tanpa kwitansi SMC-BYR, dan tidak memengaruhi tagihan maupun gaji. Nilai 0 = tidak ada biaya (kotak centang di form tambah murid disembunyikan).</p>
+      <p class="muted">Dikenakan saat Tambah Murid manual (bukan impor), dihitung per registrasi: jumlah frekuensi semua kelas yang diambil x biaya ini (1 kelas seminggu 2 kali = 2x, dua kelas masing-masing seminggu 1 kali = 2x, tanpa kelas = 1x). Tercatat otomatis sebagai pemasukan kategori Pendaftaran di Keuangan dan Laporan Bulanan — bukan pembayaran SPP, tanpa kwitansi SMC-BYR, dan tidak memengaruhi tagihan maupun gaji. Nilai 0 = tidak ada biaya (kotak centang di form tambah murid disembunyikan).</p>
       <div class="kv"><span>Biaya saat ini</span><b>${rp(Number(st.biayaPendaftaran ?? 100000) || 0)}</b></div>
       <div class="row" style="margin-top:10px"><div><label style="margin-top:0">Biaya pendaftaran (Rp)</label><input type="number" id="regFeeVal" min="0" step="1" value="${Number(st.biayaPendaftaran ?? 100000) || 0}"></div>
       <div style="flex:0"><label>&nbsp;</label><button class="btn" id="regFeeSave">Simpan</button></div></div>

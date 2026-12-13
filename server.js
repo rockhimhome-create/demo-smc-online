@@ -1979,16 +1979,20 @@ function syncOwnerLink(teacherId, wantOwner) {
     // kwitansi dan tanpa menaikkan counters.payment. Masuk total Keuangan
     // lewat monthFlows (semua payments ber-period bulan itu), tapi class
     // kosong sehingga ledgerFor/billingForMonth/penggajian mengabaikannya.
+    // Pengali = jumlah frekuensi semua kelas (total registrasi): 1 kelas
+    // seminggu 2 kali = 2x, dua kelas masing-masing 1 kali = 2x, dst.
+    // Murid tanpa kelas tetap 1x.
     let regFee = null;
     if (body.chargeRegFee === true) {
       const fee = (db.settings.biayaPendaftaran ?? 100000);
       if (Number(fee) > 0) {
         const method = ['tunai', 'transfer', 'qris', 'lainnya'].includes(body.regFeeMethod) ? body.regFeeMethod : 'tunai';
+        const regCount = Math.max(1, st.enrollments.reduce((a, e) => a + freqOf(e), 0));
         regFee = {
           id: newId(), kind: 'pendaftaran', studentId: st.id, class: '', teacherId: null,
-          amount: Math.round(Number(fee)), method,
+          amount: Math.round(Number(fee)) * regCount, regCount, method,
           date: TODAY(), period: MONTH_NOW(),
-          description: 'Biaya administrasi pendaftaran — ' + name,
+          description: 'Biaya administrasi pendaftaran — ' + name + (regCount > 1 ? ` (${regCount}× registrasi)` : ''),
           note: '', receipt: null, groupCode: null, pairId: null,
           viaTeacherId: null, viaDestination: null, viaTeacherShare: 0, viaSchoolShare: 0,
           proof: null,
