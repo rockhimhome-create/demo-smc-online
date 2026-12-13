@@ -770,6 +770,17 @@ function lookupTariff(cls, type, teacherId) {
 function freqOf(enr) {
   return enr && Number(enr.freq) === 2 ? 2 : 1;
 }
+// Batas template mingguan per murid+kelas = frekuensinya (seminggu 2 kali
+// boleh 2 template, mis. Senin + Rabu). Mengembalikan pesan kesalahan bila
+// template baru akan melebihi frekuensi, atau null bila masih boleh.
+// extraCount = baris sekelas yang sudah lolos validasi dalam batch yang sama;
+// excludeId = template yang sedang diubah (tidak dihitung).
+function templateFreqError(st, enr, extraCount, excludeId) {
+  const freq = freqOf(enr);
+  const count = db.templates.filter(t => t.studentId === st.id && t.class === enr.class && t.id !== excludeId).length + (extraCount || 0);
+  if (count < freq) return null;
+  return `${st.name} frekuensinya seminggu ${freq} kali untuk kelas ${enr.class} dan sudah punya ${count} template mingguan. Hapus salah satu template dulu, atau ubah frekuensinya di data murid.`;
+}
 function tariffFor(enr) {
   return lookupTariff(enr.class, enr.type, enr.teacherId) * freqOf(enr);
 }
@@ -3037,6 +3048,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!/^\d{2}:\d{2}$/.test(body.time || '')) return send(res, 400, { ok: false, error: 'Jam tidak valid (HH:MM).' });
     const room = body.room || 'Ruangan A';
     if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
+    const freqErr = templateFreqError(st, enr, 0, null);
+    if (freqErr) return send(res, 400, { ok: false, error: freqErr });
     const conflict = findTemplateConflict({ day, time: body.time, sessions, room, teacherId: enr.teacherId, studentId: st.id });
     if (conflict) return send(res, 400, { ok: false, error: conflict.message });
     db.counters.template += 1;
@@ -3068,6 +3081,13 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!/^\d{2}:\d{2}$/.test(body.time || '')) return send(res, 400, { ok: false, error: 'Jam tidak valid (HH:MM).' });
     const room = body.room || 'Ruangan A';
     if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
+    // Batas frekuensi hanya dicek bila template dipindah ke murid/kelas lain;
+    // mengubah hari/jam template yang sama tetap boleh walau jumlah template
+    // sudah mencapai/melebihi frekuensi (mis. frekuensi baru saja diturunkan).
+    if (st.id !== t.studentId || enr.class !== t.class) {
+      const freqErr = templateFreqError(st, enr, 0, t.id);
+      if (freqErr) return send(res, 400, { ok: false, error: freqErr });
+    }
     const conflict = findTemplateConflict({ day, time: body.time, sessions, room, teacherId: enr.teacherId, studentId: st.id, excludeId: t.id });
     if (conflict) return send(res, 400, { ok: false, error: conflict.message });
     Object.assign(t, { day, studentId: st.id, class: enr.class, teacherId: enr.teacherId, time: body.time, sessions, room });
@@ -3093,6 +3113,8 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (!/^\d{2}:\d{2}$/.test(r.time || '')) return send(res, 400, { ok: false, error: `${label}: Jam tidak valid (HH:MM).` });
       const room = r.room || 'Ruangan A';
       if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: `${label}: Ruangan tidak dikenal.` });
+      const freqErr = templateFreqError(st, enr, checked.filter(c => c.class === enr.class).length, null);
+      if (freqErr) return send(res, 400, { ok: false, error: `${label}: ${freqErr}` });
       const cand = { day, time: r.time, sessions, room, teacherId: enr.teacherId, studentId: st.id };
       const conflict = findTemplateConflict(cand) || conflictWithList(cand, checked);
       if (conflict) return send(res, 400, { ok: false, error: `${label}: ${conflict.message}` });
@@ -3144,16 +3166,35 @@ function syncOwnerLink(teacherId, wantOwner) {
   }
   // Kesiapan jadwal per murid aktif: sudah punya jadwal atau belum, dan
   // status bayar bulan itu (lunas bila semua tagihan kelasnya lunas).
+  // Per kelas juga dikirim freq + templateCount (jumlah template mingguan
+  // kelas itu) + weekCount (jumlah jadwal nyata kelas itu dalam minggu
+  // Senin–Minggu yang memuat ?date=, template yang terbentuk + slot manual),
+  // supaya pemilih murid di form template/jadwal harian tetap menampilkan
+  // murid seminggu 2 kali sampai jadwalnya mencapai frekuensinya.
   if (p === '/api/schedule/readiness' && req.method === 'GET') {
     const month = url.searchParams.get('month') || MONTH_NOW();
+    const dateParam = url.searchParams.get('date');
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(dateParam || '') ? dateParam : TODAY();
+    const base = new Date(baseDate + 'T00:00:00');
+    const monday = new Date(base);
+    monday.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+    const weekSlots = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      weekSlots.push(...slotsOnDate(ds));
+    }
     const bills = billingForMonth(month);
     const students = db.students.filter(s => s.active).map(st => {
       const classes = st.enrollments.map(enr => {
         const bill = bills.find(b => b.studentId === st.id && b.class === enr.class);
         return {
-          class: enr.class, type: enr.type,
+          class: enr.class, type: enr.type, freq: freqOf(enr),
           teacherId: enr.teacherId,
           teacherName: (db.teachers.find(t => t.id === enr.teacherId) || {}).name || '',
+          templateCount: db.templates.filter(t => t.studentId === st.id && t.class === enr.class).length,
+          weekCount: weekSlots.filter(s => s.studentId === st.id && s.class === enr.class).length,
           hasSchedule: db.templates.some(t => t.studentId === st.id && t.class === enr.class) || db.manualSlots.some(s => s.studentId === st.id && s.class === enr.class),
           paid: bill ? bill.status === 'lunas' : null,
         };

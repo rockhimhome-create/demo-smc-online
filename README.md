@@ -586,3 +586,22 @@ bayar dobel untuk bulan itu; demo saja (aset `?v=20`).
   baris. Format lama 25/24/23/22/16 kolom tetap bisa diimpor.
   Sheet Petunjuk diperbarui. Rincian slip gaji Excel menambah kolom
   Frekuensi.
+
+### Perbaikan pemilih jadwal murid frekuensi 2 (2026-12-13 sore, aset `?v=21`)
+
+Bug laporan Oim: setelah template Senin dibuat, nama murid seminggu
+2 kali hilang dari pemilih Tambah Template sehingga template Rabu
+tidak bisa dibuat. Pemilih murid form jadwal kini menghitung per
+kelas: form template menampilkan murid selama jumlah template
+mingguan kelas itu di bawah frekuensinya (dengan keterangan
+"sudah 1 dari 2 jadwal"), form jadwal harian selama jadwal minggu
+berjalan (Senin–Minggu, template terbentuk + slot manual) di bawah
+frekuensinya; mode multi-kelas mengikuti hitungan yang sama.
+Server menolak template mingguan yang melebihi frekuensi (tambah,
+batch, dan ubah yang memindah murid/kelas) dengan pesan jelas;
+mengubah hari/jam template sendiri tetap boleh. Jadwal harian
+satu kali tidak dibatasi server (pertemuan pengganti tetap bisa
+dibuat). Audit area lain (kuota/sisa pertemuan, Laporan Bulanan,
+Beranda, teks Tagih via WhatsApp, Broadcast, Bayar Lewat Guru,
+Home Privat frekuensi 2, kewajiban pengganti tanggal merah per
+hari, Pindah Jadwal) terverifikasi sudah mengikuti frekuensi.

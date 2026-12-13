@@ -200,13 +200,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=20';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=20';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=21';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=21';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=20'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=21'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -220,7 +220,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=20';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=21';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -940,51 +940,78 @@ const syncClassTeacher = (studentSel, classSel, teacherSel) => {
   classSel.onchange = syncTeacher;
   syncTeacher();
 };
-// ---------- Pemilih murid jadwal: hanya yang belum punya jadwal per kelas ----------
-// Sumber: /api/schedule/readiness — tiap murid membawa classes[] dengan
-// hasSchedule per kelas (template mingguan ATAU slot manual). S._schedByClass
-// memetakan kelas -> Set id murid yang sudah punya jadwal untuk kelas itu,
-// jadi murid yang sudah punya jadwal Piano tapi belum Gitar tetap muncul
-// saat kelas Gitar dipilih. Tidak ada perubahan server.
+// ---------- Pemilih murid jadwal: yang jadwalnya belum penuh per kelas ----------
+// Sumber: /api/schedule/readiness — tiap murid membawa classes[] dengan freq,
+// templateCount (template mingguan kelas itu) dan weekCount (jadwal nyata
+// kelas itu minggu berjalan). S._schedCount memetakan kelas -> id murid ->
+// {tpl, week, freq}. Murid tetap tampil selama hitungannya di bawah
+// frekuensinya: form template memakai tpl (seminggu 2 kali tampil sampai
+// punya 2 template, mis. Senin + Rabu), form jadwal harian memakai week.
+// Murid seminggu 1 kali berperilaku seperti sebelumnya.
 function rebuildSchedByClass(ready) {
   const map = {};
   if (ready && ready.ok) ready.students.forEach(r => {
     (r.classes || []).forEach(c => {
-      if (c.hasSchedule) (map[c.class] = map[c.class] || new Set()).add(r.studentId);
+      (map[c.class] = map[c.class] || {})[r.studentId] = {
+        tpl: c.templateCount || 0,
+        week: c.weekCount || 0,
+        freq: Number(c.freq) === 2 ? 2 : 1,
+      };
     });
   });
-  S._schedByClass = map;
+  S._schedCount = map;
 }
 async function ensureSchedMap() {
-  if (S._schedByClass) return;
-  const r = await api(`/api/schedule/readiness?month=${S.month}`);
+  if (S._schedCount) return;
+  const r = await api(`/api/schedule/readiness?month=${S.month}&date=${S.date}`);
   rebuildSchedByClass(r);
 }
+// Hitungan jadwal murid untuk satu kelas pada mode tertentu.
+function schedCountOf(studentId, cls, mode) {
+  const info = ((S._schedCount || {})[cls] || {})[studentId];
+  if (!info) return { count: 0, freq: 1 };
+  return { count: mode === 'daily' ? info.week : info.tpl, freq: info.freq };
+}
 // Murid yang boleh dipilih untuk satu kelas: aktif, terdaftar di kelas itu,
-// dan belum punya jadwal untuk kelas itu. cls null = murid yang masih punya
-// minimal satu kelas tanpa jadwal (pemilih mode multi-kelas). keepId selalu
-// disertakan (form Ubah: murid yang sedang dijadwalkan).
-function schedulableStudents(cls, keepId) {
-  const map = S._schedByClass || {};
-  const has = (sid, c) => (map[c] || new Set()).has(sid);
+// dan jadwal kelas itu belum mencapai frekuensinya. cls null = murid yang
+// masih punya minimal satu kelas yang belum penuh (pemilih mode multi-kelas).
+// keepId selalu disertakan (form Ubah: murid yang sedang dijadwalkan).
+function schedulableStudents(cls, keepId, mode) {
   return S.students.filter(s => {
     if (!s.active) return false;
-    if (cls) return s.enrollments.some(e => e.class === cls && (!has(s.id, e.class) || s.id === keepId));
-    return s.enrollments.some(e => !has(s.id, e.class));
+    if (cls) return s.enrollments.some(e => {
+      if (e.class !== cls) return false;
+      const { count, freq } = schedCountOf(s.id, e.class, mode);
+      return count < freq || s.id === keepId;
+    });
+    return s.enrollments.some(e => {
+      const { count, freq } = schedCountOf(s.id, e.class, mode);
+      return count < freq;
+    });
   });
 }
-function unscheduledEnrollments(studentId) {
+function unscheduledEnrollments(studentId, mode) {
   const st = S.students.find(s => s.id === studentId);
   if (!st) return [];
-  const map = S._schedByClass || {};
-  return st.enrollments.filter(e => !(map[e.class] || new Set()).has(st.id));
+  return st.enrollments.filter(e => {
+    const { count, freq } = schedCountOf(st.id, e.class, mode);
+    return count < freq;
+  });
 }
 // Isi ulang <select> murid dari schedulableStudents(), lalu terapkan lagi
 // pencarian yang sedang diketik di atas daftar baru. Pilihan lama
-// dipertahankan bila masih tampil; bila tidak, pilih hasil pertama.
-function refreshScheduleStudentList(selectEl, inputEl, cls, keepId, noteEl) {
-  const list = schedulableStudents(cls, keepId);
-  selectEl._allOptions = list.map(s => ({ value: s.id, text: studentOptLabel(s) }));
+// dipertahankan bila masih tampil; bila tidak, pilih hasil pertama. Murid
+// yang sudah punya sebagian jadwal (mis. 1 dari 2) diberi keterangan kecil.
+function refreshScheduleStudentList(selectEl, inputEl, cls, keepId, noteEl, mode) {
+  const list = schedulableStudents(cls, keepId, mode);
+  selectEl._allOptions = list.map(s => {
+    let text = studentOptLabel(s);
+    if (cls) {
+      const { count, freq } = schedCountOf(s.id, cls, mode);
+      if (count > 0 && count < freq) text += ` · sudah ${count} dari ${freq} jadwal`;
+    }
+    return { value: s.id, text };
+  });
   if (inputEl) applyScheduleStudentSearch(inputEl, selectEl, true);
   else selectEl.innerHTML = selectEl._allOptions.map(o => `<option value="${esc(o.value)}">${esc(o.text)}</option>`).join('');
   if (noteEl) noteEl.textContent = list.length ? '' : (cls ? `Semua murid kelas ${cls} sudah punya jadwal.` : 'Semua murid aktif sudah punya jadwal untuk semua kelasnya.');
@@ -1175,12 +1202,12 @@ async function renderJadwalHarian() {
   // ---- Buat Jadwal Harian (popup, satu kelas / semua kelas) ----
   const openCreateSlotForm = async () => {
     if (!ready || !ready.ok) {
-      ready = await api(`/api/schedule/readiness?month=${S.date.slice(0, 7)}`);
+      ready = await api(`/api/schedule/readiness?month=${S.date.slice(0, 7)}&date=${S.date}`);
       if (ready && ready.ok) ready.students.forEach(r => { readyById[r.studentId] = r; });
     }
     rebuildSchedByClass(ready);
     openModal(`<h3>Buat Jadwal Harian</h3>
-      <p class="muted">Jadwal satu kali (bukan template mingguan). Pilih kelas dulu — daftar murid hanya menampilkan murid yang belum punya jadwal untuk kelas itu. Guru terisi otomatis dari pendaftaran murid itu.</p>
+      <p class="muted">Jadwal satu kali (bukan template mingguan). Pilih kelas dulu — daftar murid hanya menampilkan murid yang jadwal minggu itu belum penuh untuk kelas itu (murid seminggu 2 kali tetap tampil sampai punya 2 jadwal dalam seminggu). Guru terisi otomatis dari pendaftaran murid itu.</p>
       <div id="readyBox" style="margin-top:10px"></div>
       <div class="row">
         <div><label>Tanggal</label><input type="date" id="manDate" value="${S.date}"></div>
@@ -1208,7 +1235,7 @@ async function renderJadwalHarian() {
     // aktif yang terdaftar di kelas itu dan belum punya jadwal untuk kelas itu.
     bindScheduleStudentSearch($('#manStudentQ'), manStudent, () => { syncTeacherFor(manStudent, manClass, manTeacher); syncPayNote(); if ($('#manMultiCheck').checked) renderManMulti(); });
     const refreshManStudents = () => {
-      refreshScheduleStudentList(manStudent, $('#manStudentQ'), $('#manMultiCheck').checked ? null : manClass.value, null, $('#manStudentNote'));
+      refreshScheduleStudentList(manStudent, $('#manStudentQ'), $('#manMultiCheck').checked ? null : manClass.value, null, $('#manStudentNote'), 'daily');
       syncTeacherFor(manStudent, manClass, manTeacher);
       syncPayNote();
     };
@@ -1225,24 +1252,25 @@ async function renderJadwalHarian() {
       const box = $('#readyBox');
       if (!box) return;
       if (!ready || !ready.ok) { box.innerHTML = ''; return; }
-      const nos = ready.students.filter(r => !r.hasSchedule);
+      const nos = ready.students.filter(r => (r.classes || []).some(c => (c.templateCount || 0) < (Number(c.freq) === 2 ? 2 : 1)));
       box.innerHTML = nos.length
-        ? `<p class="muted">Murid yang belum punya jadwal (${nos.length}):</p>` + nos.map(r => `<span class="chip">${esc(r.name)} (${r.nim}) ${r.paid === true ? '<span class="badge">Sudah Bayar</span>' : r.paid === false ? '<span class="badge amber">Belum Bayar</span>' : ''}</span>`).join('')
-        : `<p class="muted">Semua murid aktif sudah punya jadwal.</p>`;
+        ? `<p class="muted">Murid yang template mingguannya belum lengkap (${nos.length}):</p>` + nos.map(r => `<span class="chip">${esc(r.name)} (${r.nim}) ${r.paid === true ? '<span class="badge">Sudah Bayar</span>' : r.paid === false ? '<span class="badge amber">Belum Bayar</span>' : ''}</span>`).join('')
+        : `<p class="muted">Semua murid aktif template mingguannya sudah lengkap.</p>`;
     };
     renderReadyBox();
     const renderManMulti = () => {
       const st = S.students.find(s => s.id === manStudent.value);
       const box = $('#manMultiRows');
       if (!st) { box.innerHTML = ''; return; }
-      // Hanya kelas yang belum punya jadwal — kelas yang sudah terjadwal
-      // tidak dibuatkan baris (server pun menolaknya bila dipaksakan).
-      const enrs = unscheduledEnrollments(st.id);
-      if (!enrs.length) { box.innerHTML = '<p class="muted">Murid ini sudah punya jadwal untuk semua kelasnya.</p>'; return; }
+      // Hanya kelas yang jadwal minggu itu belum penuh — kelas yang sudah
+      // penuh tidak dibuatkan baris.
+      const enrs = unscheduledEnrollments(st.id, 'daily');
+      if (!enrs.length) { box.innerHTML = '<p class="muted">Murid ini jadwal minggu itu sudah penuh untuk semua kelasnya.</p>'; return; }
       box.innerHTML = enrs.map(e => {
         const t = S.teachers.find(x => x.id === e.teacherId);
+        const { count, freq } = schedCountOf(st.id, e.class, 'daily');
         return `<div class="card" style="background:#f8fafc;margin-top:8px;padding:12px">
-          <b>${e.class}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})</span>
+          <b>${e.class}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})${count > 0 ? ` · sudah ${count} dari ${freq} jadwal minggu ini` : ''}</span>
           <div class="row">
             <div><label>Jam</label>${timeInput(`data-mtime="${e.class}"`, '15:00')}</div>
             <div><label>Sesi (45 menit)</label><select data-msessions="${e.class}"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
@@ -1260,6 +1288,16 @@ async function renderJadwalHarian() {
       });
     };
     refreshManStudents();
+    // Ganti tanggal = ganti minggu acuan hitungan jadwal: muat ulang kesiapan.
+    $('#manDate').onchange = async () => {
+      const d = $('#manDate').value;
+      if (!d) return;
+      ready = await api(`/api/schedule/readiness?month=${d.slice(0, 7)}&date=${d}`);
+      if (ready && ready.ok) { ready.students.forEach(r => { readyById[r.studentId] = r; }); rebuildSchedByClass(ready); }
+      renderReadyBox();
+      refreshManStudents();
+      if ($('#manMultiCheck').checked) renderManMulti();
+    };
     const syncManEnd = () => { $('#manEnd').value = fmtTime(endTimeOf($('#manTime').value, $('#manSessions').value)); };
     $('#manTime').onchange = syncManEnd;
     $('#manSessions').onchange = syncManEnd;
@@ -1300,7 +1338,7 @@ async function renderJadwalHarian() {
     };
   };
   const loadAll = async () => {
-    [JD, ready] = await Promise.all([api(`/api/jadwal-data?date=${S.date}`), api(`/api/schedule/readiness?month=${S.date.slice(0, 7)}`)]);
+    [JD, ready] = await Promise.all([api(`/api/jadwal-data?date=${S.date}`), api(`/api/schedule/readiness?month=${S.date.slice(0, 7)}&date=${S.date}`)]);
     if (ready && ready.ok) ready.students.forEach(r => { readyById[r.studentId] = r; });
     rebuildSchedByClass(ready);
     if (JD.ok) loadSch();
@@ -1342,7 +1380,7 @@ async function renderJadwalTemplate() {
     });
   };
   const reloadTpl = async () => {
-    const [jd, r] = await Promise.all([api(`/api/jadwal-data?date=${S.date}`), api(`/api/schedule/readiness?month=${S.month}`)]);
+    const [jd, r] = await Promise.all([api(`/api/jadwal-data?date=${S.date}`), api(`/api/schedule/readiness?month=${S.month}&date=${S.date}`)]);
     rebuildSchedByClass(r);
     JD = jd;
     if (JD.ok) loadTpl();
@@ -1352,7 +1390,7 @@ async function renderJadwalTemplate() {
   const openTplEditForm = async (t) => {
     await ensureSchedMap();
     openModal(`<h3>Ubah Template — ${esc(t.studentName)} · ${t.class}</h3>
-      <p class="muted">Daftar murid hanya menampilkan murid yang belum punya jadwal untuk kelas yang dipilih — kecuali murid yang sedang dijadwalkan di template ini, yang tetap tampil dan terpilih.</p>
+      <p class="muted">Daftar murid hanya menampilkan murid yang template mingguannya belum penuh untuk kelas yang dipilih (murid seminggu 2 kali tampil sampai punya 2 template) — kecuali murid yang sedang dijadwalkan di template ini, yang tetap tampil dan terpilih.</p>
       <div class="row">
         <div><label>Hari</label><select id="edDay">${DAYS.map((d, i) => `<option value="${i}" ${t.day === i ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
         <div><label>Murid</label><input id="edStudentQ" placeholder="Cari nama / NIM murid…"><select id="edStudent" style="margin-top:6px"></select><div id="edStudentNote" class="muted" style="margin-top:4px"></div></div>
@@ -1375,14 +1413,14 @@ async function renderJadwalTemplate() {
       syncEdTeacher();
     };
     const refreshEdStudents = () => {
-      refreshScheduleStudentList(edStudent, $('#edStudentQ'), edClass.value, t.studentId, $('#edStudentNote'));
+      refreshScheduleStudentList(edStudent, $('#edStudentQ'), edClass.value, t.studentId, $('#edStudentNote'), 'template');
       syncEdTeacher();
     };
     bindScheduleStudentSearch($('#edStudentQ'), edStudent, () => { rebuildEdClass(); refreshEdStudents(); });
     // Isi awal: kelas template ini, dan murid template ini tetap tampil/terpilih.
     const st0 = S.students.find(s => s.id === t.studentId);
     edClass.innerHTML = st0 ? st0.enrollments.map(e => `<option value="${e.class}" ${e.class === t.class ? 'selected' : ''}>${e.class} · ${TYPES[e.type]}</option>`).join('') : '';
-    refreshScheduleStudentList(edStudent, $('#edStudentQ'), t.class, t.studentId, $('#edStudentNote'));
+    refreshScheduleStudentList(edStudent, $('#edStudentQ'), t.class, t.studentId, $('#edStudentNote'), 'template');
     edStudent.value = t.studentId;
     edStudent._lastValid = t.studentId;
     syncEdTeacher();
@@ -1405,7 +1443,7 @@ async function renderJadwalTemplate() {
   const openTplCreateForm = async () => {
     await ensureSchedMap();
     openModal(`<h3>Tambah Template</h3>
-      <p class="muted">Pilih kelas dulu — daftar murid hanya menampilkan murid yang belum punya jadwal untuk kelas itu. Guru terisi otomatis dari pendaftaran murid itu.</p>
+      <p class="muted">Pilih kelas dulu — daftar murid hanya menampilkan murid yang template mingguannya belum penuh untuk kelas itu (murid seminggu 2 kali tetap tampil sampai punya 2 template, mis. Senin + Rabu). Guru terisi otomatis dari pendaftaran murid itu.</p>
       <div style="margin-top:12px"><label class="muted" style="margin:0"><input type="checkbox" id="tplMultiCheck" style="width:auto"> Buat template untuk semua kelas sekaligus</label></div>
       <div id="tplSingle">
         <div class="row">
@@ -1428,7 +1466,7 @@ async function renderJadwalTemplate() {
     const tplStudent = $('#tplStudent'), tplClass = $('#tplClass'), tplTeacher = $('#tplTeacher');
     bindScheduleStudentSearch($('#tplStudentQ'), tplStudent, () => { syncTeacherFor(tplStudent, tplClass, tplTeacher); if ($('#tplMultiCheck').checked) renderTplMulti(); });
     const refreshTplStudents = () => {
-      refreshScheduleStudentList(tplStudent, $('#tplStudentQ'), $('#tplMultiCheck').checked ? null : tplClass.value, null, $('#tplStudentNote'));
+      refreshScheduleStudentList(tplStudent, $('#tplStudentQ'), $('#tplMultiCheck').checked ? null : tplClass.value, null, $('#tplStudentNote'), 'template');
       syncTeacherFor(tplStudent, tplClass, tplTeacher);
     };
     tplClass.onchange = refreshTplStudents;
@@ -1436,13 +1474,14 @@ async function renderJadwalTemplate() {
       const st = S.students.find(s => s.id === tplStudent.value);
       const box = $('#tplMultiRows');
       if (!st) { box.innerHTML = ''; return; }
-      // Hanya kelas yang belum punya jadwal.
-      const enrs = unscheduledEnrollments(st.id);
-      if (!enrs.length) { box.innerHTML = '<p class="muted">Murid ini sudah punya jadwal untuk semua kelasnya.</p>'; return; }
+      // Hanya kelas yang template mingguannya belum penuh.
+      const enrs = unscheduledEnrollments(st.id, 'template');
+      if (!enrs.length) { box.innerHTML = '<p class="muted">Murid ini template mingguannya sudah penuh untuk semua kelasnya.</p>'; return; }
       box.innerHTML = enrs.map(e => {
         const t = S.teachers.find(x => x.id === e.teacherId);
+        const { count, freq } = schedCountOf(st.id, e.class, 'template');
         return `<div class="card" style="background:#f8fafc;margin-top:8px;padding:12px">
-          <b>${e.class}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})</span>
+          <b>${e.class}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})${count > 0 ? ` · sudah ${count} dari ${freq} template` : ''}</span>
           <div class="row">
             <div><label>Hari</label><select data-tday="${e.class}">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select></div>
             <div><label>Jam</label>${timeInput(`data-ttime="${e.class}"`, '15:00')}</div>
@@ -2292,7 +2331,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo-dokumen.svg?v=20',
+    logo: school.logoDokumen || 'logo-dokumen.svg?v=21',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2623,7 +2662,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo-dokumen.svg?v=20',
+    logo: d.logo || 'logo-dokumen.svg?v=21',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -4105,7 +4144,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews(isWeb ? 'logo-web.svg?v=20' : 'logo-dokumen.svg?v=20');
+      setPreviews(isWeb ? 'logo-web.svg?v=21' : 'logo-dokumen.svg?v=21');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo SMC navy bawaan.');
     };
