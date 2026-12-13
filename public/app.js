@@ -200,13 +200,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=22';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=22';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=23';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=23';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=22'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=23'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -220,7 +220,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=22';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=23';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -251,6 +251,7 @@ async function showApp() {
     S.tariffList = bs.tariffList || [];
     S.events = bs.events || [];
     S._dash = bs.dashboard;
+    S._dashFromBoot = true; // hanya untuk render Beranda pertama
   } else {
     await loadRefs();
   }
@@ -413,10 +414,14 @@ async function renderBeranda() {
   const icUp = ic('<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>');
   m.innerHTML = `<div class="lv-head"><h2>${greet}, Admin</h2><p class="muted">${dateLine} · Ringkasan ${monthLabel(S.month)} — data contoh (fiktif).</p></div>
     <div id="dash"><div class="skel">Memuat ringkasan…</div><div class="skel"></div><div class="skel"></div></div>`;
-  // Pakai data bootstrap bila bulannya sama (tanpa permintaan tambahan).
-  // Jadwal hari ini diambil dari data jadwal yang sudah ada (tampilan saja).
+  // Data bootstrap hanya dipakai untuk render pertama setelah masuk.
+  // Kunjungan Beranda berikutnya selalu ambil segar dari server, supaya
+  // angka (Murid Aktif, pemasukan, saldo, tunggakan, gaji) ikut berubah
+  // setelah tambah murid / catat pembayaran tanpa harus muat ulang halaman.
+  const useBootDash = S._dash && S._dashFromBoot && S._dash.month === S.month;
+  S._dashFromBoot = false;
   const [j, sched] = await Promise.all([
-    (S._dash && S._dash.month === S.month) ? Promise.resolve({ ok: true, ...S._dash }) : api(`/api/dashboard?month=${S.month}`),
+    useBootDash ? Promise.resolve({ ok: true, ...S._dash }) : api(`/api/dashboard?month=${S.month}`),
     api(`/api/schedule?date=${todayStr()}`).catch(() => ({ ok: false })),
   ]);
   if (!j.ok) { $('#dash').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
@@ -639,6 +644,9 @@ async function renderMurid() {
     }
     const j = await api(`/api/students?q=${encodeURIComponent($('#mq').value)}&class=${encodeURIComponent($('#mclass').value)}`);
     if (!j.ok) return;
+    // Tanpa saringan, daftar ini adalah semua murid: segarkan salinan lokal
+    // + hitungan tab supaya tidak basi (mis. murid baru dari sesi lain).
+    if (!$('#mq').value && !$('#mclass').value) { S.students = j.students; updateMuridTabLabels(); }
     // Tunggakan bulan berjalan (sekali per tampilan halaman) untuk badge murid.
     if (!billArrears) {
       billArrears = {};
@@ -971,21 +979,24 @@ function rebuildSchedByClass(ready) {
         tpl: c.templateCount || 0,
         week: c.weekCount || 0,
         freq: Number(c.freq) === 2 ? 2 : 1,
+        paid: c.paid,
       };
     });
   });
   S._schedCount = map;
 }
 async function ensureSchedMap() {
-  if (S._schedCount) return;
+  // Selalu ambil segar saat form jadwal dibuka: murid yang baru didaftarkan
+  // atau template yang baru dibuat/dihapus harus langsung tercermin,
+  // tidak menunggu muat ulang halaman.
   const r = await api(`/api/schedule/readiness?month=${S.month}&date=${S.date}`);
   rebuildSchedByClass(r);
 }
 // Hitungan jadwal murid untuk satu kelas pada mode tertentu.
 function schedCountOf(studentId, cls, mode) {
   const info = ((S._schedCount || {})[cls] || {})[studentId];
-  if (!info) return { count: 0, freq: 1 };
-  return { count: mode === 'daily' ? info.week : info.tpl, freq: info.freq };
+  if (!info) return { count: 0, freq: 1, paid: null };
+  return { count: mode === 'daily' ? info.week : info.tpl, freq: info.freq, paid: info.paid };
 }
 // Murid yang boleh dipilih untuk satu kelas: aktif, terdaftar di kelas itu,
 // dan jadwal kelas itu belum mencapai frekuensinya. cls null = murid yang
@@ -1005,6 +1016,17 @@ function schedulableStudents(cls, keepId, mode) {
     });
   });
 }
+// Pencarian nama di form buat-jadwal yang tidak ketemu di kelas terpilih:
+// cari murid aktif yang namanya cocok dan masih punya kelas belum penuh di
+// kelas lain. Mengembalikan {student, class} atau null.
+function searchMissStudent(q, currentCls, mode) {
+  const hit = schedulableStudents(null, null, mode).find(s =>
+    studentOptLabel(s).toLowerCase().includes(q) &&
+    s.enrollments.some(e => e.class !== currentCls && schedCountOf(s.id, e.class, mode).count < schedCountOf(s.id, e.class, mode).freq));
+  if (!hit) return null;
+  const enr = hit.enrollments.find(e => e.class !== currentCls && schedCountOf(hit.id, e.class, mode).count < schedCountOf(hit.id, e.class, mode).freq);
+  return { student: hit, class: enr.class };
+}
 function unscheduledEnrollments(studentId, mode) {
   const st = S.students.find(s => s.id === studentId);
   if (!st) return [];
@@ -1022,14 +1044,19 @@ function refreshScheduleStudentList(selectEl, inputEl, cls, keepId, noteEl, mode
   selectEl._allOptions = list.map(s => {
     let text = studentOptLabel(s);
     if (cls) {
-      const { count, freq } = schedCountOf(s.id, cls, mode);
+      const { count, freq, paid } = schedCountOf(s.id, cls, mode);
       if (count > 0 && count < freq) text += ` · sudah ${count} dari ${freq} jadwal`;
+      if (paid === false) text += ' · Belum bayar';
+    } else if (s.enrollments.some(e => schedCountOf(s.id, e.class, mode).paid === false)) {
+      text += ' · Belum bayar';
     }
     return { value: s.id, text };
   });
   if (inputEl) applyScheduleStudentSearch(inputEl, selectEl, true);
   else selectEl.innerHTML = selectEl._allOptions.map(o => `<option value="${esc(o.value)}">${esc(o.text)}</option>`).join('');
-  if (noteEl) noteEl.textContent = list.length ? '' : (cls ? `Semua murid kelas ${cls} sudah punya jadwal.` : 'Semua murid aktif sudah punya jadwal untuk semua kelasnya.');
+  if (noteEl) noteEl.textContent = list.length
+    ? (cls ? `Menampilkan ${list.length} murid kelas ${cls} yang jadwalnya belum penuh. Nama yang dicari tidak ada? Periksa pilihan Kelas di atas — murid kelas lain tidak tampil di sini, atau ketik namanya di kolom cari dan kelasnya berpindah otomatis.` : '')
+    : (cls ? `Semua murid kelas ${cls} sudah punya jadwal. Nama yang dicari tidak ada? Periksa pilihan Kelas di atas, atau ketik namanya di kolom cari.` : 'Semua murid aktif sudah punya jadwal untuk semua kelasnya.');
   return list;
 }
 // Pencarian di pemilih murid jadwal: menyaring _allOptions (daftar yang sudah
@@ -1040,6 +1067,10 @@ function applyScheduleStudentSearch(inputEl, selectEl, silent) {
   const all = selectEl._allOptions || [...selectEl.options].map(o => ({ value: o.value, text: o.textContent }));
   const q = (inputEl.value || '').trim().toLowerCase();
   const filtered = all.filter(o => !q || o.text.toLowerCase().includes(q));
+  // Nama tidak ketemu di kelas yang sedang dipilih tapi ada di kelas lain:
+  // form buat-jadwal memasang _onSearchMiss untuk memindahkan pilihan Kelas
+  // otomatis ke kelas murid itu (kasus murid Drum saat form terbuka di Piano).
+  if (!filtered.length && q && !silent && selectEl._onSearchMiss && selectEl._onSearchMiss(q)) return;
   selectEl.innerHTML = filtered.map(o => `<option value="${esc(o.value)}">${esc(o.text)}</option>`).join('');
   if (!filtered.length) return;
   const lastValid = selectEl._lastValid;
@@ -1048,9 +1079,10 @@ function applyScheduleStudentSearch(inputEl, selectEl, silent) {
   selectEl._lastValid = target;
   if (!silent && target !== lastValid) selectEl.dispatchEvent(new Event('change', { bubbles: true }));
 }
-function bindScheduleStudentSearch(inputEl, selectEl, onStudentChange) {
+function bindScheduleStudentSearch(inputEl, selectEl, onStudentChange, onSearchMiss) {
   if (!inputEl || !selectEl) return;
   selectEl._lastValid = selectEl.value;
+  selectEl._onSearchMiss = onSearchMiss || null;
   selectEl.addEventListener('change', () => {
     selectEl._lastValid = selectEl.value;
     if (onStudentChange) onStudentChange();
@@ -1248,7 +1280,20 @@ async function renderJadwalHarian() {
     const manStudent = $('#manStudent'), manClass = $('#manClass'), manTeacher = $('#manTeacher');
     // Pemilih murid tersaring per kelas (lihat helper di atas): hanya murid
     // aktif yang terdaftar di kelas itu dan belum punya jadwal untuk kelas itu.
-    bindScheduleStudentSearch($('#manStudentQ'), manStudent, () => { syncTeacherFor(manStudent, manClass, manTeacher); syncPayNote(); if ($('#manMultiCheck').checked) renderManMulti(); });
+    bindScheduleStudentSearch($('#manStudentQ'), manStudent,
+      () => { syncTeacherFor(manStudent, manClass, manTeacher); syncPayNote(); if ($('#manMultiCheck').checked) renderManMulti(); },
+      q => {
+        if ($('#manMultiCheck').checked) return false;
+        const hit = searchMissStudent(q, manClass.value, 'daily');
+        if (!hit) return false;
+        manClass.value = hit.class;
+        refreshManStudents();
+        manStudent.value = hit.student.id;
+        manStudent._lastValid = hit.student.id;
+        syncTeacherFor(manStudent, manClass, manTeacher);
+        syncPayNote();
+        return true;
+      });
     const refreshManStudents = () => {
       refreshScheduleStudentList(manStudent, $('#manStudentQ'), $('#manMultiCheck').checked ? null : manClass.value, null, $('#manStudentNote'), 'daily');
       syncTeacherFor(manStudent, manClass, manTeacher);
@@ -1479,11 +1524,23 @@ async function renderJadwalTemplate() {
       <div style="margin-top:12px" class="row"><button class="btn" id="tplSave">Simpan Template</button><button class="btn ghost" id="tplCancel">Batal</button></div>
       <div id="tplErr"></div>`, { wide: true });
     const tplStudent = $('#tplStudent'), tplClass = $('#tplClass'), tplTeacher = $('#tplTeacher');
-    bindScheduleStudentSearch($('#tplStudentQ'), tplStudent, () => { syncTeacherFor(tplStudent, tplClass, tplTeacher); if ($('#tplMultiCheck').checked) renderTplMulti(); });
     const refreshTplStudents = () => {
       refreshScheduleStudentList(tplStudent, $('#tplStudentQ'), $('#tplMultiCheck').checked ? null : tplClass.value, null, $('#tplStudentNote'), 'template');
       syncTeacherFor(tplStudent, tplClass, tplTeacher);
     };
+    bindScheduleStudentSearch($('#tplStudentQ'), tplStudent,
+      () => { syncTeacherFor(tplStudent, tplClass, tplTeacher); if ($('#tplMultiCheck').checked) renderTplMulti(); },
+      q => {
+        if ($('#tplMultiCheck').checked) return false;
+        const hit = searchMissStudent(q, tplClass.value, 'template');
+        if (!hit) return false;
+        tplClass.value = hit.class;
+        refreshTplStudents();
+        tplStudent.value = hit.student.id;
+        tplStudent._lastValid = hit.student.id;
+        syncTeacherFor(tplStudent, tplClass, tplTeacher);
+        return true;
+      });
     tplClass.onchange = refreshTplStudents;
     const renderTplMulti = () => {
       const st = S.students.find(s => s.id === tplStudent.value);
@@ -2346,7 +2403,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo-dokumen.svg?v=22',
+    logo: school.logoDokumen || 'logo-dokumen.svg?v=23',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2677,7 +2734,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo-dokumen.svg?v=22',
+    logo: d.logo || 'logo-dokumen.svg?v=23',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -4159,7 +4216,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews(isWeb ? 'logo-web.svg?v=22' : 'logo-dokumen.svg?v=22');
+      setPreviews(isWeb ? 'logo-web.svg?v=23' : 'logo-dokumen.svg?v=23');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo SMC navy bawaan.');
     };

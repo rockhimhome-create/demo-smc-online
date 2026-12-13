@@ -613,3 +613,16 @@ hari, Pindah Jadwal) terverifikasi sudah mengikuti frekuensi.
   Label di form Tambah Murid menyesuaikan langsung
   ("… (2× registrasi)"), kotak centang tetap bisa dilepas, dan
   pencatatan Keuangan kategori Pendaftaran seperti sebelumnya.
+- Pemilih murid form jadwal + angka Beranda tidak basi (laporan Oim
+  2026-12-13 malam, aset `?v=23`): form Tambah Template/Jadwal
+  Harian terbuka di kelas Piano sehingga murid kelas lain (mis.
+  Drum frekuensi 2 belum bayar) tidak tampil dan kolom cari tidak
+  menemukannya. Kini label pemilih memberi keterangan "Belum
+  bayar", ada catatan petunjuk periksa pilihan Kelas, dan mengetik
+  nama murid kelas lain memindahkan pilihan Kelas otomatis ke
+  kelas murid itu. Peta kesiapan jadwal selalu diambil segar saat
+  form dibuka. Angka Beranda (Murid Aktif dll.) hanya memakai data
+  bootstrap pada render pertama; kunjungan berikutnya selalu ambil
+  segar dari server, dan hitungan tab Murid disegarkan dari daftar
+  murid tanpa saringan — tambah murid langsung tercermin tanpa
+  muat ulang halaman.
