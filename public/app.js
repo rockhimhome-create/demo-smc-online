@@ -200,13 +200,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=23';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=23';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=24';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=24';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=23'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=24'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -220,7 +220,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=23';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=24';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -1507,18 +1507,18 @@ async function renderJadwalTemplate() {
       <div style="margin-top:12px"><label class="muted" style="margin:0"><input type="checkbox" id="tplMultiCheck" style="width:auto"> Buat template untuk semua kelas sekaligus</label></div>
       <div id="tplSingle">
         <div class="row">
-          <div><label>Hari</label><select id="tplDay">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select></div>
-          <div><label>Kelas</label><select id="tplClass">${CLASSES.map(c => `<option ${c === 'Piano' ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+          <div data-tpl-single-only><label>Hari</label><select id="tplDay">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select></div>
+          <div data-tpl-single-only><label>Kelas</label><select id="tplClass">${CLASSES.map(c => `<option ${c === 'Piano' ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
           <div><label>Murid</label><input id="tplStudentQ" placeholder="Cari nama / NIM murid…"><select id="tplStudent" style="margin-top:6px"></select><div id="tplStudentNote" class="muted" style="margin-top:4px"></div></div>
-          <div><label>Guru</label><select id="tplTeacher" disabled></select></div>
-          <div><label>Jam</label>${timeInput('id="tplTime"', '15:00')}</div>
-          <div><label>Sesi (45 menit)</label><select id="tplSessions"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
-          <div><label>Jam selesai</label><input id="tplEnd" readonly value=""></div>
-          <div><label>Ruangan</label><select id="tplRoom">${roomOptions()}</select></div>
+          <div data-tpl-single-only><label>Guru</label><select id="tplTeacher" disabled></select></div>
+          <div data-tpl-single-only><label>Jam</label>${timeInput('id="tplTime"', '15:00')}</div>
+          <div data-tpl-single-only><label>Sesi (45 menit)</label><select id="tplSessions"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
+          <div data-tpl-single-only><label>Jam selesai</label><input id="tplEnd" readonly value=""></div>
+          <div data-tpl-single-only><label>Ruangan</label><select id="tplRoom">${roomOptions()}</select></div>
         </div>
       </div>
       <div id="tplMulti" style="display:none">
-        <p class="muted" style="margin-top:10px">Satu baris per kelas murid itu — semuanya tersimpan sekaligus. Bila satu baris bentrok, tidak ada yang tersimpan.</p>
+        <p class="muted" style="margin-top:10px">Satu baris per jadwal yang belum terisi — murid seminggu 2 kali mendapat 2 baris untuk kelas itu, dan yang sudah punya sebagian template hanya ditawari sisanya. Semuanya tersimpan sekaligus; bila satu baris bentrok, tidak ada yang tersimpan.</p>
         <div id="tplMultiRows"></div>
       </div>
       <div style="margin-top:12px" class="row"><button class="btn" id="tplSave">Simpan Template</button><button class="btn ghost" id="tplCancel">Batal</button></div>
@@ -1546,28 +1546,38 @@ async function renderJadwalTemplate() {
       const st = S.students.find(s => s.id === tplStudent.value);
       const box = $('#tplMultiRows');
       if (!st) { box.innerHTML = ''; return; }
-      // Hanya kelas yang template mingguannya belum penuh.
-      const enrs = unscheduledEnrollments(st.id, 'template');
-      if (!enrs.length) { box.innerHTML = '<p class="muted">Murid ini template mingguannya sudah penuh untuk semua kelasnya.</p>'; return; }
-      box.innerHTML = enrs.map(e => {
-        const t = S.teachers.find(x => x.id === e.teacherId);
+      // Satu baris per jadwal yang belum terisi, bukan satu baris per kelas:
+      // kelas frekuensi 2 tanpa template menghasilkan 2 baris, sedangkan
+      // yang sudah punya 1 dari 2 template hanya ditawari sisa 1 baris.
+      const rowSpecs = unscheduledEnrollments(st.id, 'template').flatMap(e => {
         const { count, freq } = schedCountOf(st.id, e.class, 'template');
-        return `<div class="card" style="background:#f8fafc;margin-top:8px;padding:12px">
-          <b>${e.class}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})${count > 0 ? ` · sudah ${count} dari ${freq} template` : ''}</span>
+        return Array.from({ length: Math.max(0, freq - count) }, (_, i) => ({
+          enrollment: e, count, freq, ordinal: count + i + 1,
+        }));
+      });
+      if (!rowSpecs.length) { box.innerHTML = '<p class="muted">Murid ini template mingguannya sudah penuh untuk semua kelasnya.</p>'; return; }
+      box.innerHTML = rowSpecs.map(({ enrollment: e, count, freq, ordinal }, rowIdx) => {
+        const t = S.teachers.find(x => x.id === e.teacherId);
+        const title = freq > 1 ? `${e.class} — jadwal ke-${ordinal} dari ${freq}` : e.class;
+        const existingNote = count > 0 ? ` · sudah ${count} dari ${freq} template, ini sisanya` : '';
+        return `<div class="card" data-tpl-row="${rowIdx}" data-tpl-class="${e.class}" style="background:#f8fafc;margin-top:8px;padding:12px">
+          <b>${title}</b> <span class="muted">· ${TYPES[e.type]} · Guru: ${esc(t ? t.name : '(tidak ada)')} (${t ? t.nig : ''})${existingNote}</span>
           <div class="row">
-            <div><label>Hari</label><select data-tday="${e.class}">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select></div>
-            <div><label>Jam</label>${timeInput(`data-ttime="${e.class}"`, '15:00')}</div>
-            <div><label>Sesi (45 menit)</label><select data-tsessions="${e.class}"><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
-            <div><label>Jam selesai</label><input data-tend="${e.class}" readonly value="${fmtTime(endTimeOf('15:00', 1))}"></div>
-            <div><label>Ruangan</label><select data-troom="${e.class}">${roomOptions()}</select></div>
+            <div><label>Hari</label><select data-tday>${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select></div>
+            <div><label>Jam</label>${timeInput('data-ttime', '15:00')}</div>
+            <div><label>Sesi (45 menit)</label><select data-tsessions><option value="1">1 sesi</option><option value="2">2 sesi</option><option value="3">3 sesi</option><option value="4">4 sesi</option></select></div>
+            <div><label>Jam selesai</label><input data-tend readonly value="${fmtTime(endTimeOf('15:00', 1))}"></div>
+            <div><label>Ruangan</label><select data-troom>${roomOptions()}</select></div>
           </div>
         </div>`;
       }).join('');
       initTimePickers(box);
-      box.querySelectorAll('[data-ttime]').forEach(inp => {
-        const sync = () => { const end = box.querySelector(`[data-tend="${inp.dataset.ttime}"]`); const ses = box.querySelector(`[data-tsessions="${inp.dataset.ttime}"]`); if (end && ses) end.value = fmtTime(endTimeOf(inp.value, ses.value)); };
-        inp.onchange = sync;
-        const ses = box.querySelector(`[data-tsessions="${inp.dataset.ttime}"]`);
+      box.querySelectorAll('[data-tpl-row]').forEach(card => {
+        const inp = card.querySelector('[data-ttime]');
+        const ses = card.querySelector('[data-tsessions]');
+        const end = card.querySelector('[data-tend]');
+        const sync = () => { if (inp && ses && end) end.value = fmtTime(endTimeOf(inp.value, ses.value)); };
+        if (inp) inp.onchange = sync;
         if (ses) ses.onchange = sync;
       });
     };
@@ -1578,7 +1588,9 @@ async function renderJadwalTemplate() {
     syncTplEnd();
     $('#tplMultiCheck').onchange = e => {
       const on = e.target.checked;
-      $('#tplSingle').style.display = on ? 'none' : '';
+      // Pemilih Murid tetap tampil di mode sekaligus supaya murid bisa
+      // dicari/diganti tanpa melepas centang; field satu-jadwal disembunyikan.
+      document.querySelectorAll('#tplSingle [data-tpl-single-only]').forEach(el => { el.style.display = on ? 'none' : ''; });
       $('#tplMulti').style.display = on ? '' : 'none';
       refreshTplStudents();
       if (on) renderTplMulti();
@@ -1588,12 +1600,12 @@ async function renderJadwalTemplate() {
       if ($('#tplMultiCheck').checked) {
         const st = S.students.find(s => s.id === tplStudent.value);
         if (!st) { const el = $('#tplErr'); if (el) errBox(el, 'Pilih murid dulu.'); return; }
-        const rows = [...document.querySelectorAll('#tplMultiRows [data-ttime]')].map(inp => ({
-          day: Number(document.querySelector(`[data-tday="${inp.dataset.ttime}"]`).value),
-          class: inp.dataset.ttime,
-          time: inp.value,
-          sessions: Number(document.querySelector(`[data-tsessions="${inp.dataset.ttime}"]`).value),
-          room: document.querySelector(`[data-troom="${inp.dataset.ttime}"]`).value,
+        const rows = [...document.querySelectorAll('#tplMultiRows [data-tpl-row]')].map(card => ({
+          day: Number(card.querySelector('[data-tday]').value),
+          class: card.dataset.tplClass,
+          time: card.querySelector('[data-ttime]').value,
+          sessions: Number(card.querySelector('[data-tsessions]').value),
+          room: card.querySelector('[data-troom]').value,
         }));
         if (!rows.length) { const el = $('#tplErr'); if (el) errBox(el, 'Murid ini sudah punya jadwal untuk semua kelasnya.'); return; }
         const j = await api('/api/templates/batch', 'POST', { studentId: st.id, rows });
@@ -2403,7 +2415,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo-dokumen.svg?v=23',
+    logo: school.logoDokumen || 'logo-dokumen.svg?v=24',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2734,7 +2746,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo-dokumen.svg?v=23',
+    logo: d.logo || 'logo-dokumen.svg?v=24',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -4216,7 +4228,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews(isWeb ? 'logo-web.svg?v=23' : 'logo-dokumen.svg?v=23');
+      setPreviews(isWeb ? 'logo-web.svg?v=24' : 'logo-dokumen.svg?v=24');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo SMC navy bawaan.');
     };

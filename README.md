@@ -626,3 +626,15 @@ hari, Pindah Jadwal) terverifikasi sudah mengikuti frekuensi.
   segar dari server, dan hitungan tab Murid disegarkan dari daftar
   murid tanpa saringan — tambah murid langsung tercermin tanpa
   muat ulang halaman.
+- Mode "Buat template untuk semua kelas sekaligus" menghormati
+  frekuensi (laporan Oim 2026-12-13 malam, aset `?v=24`): baris
+  dibuat per jadwal yang belum terisi, bukan satu baris per kelas.
+  Murid 1 kelas frekuensi 2 mendapat 2 baris berlabel "jadwal
+  ke-1 dari 2" dan "jadwal ke-2 dari 2" (hari/jam/sesi/ruangan
+  masing-masing); murid 2 kelas 1x+2x mendapat 3 baris; murid
+  yang sudah punya 1 dari 2 template hanya ditawari sisa 1 baris
+  ("jadwal ke-2 dari 2"). Simpan tetap atomik lewat
+  `/api/templates/batch`: satu baris bentrok/melebihi frekuensi,
+  tidak ada yang tersimpan.
+  Pemilih Murid juga tetap tampil saat mode sekaligus dicentang,
+  supaya murid bisa dicari/diganti tanpa melepas centang.
