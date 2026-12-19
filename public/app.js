@@ -200,13 +200,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=24';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=24';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=25';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=25';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=24'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=25'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -220,7 +220,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=24';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=25';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -792,7 +792,7 @@ function renderGuru() {
       <div style="flex:0"><label>&nbsp;</label><button class="btn" id="addTeacherBtn">+ Tambah Guru</button></div>
     </div></div>
     <div id="guruList"><div class="skel">Memuat daftar guru…</div></div>
-    <p class="muted">Aturan pembagian gaji (contoh): guru umum 50% dari tagihan murid; Biola 75% untuk Ari Nugroho; Home Privat Piano mengikuti aturan khusus (dalam kota Rp175.000, luar kota Rp300.000 per murid). Guru baru langsung muncul di pilihan guru pada form Murid dan form Jadwal.</p>`;
+    <p class="muted">Aturan pembagian gaji (contoh): guru umum 50% dari pembayaran murid yang masuk; Biola 75% untuk Ari Nugroho; Home Privat Piano mengikuti aturan khusus (dalam kota Rp175.000, luar kota Rp300.000 per murid). Guru baru langsung muncul di pilihan guru pada form Murid dan form Jadwal.</p>`;
   const load = () => {
     const q = $('#gq').value.trim().toLowerCase();
     const list = S.teachers.filter(t => !q || t.name.toLowerCase().includes(q) || t.nig.toLowerCase().includes(q));
@@ -2415,7 +2415,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo-dokumen.svg?v=24',
+    logo: school.logoDokumen || 'logo-dokumen.svg?v=25',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2658,9 +2658,13 @@ async function showPaymentDetail(receipt) {
 function groupSlipStudents(students) {
   const map = new Map();
   (students || []).forEach(s => {
-    const k = [s.class, s.type, freqOf(s), s.tariff, s.teacherAmount, s.schoolAmount, s.shareNote || ''].join('|');
-    if (!map.has(k)) map.set(k, { class: s.class, type: s.type, freq: freqOf(s), tariff: s.tariff, teacherAmount: s.teacherAmount, schoolAmount: s.schoolAmount, shareNote: s.shareNote || '', items: [] });
-    map.get(k).items.push(s);
+    const k = [s.class, s.type, freqOf(s)].join('|');
+    if (!map.has(k)) map.set(k, { class: s.class, type: s.type, freq: freqOf(s), tariff: 0, teacherAmount: 0, schoolAmount: 0, items: [] });
+    const g = map.get(k);
+    g.tariff += Number(s.tariff) || 0;
+    g.teacherAmount += Number(s.teacherAmount) || 0;
+    g.schoolAmount += Number(s.schoolAmount) || 0;
+    g.items.push(s);
   });
   return [...map.values()];
 }
@@ -2671,7 +2675,7 @@ async function showSlipDetail(id) {
   const { slip, detail: d } = j;
   const groups = groupSlipStudents(d.students);
   const waMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName} menerima ${rp(d.slipAmount)}. Sisa gaji ${rp(d.remaining)}. — ${d.schoolName}`;
-  const waDetailMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}\nRincian per kelas:\n${groups.map(g => `• ${g.class} · ${TYPES[g.type] || g.type}${freqSuffix(g)} — ${g.items.length} murid × ${rp(g.teacherAmount)} = ${rp(g.teacherAmount * g.items.length)}`).join('\n')}\nDasar tagihan ${rp(d.basis)} · Gaji guru ${rp(d.salary)} · Bagian sekolah ${rp(d.schoolShare)}\nTotal diterima (slip ini) ${rp(d.slipAmount)} · Sisa gaji ${rp(d.remaining)} — ${d.schoolName}`;
+  const waDetailMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}\nGaji dari pembayaran murid yang masuk bulan ini.\nRincian per kelas:\n${groups.map(g => `• ${g.class} · ${TYPES[g.type] || g.type}${freqSuffix(g)} — ${g.items.length} pembayaran masuk ${rp(g.tariff)}, bagian guru ${rp(g.teacherAmount)}`).join('\n')}\nDasar pembayaran masuk ${rp(d.basis)} · Gaji guru ${rp(d.salary)} · Bagian sekolah ${rp(d.schoolShare)}\nTotal diterima (slip ini) ${rp(d.slipAmount)} · Sisa gaji ${rp(d.remaining)} — ${d.schoolName}`;
   body.innerHTML = `<div class="receipt doc" id="slipDoc" style="max-width:560px">
     ${docHeaderHTML(d.logo, d.schoolName, docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail), 'Slip Gaji', `${slip.slipNo} · Periode ${d.period}`)}
     <div class="kv"><span>No. Slip</span><b>${slip.slipNo}</b></div>
@@ -2681,8 +2685,8 @@ async function showSlipDetail(id) {
     <div class="kv"><span>Tanggal bayar</span><b>${slip.payDate}</b></div>
     ${(slip.transferFee || 0) > 0 ? `<div class="kv noprint"><span>Biaya admin / bunga (Rekening)</span><b>${rp(slip.transferFee)}</b></div>` : ''}
     <div class="doc-sec">Rincian per kelas</div>
-    ${groups.length ? groups.map((g, gi) => `<div class="kv"><span>${esc(g.class)} · ${TYPES[g.type] || g.type}${freqSuffix(g)} — ${g.items.length} murid × ${rp(g.teacherAmount)}</span><b>${rp(g.teacherAmount * g.items.length)}</b></div><div class="doc-note">Tarif ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}${g.shareNote ? ` · ${esc(g.shareNote)}` : ''}</div><div style="margin:4px 0 8px"><button class="btn ghost small noprint" data-slipgrp="${gi}" data-count="${g.items.length}">Lihat rincian (${g.items.length} murid)</button></div><div id="slipGrp${gi}" style="display:none">${g.items.map(s => `<div class="kv"><span>${esc(s.studentName)} · ${s.class} · ${TYPES[s.type] || s.type}${freqSuffix(s)}</span><b>${rp(s.teacherAmount)}</b></div><div class="doc-note">Tarif ${rp(s.tariff)} · bagian guru ${rp(s.teacherAmount)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${esc(s.shareNote)}` : ''}</div>`).join('')}</div>`).join('') : '<p class="muted">Tidak ada rincian murid (gaji admin).</p>'}
-    <div class="kv" style="margin-top:8px"><span>Dasar tagihan</span><b>${rp(d.basis)}</b></div>
+    ${groups.length ? groups.map((g, gi) => `<div class="kv"><span>${esc(g.class)} · ${TYPES[g.type] || g.type}${freqSuffix(g)} — ${g.items.length} pembayaran</span><b>${rp(g.teacherAmount)}</b></div><div class="doc-note">Pembayaran masuk ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}</div><div style="margin:4px 0 8px"><button class="btn ghost small noprint" data-slipgrp="${gi}" data-count="${g.items.length}">Lihat rincian (${g.items.length} pembayaran)</button></div><div id="slipGrp${gi}" style="display:none">${g.items.map(s => `<div class="kv"><span>${esc(s.studentName)} · ${s.class} · ${TYPES[s.type] || s.type}${freqSuffix(s)}${s.billMonth ? ` · tagihan ${esc(s.billMonth)}` : ''}</span><b>${rp(s.teacherAmount)}</b></div><div class="doc-note">Pembayaran masuk ${rp(s.tariff)} · bagian guru ${rp(s.teacherAmount)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${esc(s.shareNote)}` : ''}</div>`).join('')}</div>`).join('') : '<p class="muted">Tidak ada rincian pembayaran masuk (gaji admin, atau belum ada murid yang membayar bulan ini).</p>'}
+    <div class="kv" style="margin-top:8px"><span>Dasar pembayaran masuk</span><b>${rp(d.basis)}</b></div>
     <div class="kv"><span>Gaji guru</span><b>${rp(d.salary)}</b></div>
     <div class="kv"><span>Bagian sekolah</span><b>${rp(d.schoolShare)}</b></div>
     <div class="doc-sec">Potongan</div>
@@ -2729,12 +2733,12 @@ function drawSlipPNG(d, slip) {
   const pgroups = groupSlipStudents(d.students);
   if (pgroups.length) {
     pgroups.forEach(g => {
-      rows.push({ label: `${g.class} · ${TYPES[g.type] || g.type}${freqSuffix(g)} — ${g.items.length} murid × ${rp(g.teacherAmount)}`, value: rp(g.teacherAmount * g.items.length) });
-      rows.push({ note: `Tarif ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}${g.shareNote ? ` · ${g.shareNote}` : ''}` });
+      rows.push({ label: `${g.class} · ${TYPES[g.type] || g.type}${freqSuffix(g)} — ${g.items.length} pembayaran`, value: rp(g.teacherAmount) });
+      rows.push({ note: `Pembayaran masuk ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}` });
     });
-  } else rows.push({ note: 'Tidak ada rincian murid (gaji admin).' });
+  } else rows.push({ note: 'Tidak ada rincian pembayaran masuk (gaji admin).' });
   rows.push(
-    { label: 'Dasar tagihan', value: rp(d.basis) },
+    { label: 'Dasar pembayaran masuk', value: rp(d.basis) },
     { label: 'Gaji guru', value: rp(d.salary) },
     { label: 'Bagian sekolah', value: rp(d.schoolShare) },
     { section: 'Potongan' },
@@ -2746,7 +2750,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo-dokumen.svg?v=24',
+    logo: d.logo || 'logo-dokumen.svg?v=25',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -3045,16 +3049,12 @@ function payCard(line, part) {
   // part: 'reg' atau 'hp' — sesuai nama field dari server (reg/hp).
   const d = line[part];
   if (!d || !d.studentCount) return '';
-  const viaReg = (line.viaPayments || []).filter(p => {
-    const s = S.students.find(x => x.name === p.studentName);
-    const e = s && s.enrollments.find(x => x.class === p.class);
-    return e ? (part === 'hp' ? e.type.startsWith('home_privat') : !e.type.startsWith('home_privat')) : false;
-  });
+  const viaReg = (line.viaPayments || []).filter(p => part === 'hp' ? !!p.hp : !p.hp);
   const viaReceived = viaReg.reduce((a, p) => a + p.teacherShare, 0);
   const smcDed = viaReg.reduce((a, p) => a + p.schoolShare, 0);
   return `<div class="card" data-teacher="${esc(line.teacherName)}|${line.nig}">
     <div class="row" style="justify-content:space-between"><b>${esc(line.teacherName)}</b><span>${line.remaining <= 0 ? '<span class="badge">Lunas</span>' : line.paid > 0 ? '<span class="badge amber">Dibayar sebagian</span>' : '<span class="badge red">Belum dibayar</span>'} <span class="badge grey">${line.nig}</span></span></div>
-    <div class="kv"><span>Tagihan${part === 'hp' ? ' Home Privat' : ''} (${d.studentCount} murid)</span><b>${rp(d.basis)}</b></div>
+    <div class="kv"><span>Pembayaran masuk${part === 'hp' ? ' Home Privat' : ''} (${d.studentCount} murid)</span><b>${rp(d.basis)}</b></div>
     <div class="kv"><span>Gaji guru</span><b>${rp(d.salary)}</b></div>
     <div class="kv"><span>Bagian sekolah</span><b>${rp(d.schoolShare)}</b></div>
     ${viaReceived ? `<div class="kv"><span>Sudah diterima lewat murid</span><b>${rp(viaReceived)}</b></div>` : ''}
@@ -3062,8 +3062,8 @@ function payCard(line, part) {
     <div class="kv"><span>Sudah dibayar (slip)</span><b>${rp(line.paid)}</b></div>
     <div class="kv total"><span>Sisa yang harus dibayar</span><b>${rp(line.remaining)}</b></div>
     <div style="margin:6px 0">${d.students.map(s => {
-      const vp = (line.viaPayments || []).find(p => p.studentName === s.studentName && p.class === s.class);
-      return `<span class="chip">${esc(s.studentName)} · ${s.class} · ${TYPES[s.type]}${freqSuffix(s)} · gaji ${rp(s.teacherAmount)} <span class="muted">(${s.shareNote})</span>${vp ? ` · <b>Sudah diterima ${rp(vp.teacherShare)}</b>` : ''}</span>`;
+      const vp = (line.viaPayments || []).find(p => p.receipt && p.receipt === s.receipt && p.billMonth === s.billMonth);
+      return `<span class="chip">${esc(s.studentName)} · ${s.class} · ${TYPES[s.type]}${freqSuffix(s)} · masuk ${rp(s.tariff)} · gaji ${rp(s.teacherAmount)} <span class="muted">(${s.shareNote})</span>${vp ? ` · <b>Sudah diterima ${rp(vp.teacherShare)}</b>` : ''}</span>`;
     }).join('')}</div>
     ${line.remaining > 0 ? `<p class="muted">Rincian slip: Reguler ${rp(line.reg.salary)} · Home Privat ${rp(line.hp.salary)} · Sudah diterima lewat murid ${rp(line.viaReceived)} · Potongan SMC ${rp(line.smcDeduction)}</p>
     <div style="margin-top:8px"><button class="btn small" data-pay="${line.teacherId}">Bayar Gaji</button></div>` : '<span class="badge">Lunas</span>'}
@@ -3123,9 +3123,9 @@ async function renderPenggajian() {
         ${j.admin.remaining > 0 ? `<div style="margin-top:8px"><button class="btn small" data-pay="admin">Bayar Gaji Admin</button></div>` : '<span class="badge">Lunas</span>'}
       </div>` : ''}
       <div class="row" style="margin-top:12px"><div><label style="margin-top:0">Cari guru</label><input id="paygQ" placeholder="mis. Danu, SMC-G001" value="${esc(S.paygQ)}"></div></div>
-      <div id="paygCards">${cards || `<div class="card">Belum ada gaji guru ${part === 'hp' ? 'Home Privat' : 'Reguler'} pada bulan ${S.month} — belum ada murid aktif dengan jenis les ini.</div>`}</div>
+      <div id="paygCards">${cards || `<div class="card">Belum ada gaji guru ${part === 'hp' ? 'Home Privat' : 'Reguler'} pada bulan ${S.month} — belum ada pembayaran murid ${part === 'hp' ? 'Home Privat' : 'Reguler'} yang masuk bulan ini.</div>`}</div>
       <div id="paygNoMatch" class="card" hidden>Tidak ada guru yang cocok dengan pencarian.</div>
-      <p class="muted">Gaji dihitung dari tagihan murid bulan berjalan, bukan dari uang yang sudah masuk. Pembayaran lewat guru (uang dipegang guru) mengurangi sisa gaji: bagian guru tercatat sudah diterima, bagian SMC menjadi potongan.</p>`;
+      <p class="muted">Gaji dihitung dari pembayaran murid yang benar-benar masuk bulan ini, bukan dari tagihan — murid yang menunggak tidak menghasilkan gaji bulan ini; bila tunggakannya dilunasi bulan depan, bagian gurunya masuk gaji bulan depan berlabel bulan tagihan asalnya. Bayar sebagian menghasilkan gaji sebanding. Pembayaran lewat guru (uang dipegang guru) mengurangi sisa gaji: bagian guru tercatat sudah diterima, bagian SMC menjadi potongan.</p>`;
     $('#gotoPayRulesBtn').onclick = () => { S.pengTab = 'gaji'; go('pengaturan'); };
     // Pencarian guru: saring kartu guru (nama/NIG), status gaji terlihat
     // langsung di tiap kartu (Lunas / Dibayar sebagian / Belum dibayar).
@@ -4228,7 +4228,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews(isWeb ? 'logo-web.svg?v=24' : 'logo-dokumen.svg?v=24');
+      setPreviews(isWeb ? 'logo-web.svg?v=25' : 'logo-dokumen.svg?v=25');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo SMC navy bawaan.');
     };
@@ -4531,7 +4531,7 @@ async function renderPengTabGaji(body) {
   const st = S.settings || {};
   body.innerHTML = `
     <div class="card"><h3>Pembagian Gaji Umum</h3>
-      <p class="muted">Berlaku bila tidak ada aturan khusus per kelas &amp; guru. Gaji dihitung dari tagihan murid bulan berjalan, bukan dari uang yang sudah masuk.</p>
+      <p class="muted">Berlaku bila tidak ada aturan khusus per kelas &amp; guru. Gaji dihitung dari pembayaran murid yang benar-benar masuk pada bulan pembayaran, bukan dari tagihan.</p>
       <div class="kv"><span>Persen guru umum</span><b>${st.teacherPercent ?? '-'}%</b></div>
       <div class="kv"><span>Persen guru-owner</span><b>${st.ownerPercent ?? '-'}%</b></div>
       <div class="kv"><span>Gaji admin</span><b>${rp(st.adminSalary)} / bulan</b></div>

@@ -1248,35 +1248,129 @@ function financeForMonth(month) {
     creditTotal: credits.reduce((a, c) => a + c.amount, 0),
   };
 }
+// ---------- penggajian berbasis pembayaran masuk (cash basis) ----------
+// Keputusan Oim 2026-12-19 (demo/Railway saja): gaji guru TIDAK lagi
+// dihitung dari tagihan bulan berjalan (kas tidak menalangi tunggakan),
+// melainkan dari pembayaran murid yang benar-benar masuk.
+// - Pengakuan gaji: bulan pembayaran diterima (period pembayaran).
+// - Alokasi FIFO: tiap pembayaran dialokasikan ke bulan tagihan tertua
+//   yang belum tertutup untuk murid+kelas itu, dibatasi tarif satu bulan
+//   tagihan (termasuk frekuensi 2x). Label bulan tagihan asal ikut tampil,
+//   jadi pelunasan tunggakan terlihat sebagai tambahan bulan pembayaran
+//   berlabel bulan asalnya.
+// - Bayar sebagian / harga diskon: bagian guru diskala sebanding jumlah
+//   yang dialokasikan terhadap tarif acuan aturan (persen maupun nominal
+//   tetap), dihitung kumulatif per bulan tagihan supaya pelunasan
+//   berikutnya tepat mencapai bagian penuh aturan itu, tidak lebih.
+// - Kelebihan bayar (kredit): dialokasikan ke bulan-bulan tagihan
+//   berikutnya, tetapi bagian guru diakui saat uang masuk (bulan
+//   pembayaran) dan tidak dihitung lagi bulan berikutnya.
+// - Bayar lewat guru (uang dipegang guru): bagian guru/smc diskala sama
+//   dari alokasi pembayaran itu; bagian guru tercatat sudah diterima dan
+//   bagian SMC jadi potongan, jadi tidak dobel dengan gaji cash-basis.
+// - Biaya pendaftaran (kind 'pendaftaran') tidak masuk gaji.
+// - Pembayaran tanpa kelas (umum, bukan pendaftaran): bila ada guru
+//   tercatat, bagian guru memakai persen umum/owner dari nominalnya;
+//   tanpa guru tidak masuk gaji siapa pun. (Form pembayaran selalu
+//   mewajibkan kelas terdaftar, jadi ini hanya untuk data lama/seed.)
+function cashAllocations() {
+  const pays = db.payments
+    .filter(x => x.kind !== 'pendaftaran' && Number(x.amount) > 0)
+    .sort((a, z) => String(a.date || a.period).localeCompare(String(z.date || z.period)) || String(a.receipt || a.id).localeCompare(String(z.receipt || z.id)));
+  const groups = new Map();
+  for (const pay of pays) {
+    const key = (pay.studentId || '') + '|' + (pay.class || '');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(pay);
+  }
+  const out = [];
+  for (const list of groups.values()) {
+    const first = list[0];
+    const st = db.students.find(x => x.id === first.studentId);
+    const enr = st && first.class ? (st.enrollments || []).find(e => e.class === first.class) : null;
+    // Pendaftaran tidak ditemukan (murid/kelas sudah dihapus): pakai guru
+    // dan kelas yang tercatat di pembayaran supaya uang yang sudah masuk
+    // tetap menghasilkan gaji guru yang tercatat.
+    const effEnr = enr || (first.class ? { class: first.class, teacherId: first.teacherId || null, type: 'reguler', freq: first.freq || 1 } : null);
+    const tariff = effEnr ? tariffFor(effEnr) : 0;
+    const share = effEnr ? teacherShare(effEnr) : null;
+    const covered = new Map(); // bulan tagihan -> jumlah teralokasi kumulatif
+    let cursor = null;
+    if (effEnr && tariff > 0) {
+      const since = (enr && enr.since) || first.period;
+      cursor = since < first.period ? since : first.period;
+    }
+    for (const pay of list) {
+      const month = pay.period || String(pay.date || '').slice(0, 7);
+      let left = Number(pay.amount) || 0;
+      const pushAlloc = (billMonth, alloc, teacherAmount) => {
+        const noteParts = [share ? share.note : 'pembayaran umum'];
+        if (billMonth && billMonth < month) noteParts.push('pelunasan tunggakan ' + billMonth);
+        else if (billMonth && billMonth > month) noteParts.push('pembayaran di muka ' + billMonth);
+        else if (billMonth) noteParts.push('tagihan ' + billMonth);
+        if (tariff > 0 && alloc < tariff) noteParts.push('dibayar sebagian');
+        out.push({
+          studentId: pay.studentId, studentName: st ? st.name : '(murid dihapus)', nim: st ? st.nim : '',
+          class: pay.class || '(Tanpa kelas)', teacherId: effEnr ? effEnr.teacherId : (pay.teacherId || null),
+          type: effEnr ? effEnr.type : 'reguler', freq: effEnr ? freqOf(effEnr) : 1,
+          hp: effEnr ? String(effEnr.type).startsWith('home_privat') : false,
+          tariff: alloc, billTariff: tariff, teacherAmount, schoolAmount: alloc - teacherAmount,
+          shareNote: noteParts.join(' · '), month, billMonth: billMonth || month,
+          payDate: pay.date || '', receipt: pay.receipt || '',
+          viaTeacherId: (pay.viaTeacherId && pay.viaDestination === 'guru') ? pay.viaTeacherId : null,
+        });
+      };
+      if (!effEnr || tariff <= 0) {
+        // Pembayaran umum tanpa kelas: persen umum/owner dari nominal.
+        const pct = pay.teacherId && isOwner(pay.teacherId) ? (Number(db.settings.ownerPercent) || 0) : (Number(db.settings.teacherPercent) || 0);
+        pushAlloc(month, left, pay.teacherId ? Math.round(left * pct / 100) : 0);
+        continue;
+      }
+      while (left > 0) {
+        const already = covered.get(cursor) || 0;
+        const room = tariff - already;
+        if (room <= 0) { cursor = NEXT_MONTH(cursor); continue; }
+        const alloc = Math.min(left, room);
+        const cumAfter = already + alloc;
+        const teacherAmount = Math.round(share.amount * cumAfter / tariff) - Math.round(share.amount * already / tariff);
+        covered.set(cursor, cumAfter);
+        pushAlloc(cursor, alloc, teacherAmount);
+        left -= alloc;
+        if (cumAfter >= tariff) cursor = NEXT_MONTH(cursor);
+      }
+    }
+  }
+  return out;
+}
 function payrollForMonth(month) {
-  const bills = billsForMonth(month);
-  const viaPays = db.payments.filter(p => p.period === month && p.viaTeacherId && p.viaDestination === 'guru');
+  const allocs = cashAllocations().filter(a => a.month === month);
   const sumPart = arr => ({
     basis: arr.reduce((a, b) => a + b.tariff, 0),
     salary: arr.reduce((a, b) => a + b.teacherAmount, 0),
     schoolShare: arr.reduce((a, b) => a + b.schoolAmount, 0),
-    studentCount: arr.length,
+    studentCount: new Set(arr.map(b => b.studentId + '|' + b.class)).size,
     students: arr,
   });
   const lines = db.teachers.map(t => {
-    const mine = bills.filter(b => b.teacherId === t.id);
+    const mine = allocs.filter(b => b.teacherId === t.id);
     const reg = sumPart(mine.filter(b => !b.hp));
     const hp = sumPart(mine.filter(b => b.hp));
-    const via = viaPays.filter(p => p.viaTeacherId === t.id);
-    const viaReceived = via.reduce((a, p) => a + (p.viaTeacherShare || 0), 0);
-    const smcDeduction = via.reduce((a, p) => a + (p.viaSchoolShare || 0), 0);
+    const via = allocs.filter(a => a.viaTeacherId === t.id);
+    const viaReceived = via.reduce((a, x) => a + x.teacherAmount, 0);
+    const smcDeduction = via.reduce((a, x) => a + x.schoolAmount, 0);
     const salary = mine.reduce((a, b) => a + b.teacherAmount, 0);
     const school = mine.reduce((a, b) => a + b.schoolAmount, 0);
     const paid = db.slips.filter(s => s.period === month && s.teacherId === t.id).reduce((a, s) => a + s.amount, 0);
     return {
       teacherId: t.id, teacherName: t.name, nig: t.nig, classes: t.classes,
       reg, hp,
-      studentCount: mine.length, basis: mine.reduce((a, b) => a + b.tariff, 0), salary, schoolShare: school,
+      studentCount: new Set(mine.map(b => b.studentId + '|' + b.class)).size,
+      basis: mine.reduce((a, b) => a + b.tariff, 0), salary, schoolShare: school,
       viaReceived, smcDeduction,
-      viaPayments: via.map(p => ({
-        receipt: p.receipt, class: p.class, amount: p.amount,
-        teacherShare: p.viaTeacherShare || 0, schoolShare: p.viaSchoolShare || 0,
-        studentName: (db.students.find(s => s.id === p.studentId) || {}).name || '(murid dihapus)',
+      viaPayments: via.map(a => ({
+        receipt: a.receipt, class: a.class, amount: a.tariff,
+        teacherShare: a.teacherAmount, schoolShare: a.schoolAmount,
+        studentId: a.studentId, studentName: a.studentName, billMonth: a.billMonth, hp: a.hp, type: a.type,
       })),
       paid, remaining: Math.max(0, salary - paid - viaReceived - smcDeduction), students: mine,
     };
@@ -3641,8 +3735,9 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!line) return send(res, 404, { ok: false, error: 'Rincian gaji tidak ditemukan untuk periode ini.' });
     const teacher = db.teachers.find(t => t.id === slip.teacherId) || {};
     const students = [...line.reg.students, ...line.hp.students].map(s => ({
-      studentName: s.studentName, class: s.class, type: s.type,
-      tariff: s.tariff, teacherAmount: s.teacherAmount, schoolAmount: s.schoolAmount, shareNote: s.shareNote,
+      studentName: s.studentName, class: s.class, type: s.type, freq: s.freq,
+      tariff: s.tariff, billTariff: s.billTariff, billMonth: s.billMonth, payDate: s.payDate, receipt: s.receipt,
+      teacherAmount: s.teacherAmount, schoolAmount: s.schoolAmount, shareNote: s.shareNote,
     }));
     const otherSlipsTotal = db.slips.filter(s => s.period === slip.period && s.teacherId === slip.teacherId && s.id !== slip.id).reduce((a, s) => a + s.amount, 0);
     const detail = {
@@ -3676,14 +3771,14 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (slip.recipientKind !== 'admin') {
       const line = pay.lines.find(l => l.teacherId === slip.teacherId);
       if (!line) return send(res, 404, { ok: false, error: 'Rincian gaji tidak ditemukan untuk periode ini.' });
-      rows = [...line.reg.students, ...line.hp.students].map(s => [s.studentName, s.class, typeLabel(s.type), freqOf(s) === 2 ? 'Seminggu 2 kali' : 'Seminggu 1 kali', Number(s.tariff) || 0, Number(s.teacherAmount) || 0, Number(s.schoolAmount) || 0, s.shareNote || '']);
+      rows = [...line.reg.students, ...line.hp.students].map(s => [s.studentName, s.class, typeLabel(s.type), freqOf(s) === 2 ? 'Seminggu 2 kali' : 'Seminggu 1 kali', s.billMonth || '', Number(s.tariff) || 0, Number(s.teacherAmount) || 0, Number(s.schoolAmount) || 0, s.shareNote || '']);
     }
-    const headers = ['Murid', 'Kelas', 'Jenis', 'Frekuensi', 'Tarif (Rp)', 'Bagian Guru (Rp)', 'Bagian SMC (Rp)', 'Keterangan'];
+    const headers = ['Murid', 'Kelas', 'Jenis', 'Frekuensi', 'Bulan Tagihan', 'Pembayaran Masuk (Rp)', 'Bagian Guru (Rp)', 'Bagian SMC (Rp)', 'Keterangan'];
     const sum = i => rows.reduce((a, r) => a + (Number(r[i]) || 0), 0);
     const buf = await buildStyledXlsx([{
       name: 'Rincian', title: schoolTitle(),
-      subtitle: `Rincian Slip Gaji ${slip.slipNo} · Periode ${slip.period} · ${slip.recipientName || ''}`,
-      blocks: [{ headers, types: ['text', 'text', 'center', 'center', 'money', 'money', 'money', 'text'], rows: [...rows, ['Total', '', '', '', sum(4), sum(5), sum(6), '']], totalLast: true }],
+      subtitle: `Rincian Slip Gaji ${slip.slipNo} · Periode ${slip.period} · ${slip.recipientName || ''} · gaji dari pembayaran masuk`,
+      blocks: [{ headers, types: ['text', 'text', 'center', 'center', 'center', 'money', 'money', 'money', 'text'], rows: [...rows, ['Total', '', '', '', '', sum(5), sum(6), sum(7), '']], totalLast: true }],
     }]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="rincian-${slip.slipNo}.xlsx"` });
     return res.end(buf);

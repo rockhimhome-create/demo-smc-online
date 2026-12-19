@@ -72,7 +72,8 @@ tetap tampil di bawah sidebar supaya jelas ini data contoh.
   merah di hari yang sama dalam sebulan → 1 kewajiban pertemuan
   pengganti, juga untuk Izin/Sakit/guru berhalangan; detail murid
   menampilkan sisa pertemuan per kelas)
-- Penggajian (gaji per guru dari tagihan bulan berjalan, aturan kelas &
+- Penggajian (gaji per guru dari pembayaran murid yang masuk bulan itu
+  (cash basis, sejak 2026-12-19 — lihat bagian akhir README), aturan kelas &
   Home Privat, slip gaji SMC-GJI-xxxx, gaji admin Rp2.000.000/bulan;
   empat tab Reguler / Home Privat / Slip Gaji / Riwayat; kartu gaji
   model struk; pencarian di tab Slip Gaji dan Riwayat lewat nama
@@ -638,3 +639,36 @@ hari, Pindah Jadwal) terverifikasi sudah mengikuti frekuensi.
   tidak ada yang tersimpan.
   Pemilih Murid juga tetap tampil saat mode sekaligus dicentang,
   supaya murid bisa dicari/diganti tanpa melepas centang.
+
+### Penggajian berbasis pembayaran masuk / cash basis (2026-12-19, aset `?v=25`)
+
+Keputusan Oim: gaji guru tidak lagi dihitung dari tagihan bulan
+berjalan (kas tidak menalangi tunggakan), melainkan dari pembayaran
+murid yang benar-benar masuk. Aturannya:
+
+- Bagian guru masuk gaji **bulan pembayaran diterima** (periode
+  pembayaran), bukan bulan tagihan. Murid menunggak bulan ini tidak
+  menghasilkan gaji bulan ini; pelunasan tunggakan bulan depan masuk
+  gaji bulan depan berlabel "pelunasan tunggakan <bulan asal>".
+- Tiap pembayaran dialokasikan FIFO ke bulan tagihan tertua yang
+  belum tertutup untuk murid+kelas itu, dibatasi tarif satu bulan
+  tagihan (frekuensi 2x = tarif x2).
+- Bayar sebagian / harga diskon: bagian guru diskala sebanding jumlah
+  teralokasi terhadap tarif acuan aturan (persen maupun nominal
+  tetap), dihitung kumulatif per bulan tagihan sehingga pelunasan
+  berikutnya tepat mencapai bagian penuh aturan itu. Contoh aturan
+  nominal Rp250.000 dari tarif Rp275.000: bayar Rp200.000 menghasilkan
+  Rp181.818, pelunasan Rp75.000 berikutnya menghasilkan Rp68.182.
+- Kelebihan bayar/kredit dialokasikan ke bulan tagihan berikutnya
+  berlabel "pembayaran di muka", tetapi bagian guru diakui saat uang
+  masuk dan tidak dihitung lagi bulan berikutnya.
+- Bayar lewat guru (uang dipegang guru) diskala sama dari alokasi
+  pembayaran itu: bagian guru tercatat sudah diterima, bagian SMC
+  jadi potongan gaji — tidak dobel.
+- Biaya pendaftaran tidak masuk gaji. Pembayaran umum tanpa kelas
+  (bukan pendaftaran) memakai persen umum/owner bila ada guru
+  tercatat. Aturan per kelas+guru dan Home Privat tetap dipakai.
+- Kartu gaji, rincian murid, slip + rincian Excel/WA, Beranda, dan
+  Laporan Bulanan memakai hitungan yang sama (`payrollForMonth`).
+  Label "Tagihan/Dasar tagihan" menjadi "Pembayaran masuk/Dasar
+  pembayaran masuk"; rincian slip Excel menambah kolom Bulan Tagihan.
