@@ -258,6 +258,44 @@ const NEXT_MONTH = (month) => {
   const d = new Date(y, m, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
+const PREV_MONTH = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+const isMonthStr = v => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || ''));
+// ---------- riwayat kelas per murid (fitur Pindah Kelas, 2026-12-20) ----------
+// Pendaftaran kelas adalah SEGMEN periode: {class, teacherId, type, freq,
+// since, until, transferFrom?}. since = bulan pertama tertagih, until =
+// bulan terakhir tertagih (inklusif); until kosong/null = masih berjalan
+// tanpa batas (data lama tanpa until berperilaku persis seperti sebelum
+// fitur ini). Pindah kelas menutup segmen lama (until = bulan sebelum
+// bulan berlaku) dan menambah segmen baru (since = bulan berlaku), jadi
+// bulan lama tetap tercatat kelas+guru lama dan bulan baru kelas+guru
+// baru. Murid multi-kelas: hanya segmen kelas yang pindah yang berubah.
+const enrInMonth = (e, month) => !!e && (!e.since || e.since <= month) && (!e.until || month <= e.until);
+const segmentsOf = (st, cls) => ((st && st.enrollments) || []).filter(e => !cls || e.class === cls)
+  .slice().sort((a, b) => String(a.since || '').localeCompare(String(b.since || '')));
+// Segmen kelas yang berlaku pada bulan tertentu; bila bulan itu di luar
+// semua segmen, kembalikan segmen terdekat sebelumnya (untuk pembayaran
+// tunggakan kelas lama) atau segmen berikutnya (pembayaran di muka).
+function enrForMonth(st, cls, month) {
+  const segs = segmentsOf(st, cls);
+  if (!segs.length) return null;
+  const hit = segs.find(e => enrInMonth(e, month));
+  if (hit) return hit;
+  const before = segs.filter(e => e.until && e.until < month);
+  if (before.length) return before[before.length - 1];
+  return segs.find(e => e.since && e.since > month) || segs[segs.length - 1];
+}
+// Segmen yang berlaku pada bulan tertentu (kelas yang sedang diambil).
+const currentEnrollments = (st, month) => ((st && st.enrollments) || []).filter(e => enrInMonth(e, month || MONTH_NOW()));
+// Segmen yang belum ditutup: yang sedang berjalan + yang terjadwal mulai
+// bulan depan (hasil pindah kelas yang belum berlaku).
+const openEnrollments = st => ((st && st.enrollments) || []).filter(e => !e.until);
+// Kelas unik yang pernah/sedang diambil murid (untuk riwayat & buku besar).
+const studentClasses = st => [...new Set(((st && st.enrollments) || []).map(e => e.class))];
+const classListLabel = st => currentEnrollments(st).map(e => e.class).join(', ') || studentClasses(st).join(', ');
 const CLASSES = ['Drum', 'Vokal', 'Biola', 'Gitar', 'Piano', 'Bass'];
 const normDigits = s => String(s || '').replace(/\D/g, '').replace(/^62/, '0');
 const waNumber = phone => {
@@ -777,7 +815,11 @@ function freqOf(enr) {
 // excludeId = template yang sedang diubah (tidak dihitung).
 function templateFreqError(st, enr, extraCount, excludeId) {
   const freq = freqOf(enr);
-  const count = db.templates.filter(t => t.studentId === st.id && t.class === enr.class && t.id !== excludeId).length + (extraCount || 0);
+  // Hanya template yang rentang bulannya tumpang tindih dengan segmen ini
+  // yang dihitung (template kelas lama yang sudah berhenti tidak menghalangi
+  // template kelas baru, dan sebaliknya).
+  const overlapsSeg = t => (!enr.until || !t.fromMonth || t.fromMonth <= enr.until) && (!enr.since || !t.untilMonth || enr.since <= t.untilMonth);
+  const count = db.templates.filter(t => t.studentId === st.id && t.class === enr.class && t.id !== excludeId && overlapsSeg(t)).length + (extraCount || 0);
   if (count < freq) return null;
   return `${st.name} frekuensinya seminggu ${freq} kali untuk kelas ${enr.class} dan sudah punya ${count} template mingguan. Hapus salah satu template dulu, atau ubah frekuensinya di data murid.`;
 }
@@ -868,8 +910,9 @@ function billsForMonth(month) {
   const bills = [];
   for (const st of db.students.filter(s => s.active)) {
     for (const enr of st.enrollments) {
-      // Murid hanya ditagih sejak bulan ia terdaftar di kelas itu.
-      if (enr.since && enr.since > month) continue;
+      // Murid hanya ditagih pada bulan segmen kelas itu berlaku: sejak
+      // since sampai until (kelas lama berhenti tertagih setelah pindah).
+      if (!enrInMonth(enr, month)) continue;
       const tariff = tariffFor(enr);
       const share = teacherShare(enr);
       bills.push({ studentId: st.id, studentName: st.name, nim: st.nim, phone: st.phone, class: enr.class, teacherId: enr.teacherId, type: enr.type, freq: freqOf(enr), hp: enr.type.startsWith('home_privat'), tariff, teacherAmount: share.amount, schoolAmount: tariff - share.amount, shareNote: share.note, month });
@@ -889,35 +932,47 @@ function creditAvailable(studentId, cls, beforePeriod) {
 // yang sudah dipakai lewat pembayaran bulan itu (usedFor) dihitung, ditambah
 // kredit yang masih tersedia dari bulan-bulan sebelumnya.
 function ledgerFor(studentId, cls, upToMonth) {
-  const empty = { months: [], arrears: 0, arrearsMonths: 0, firstArrearsMonth: null, totalRemaining: 0, availableCredit: 0 };
+  const empty = { months: [], arrears: 0, arrearsMonths: 0, firstArrearsMonth: null, totalRemaining: 0, availableCredit: 0, monthsWithDebt: 0, firstDebtMonth: null };
   const st = db.students.find(s => s.id === studentId);
   if (!st) return empty;
-  const enr = st.enrollments.find(e => e.class === cls);
-  if (!enr) return empty;
-  const since = enr.since || upToMonth;
-  const tariff = tariffFor(enr);
+  const segs = segmentsOf(st, cls);
+  if (!segs.length) return empty;
+  // Bulan tagihan = bulan-bulan yang dicakup segmen kelas ini sampai
+  // upToMonth. Kelas lama yang sudah ditutup (until) tidak menambah
+  // tagihan bulan berikutnya, tapi tunggakannya tetap terbaca di sini.
   const months = [];
-  // Kredit yang masih tersedia, dari yang paling lama.
-  const pool = db.credits
-    .filter(c => c.studentId === studentId && c.class === cls && !c.used)
-    .sort((a, b) => String(a.fromPeriod).localeCompare(String(b.fromPeriod)))
-    .map(c => ({ ...c, left: c.amount }));
-  for (const m of monthRange(since, upToMonth)) {
-    const paid = db.payments.filter(x => x.studentId === studentId && x.class === cls && x.period === m).reduce((a, x) => a + x.amount, 0);
-    // Kredit yang sudah dipakai lewat pembayaran bulan ini.
-    const usedForThis = db.credits.filter(c => c.studentId === studentId && c.class === cls && c.usedFor === m).reduce((a, c) => a + c.amount, 0);
-    let creditApplied = usedForThis;
-    let need = Math.max(0, tariff - paid - creditApplied);
-    for (const c of pool) {
-      if (need <= 0) break;
-      if (String(c.fromPeriod) >= m) continue; // kredit baru bisa dipakai mulai bulan berikutnya
-      const take = Math.min(c.left, need);
-      c.left -= take;
-      creditApplied += take;
-      need -= take;
+  const firstSince = segs[0].since || upToMonth;
+  for (const m of monthRange(firstSince, upToMonth)) {
+    const seg = segs.find(e => enrInMonth(e, m));
+    if (!seg) continue; // jeda antar segmen kelas yang sama: tidak tertagih
+    months.push({ month: m, tariff: tariffFor(seg), paid: 0, creditApplied: 0, remaining: tariffFor(seg) });
+  }
+  // Pembayaran dialokasikan FIFO ke bulan tagihan tertua yang belum
+  // tertutup (sama seperti alokasi penggajian cash-basis), hanya
+  // pembayaran berperiode <= upToMonth yang dihitung. Jadi pelunasan
+  // tunggakan kelas lama di bulan berikutnya benar-benar menutup bulan
+  // tunggakannya, dan kelebihan bayar menutup bulan tagihan berikutnya.
+  // Record db.credits tidak dihitung terpisah di sini (kelebihan yang sama
+  // sudah terwakili alokasi pembayaran ini) supaya tidak dobel.
+  const pays = db.payments
+    .filter(x => x.studentId === studentId && x.class === cls && x.kind !== 'pendaftaran' && (x.period || '') <= upToMonth)
+    .sort((a, b) => String(a.date || a.period).localeCompare(String(b.date || b.period)) || String(a.receipt || a.id).localeCompare(String(b.receipt || b.id)));
+  let excess = 0;
+  for (const pay of pays) {
+    let left = Number(pay.amount) || 0;
+    for (const row of months) {
+      if (left <= 0) break;
+      if (row.remaining <= 0) continue;
+      const take = Math.min(left, row.remaining);
+      // Alokasi yang menutup bulan tagihan SETELAH bulan pembayaran adalah
+      // kelebihan bayar yang dipakai (kredit), dicatat terpisah dari
+      // pembayaran langsung bulan itu.
+      if (row.month > (pay.period || '')) row.creditApplied += take;
+      else row.paid += take;
+      row.remaining -= take;
+      left -= take;
     }
-    const remaining = Math.max(0, tariff - paid - creditApplied);
-    months.push({ month: m, tariff, paid, creditApplied, remaining });
+    excess += left;
   }
   const pastDue = months.filter(x => x.month < upToMonth && x.remaining > 0);
   const withRemaining = months.filter(x => x.remaining > 0);
@@ -927,7 +982,7 @@ function ledgerFor(studentId, cls, upToMonth) {
     arrearsMonths: pastDue.length,
     firstArrearsMonth: pastDue.length ? pastDue[0].month : null,
     totalRemaining: months.reduce((a, x) => a + x.remaining, 0),
-    availableCredit: pool.reduce((a, c) => a + c.left, 0),
+    availableCredit: excess,
     monthsWithDebt: withRemaining.length,
     firstDebtMonth: withRemaining.length ? withRemaining[0].month : null,
   };
@@ -958,19 +1013,26 @@ function slotByKey(key) {
 function meetingsFor(studentId, cls, upToMonth) {
   const st = db.students.find(s => s.id === studentId);
   if (!st) return null;
-  const enr = st.enrollments.find(e => e.class === cls);
-  if (!enr) return null;
-  const since = enr.since || upToMonth;
-  const months = monthRange(since, upToMonth);
-  // Kuota 4 pertemuan/bulan untuk seminggu 1 kali, 8/bulan untuk 2 kali.
-  const quota = 4 * freqOf(enr) * months.length;
+  const segs = segmentsOf(st, cls);
+  if (!segs.length) return null;
+  const enr = enrForMonth(st, cls, upToMonth);
+  const since = segs[0].since || upToMonth;
+  // Kuota hanya bertambah pada bulan segmen kelas ini berlaku (kelas lama
+  // berhenti menambah kuota setelah pindah); 4 pertemuan/bulan untuk
+  // seminggu 1 kali, 8/bulan untuk 2 kali, mengikuti frekuensi segmennya.
+  let quota = 0;
+  for (const m of monthRange(since, upToMonth)) {
+    const seg = segs.find(e => enrInMonth(e, m));
+    if (seg) quota += 4 * freqOf(seg);
+  }
+  const segInMonth = m => segs.some(e => enrInMonth(e, m));
   let used = 0, izin = 0, sakit = 0, libur = 0;
   const liburByWeekday = {}; // "bulan|hari-minggu" -> jumlah tanggal merah
   for (const a of db.attendance.filter(x => x.studentId === studentId)) {
     // Absensi manual (tanpa jadwal): kelas tercatat di record, bobot 1 pertemuan.
     if (!a.slotKey) {
       if (a.class !== cls) continue;
-      if (a.date.slice(0, 7) < since || a.date.slice(0, 7) > upToMonth) continue;
+      if (a.date.slice(0, 7) > upToMonth || !segInMonth(a.date.slice(0, 7))) continue;
       if (a.status === 'Hadir' || a.status === 'Alpa') used += 1;
       else if (a.status === 'Izin') izin += 1;
       else if (a.status === 'Sakit') sakit += 1;
@@ -984,7 +1046,7 @@ function meetingsFor(studentId, cls, upToMonth) {
     }
     const slot = slotByKey(a.slotKey);
     if (!slot || slot.class !== cls) continue;
-    if (slot.date.slice(0, 7) < since || slot.date.slice(0, 7) > upToMonth) continue;
+    if (slot.date.slice(0, 7) > upToMonth || !segInMonth(slot.date.slice(0, 7))) continue;
     if (slot.replacement) continue; // pertemuan pengganti tidak menghabiskan kuota
     const sessions = Number(slot.sessions) || 1;
     if (a.status === 'Hadir' || a.status === 'Alpa') used += sessions;
@@ -1001,11 +1063,11 @@ function meetingsFor(studentId, cls, upToMonth) {
   let redObligation = 0;
   for (const k of Object.keys(liburByWeekday)) redObligation += Math.floor(liburByWeekday[k] / 2);
   const replacementDue = izin + sakit + redObligation;
-  const replacementDone = db.manualSlots.filter(x => x.studentId === studentId && x.class === cls && x.replacementFor && x.date.slice(0, 7) >= since && x.date.slice(0, 7) <= upToMonth).length;
+  const replacementDone = db.manualSlots.filter(x => x.studentId === studentId && x.class === cls && x.replacementFor && x.date.slice(0, 7) <= upToMonth && segInMonth(x.date.slice(0, 7))).length;
   return {
     studentId, studentName: st.name, nim: st.nim, class: cls, type: enr.type, freq: freqOf(enr),
     teacherId: enr.teacherId, teacherName: (db.teachers.find(t => t.id === enr.teacherId) || {}).name || '',
-    since, quota, used, remaining: quota - used,
+    since, until: enr.until || null, quota, used, remaining: quota - used,
     replacementDue, replacementDone, replacementRemaining: Math.max(0, replacementDue - replacementDone),
     izin, sakit, libur, redObligation,
   };
@@ -1017,10 +1079,15 @@ const endTimeOf = (time, sessions) => toTime(toMinutes(time) + (Number(sessions)
 // Semua jadwal yang terjadi pada tanggal tertentu (template hari itu + slot manual).
 // Jadwal template yang sudah dipindah/dihapus untuk tanggal itu tidak ditampilkan
 // (dicatat di db.slotOverrides).
+// Template mingguan boleh punya batas bulan berlaku (fromMonth/untilMonth):
+// template kelas lama berhenti terbentuk mulai bulan pindah kelas, template
+// kelas baru baru terbentuk mulai bulan berlakunya. Template lama tanpa
+// batas berperilaku seperti sebelumnya (terbentuk di semua tanggal).
+const templateInMonth = (t, month) => (!t.fromMonth || t.fromMonth <= month) && (!t.untilMonth || month <= t.untilMonth);
 function slotsOnDate(date) {
   const day = new Date(date + 'T00:00:00').getDay();
   const out = [];
-  for (const t of db.templates.filter(x => x.day === day)) {
+  for (const t of db.templates.filter(x => x.day === day && templateInMonth(x, date.slice(0, 7)))) {
     const key = `tpl-${t.id}-${date}`;
     if ((db.slotOverrides || []).some(o => o.key === key)) continue;
     const st = db.students.find(s => s.id === t.studentId);
@@ -1035,10 +1102,14 @@ function slotsOnDate(date) {
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
 // Bentrok antar template di hari yang sama (mingguan).
-function findTemplateConflict({ day, time, sessions, room, teacherId, studentId, excludeId }) {
+function findTemplateConflict({ day, time, sessions, room, teacherId, studentId, excludeId, fromMonth, untilMonth }) {
   const start = toMinutes(time);
   const end = start + (Number(sessions) || 1) * 45;
-  for (const t of db.templates.filter(x => x.day === day)) {
+  // Template yang rentang bulan berlakunya tidak tumpang tindih (mis.
+  // template Bass sampai 2026-12 dan template Gitar mulai 2027-01) tidak
+  // pernah terbentuk di minggu yang sama, jadi tidak bentrok.
+  const overlaps = t => (!untilMonth || !t.fromMonth || t.fromMonth <= untilMonth) && (!fromMonth || !t.untilMonth || fromMonth <= t.untilMonth);
+  for (const t of db.templates.filter(x => x.day === day && overlaps(x))) {
     if (excludeId && t.id === excludeId) continue;
     const cs = toMinutes(t.time);
     const ce = cs + (Number(t.sessions) || 1) * 45;
@@ -1058,7 +1129,7 @@ function findConflict({ date, time, sessions, room, teacherId, studentId, exclud
   const end = start + (Number(sessions) || 1) * 45;
   const day = new Date(date + 'T00:00:00').getDay();
   const candidates = [];
-  for (const t of db.templates.filter(x => x.day === day)) {
+  for (const t of db.templates.filter(x => x.day === day && templateInMonth(x, date.slice(0, 7)))) {
     if (exclude && exclude.templateId === t.id) continue;
     // Kemunculan template yang dilewati di tanggal ini (dihapus/dipindah)
     // tidak menempati apa-apa — kalau tidak, jadwal yang baru dihapus akan
@@ -1201,9 +1272,22 @@ function financeForMonth(month) {
   // (menumpuk sejak murid terdaftar). Tagihan bulan berjalan yang belum
   // dibayar bukan tunggakan — statusnya "belum bayar" (lihat /api/billing).
   const arrears = [];
+  const arrearsSeen = new Set();
   for (const b of bills) {
     const led = ledgerFor(b.studentId, b.class, month);
-    if (led.arrears > 0) arrears.push({ studentId: b.studentId, studentName: b.studentName, nim: b.nim, class: b.class, tariff: b.tariff, arrears: led.arrears, arrearsMonths: led.arrearsMonths, firstArrearsMonth: led.firstArrearsMonth });
+    if (led.arrears > 0) { arrears.push({ studentId: b.studentId, studentName: b.studentName, nim: b.nim, class: b.class, tariff: b.tariff, arrears: led.arrears, arrearsMonths: led.arrearsMonths, firstArrearsMonth: led.firstArrearsMonth }); arrearsSeen.add(b.studentId + '|' + b.class); }
+  }
+  // Tunggakan kelas lama yang sudah tidak tertagih bulan ini (murid pindah
+  // kelas) tetap tunggakan sekolah sampai dilunasi.
+  for (const st of db.students) {
+    for (const cls of studentClasses(st)) {
+      if (arrearsSeen.has(st.id + '|' + cls)) continue;
+      const led = ledgerFor(st.id, cls, month);
+      if (led.arrears > 0) {
+        const seg = enrForMonth(st, cls, month);
+        arrears.push({ studentId: st.id, studentName: st.name, nim: st.nim, class: cls, tariff: seg ? tariffFor(seg) : 0, arrears: led.arrears, arrearsMonths: led.arrearsMonths, firstArrearsMonth: led.firstArrearsMonth });
+      }
+    }
   }
   const expensesOut = [...exps];
   if (feeThisMonth > 0) {
@@ -1287,23 +1371,26 @@ function cashAllocations() {
   for (const list of groups.values()) {
     const first = list[0];
     const st = db.students.find(x => x.id === first.studentId);
-    const enr = st && first.class ? (st.enrollments || []).find(e => e.class === first.class) : null;
+    const segs = st && first.class ? segmentsOf(st, first.class) : [];
     // Pendaftaran tidak ditemukan (murid/kelas sudah dihapus): pakai guru
     // dan kelas yang tercatat di pembayaran supaya uang yang sudah masuk
     // tetap menghasilkan gaji guru yang tercatat.
-    const effEnr = enr || (first.class ? { class: first.class, teacherId: first.teacherId || null, type: 'reguler', freq: first.freq || 1 } : null);
-    const tariff = effEnr ? tariffFor(effEnr) : 0;
-    const share = effEnr ? teacherShare(effEnr) : null;
+    const fallbackEnr = first.class ? { class: first.class, teacherId: first.teacherId || null, type: 'reguler', freq: first.freq || 1 } : null;
     const covered = new Map(); // bulan tagihan -> jumlah teralokasi kumulatif
     let cursor = null;
-    if (effEnr && tariff > 0) {
-      const since = (enr && enr.since) || first.period;
+    if (first.class) {
+      const since = (segs[0] && segs[0].since) || first.period;
       cursor = since < first.period ? since : first.period;
     }
+    // Segmen yang menagih bulan tagihan tertentu (null = bulan itu tidak
+    // tertagih untuk kelas ini, mis. setelah pindah kelas).
+    const segForBill = m => segs.length ? (segs.find(e => enrInMonth(e, m)) || null) : fallbackEnr;
+    const lastBillMonth = segs.length && segs.every(e => e.until) ? segs.map(e => e.until).sort().pop() : null;
     for (const pay of list) {
       const month = pay.period || String(pay.date || '').slice(0, 7);
       let left = Number(pay.amount) || 0;
-      const pushAlloc = (billMonth, alloc, teacherAmount) => {
+      const pushAlloc = (billMonth, alloc, teacherAmount, seg, tariff) => {
+        const share = seg ? teacherShare(seg) : null;
         const noteParts = [share ? share.note : 'pembayaran umum'];
         if (billMonth && billMonth < month) noteParts.push('pelunasan tunggakan ' + billMonth);
         else if (billMonth && billMonth > month) noteParts.push('pembayaran di muka ' + billMonth);
@@ -1311,22 +1398,37 @@ function cashAllocations() {
         if (tariff > 0 && alloc < tariff) noteParts.push('dibayar sebagian');
         out.push({
           studentId: pay.studentId, studentName: st ? st.name : '(murid dihapus)', nim: st ? st.nim : '',
-          class: pay.class || '(Tanpa kelas)', teacherId: effEnr ? effEnr.teacherId : (pay.teacherId || null),
-          type: effEnr ? effEnr.type : 'reguler', freq: effEnr ? freqOf(effEnr) : 1,
-          hp: effEnr ? String(effEnr.type).startsWith('home_privat') : false,
+          class: pay.class || '(Tanpa kelas)', teacherId: seg ? seg.teacherId : (pay.teacherId || null),
+          type: seg ? seg.type : 'reguler', freq: seg ? freqOf(seg) : 1,
+          hp: seg ? String(seg.type).startsWith('home_privat') : false,
           tariff: alloc, billTariff: tariff, teacherAmount, schoolAmount: alloc - teacherAmount,
           shareNote: noteParts.join(' · '), month, billMonth: billMonth || month,
           payDate: pay.date || '', receipt: pay.receipt || '',
           viaTeacherId: (pay.viaTeacherId && pay.viaDestination === 'guru') ? pay.viaTeacherId : null,
         });
       };
-      if (!effEnr || tariff <= 0) {
+      if (!first.class) {
         // Pembayaran umum tanpa kelas: persen umum/owner dari nominal.
         const pct = pay.teacherId && isOwner(pay.teacherId) ? (Number(db.settings.ownerPercent) || 0) : (Number(db.settings.teacherPercent) || 0);
-        pushAlloc(month, left, pay.teacherId ? Math.round(left * pct / 100) : 0);
+        pushAlloc(month, left, pay.teacherId ? Math.round(left * pct / 100) : 0, null, 0);
         continue;
       }
       while (left > 0) {
+        const seg = segForBill(cursor);
+        if (!seg) {
+          // Bulan ini tidak tertagih untuk kelas ini (jeda antar segmen
+          // atau sesudah segmen terakhir ditutup karena pindah kelas).
+          const nextSeg = segs.find(e => e.since && e.since > cursor);
+          if (nextSeg) { cursor = nextSeg.since; continue; }
+          // Kelebihan di luar semua bulan tagihan kelas ini: tidak
+          // menghasilkan bagian guru (bukan tagihan siapa pun), tercatat
+          // sebagai bagian sekolah supaya uangnya tetap terlihat.
+          pushAlloc(cursor, left, 0, enrForMonth(st, first.class, cursor) || fallbackEnr, 0);
+          left = 0;
+          break;
+        }
+        const tariff = tariffFor(seg);
+        const share = teacherShare(seg);
         const already = covered.get(cursor) || 0;
         const room = tariff - already;
         if (room <= 0) { cursor = NEXT_MONTH(cursor); continue; }
@@ -1334,7 +1436,7 @@ function cashAllocations() {
         const cumAfter = already + alloc;
         const teacherAmount = Math.round(share.amount * cumAfter / tariff) - Math.round(share.amount * already / tariff);
         covered.set(cursor, cumAfter);
-        pushAlloc(cursor, alloc, teacherAmount);
+        pushAlloc(cursor, alloc, teacherAmount, seg, tariff);
         left -= alloc;
         if (cumAfter >= tariff) cursor = NEXT_MONTH(cursor);
       }
@@ -1408,14 +1510,16 @@ function monthlyReportData(month) {
   const incomeByMethod = groupSum(cashPays, x => x.method || 'lainnya').map(g => ({ method: g.key, label: METHOD_LABELS[g.key] || (g.key ? g.key.charAt(0).toUpperCase() + g.key.slice(1) : 'Lainnya'), amount: g.amount, count: g.count }));
   const expenseByCategory = groupSum(fin.expenses, x => x.category || 'Lainnya').map(g => ({ category: g.key, amount: g.amount, count: g.count }));
   // Murid baru bulan ini: punya enrollment dengan since===month (sekali per murid).
-  const newStudents = db.students.filter(s => (s.enrollments || []).some(e => e.since === month))
-    .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: (s.enrollments || []).filter(e => e.since === month).map(e => e.class) }));
+  // Murid baru bulan ini: segmen pertamanya mulai bulan ini. Segmen hasil
+  // pindah kelas (transferFrom) bukan murid baru.
+  const newStudents = db.students.filter(s => (s.enrollments || []).some(e => e.since === month && !e.transferFrom) && !(s.enrollments || []).some(e => e.since && e.since < month))
+    .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: currentEnrollments(s, month).map(e => e.class) }));
   const activeByClass = {};
   for (const s of db.students.filter(s => s.active)) {
-    for (const e of s.enrollments || []) activeByClass[e.class] = (activeByClass[e.class] || 0) + 1;
+    for (const e of currentEnrollments(s, month)) activeByClass[e.class] = (activeByClass[e.class] || 0) + 1;
   }
   const inactive = db.students.filter(s => !s.active)
-    .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: (s.enrollments || []).map(e => e.class) }));
+    .map(s => ({ id: s.id, nim: s.nim, name: s.name, classes: currentEnrollments(s, month).map(e => e.class) }));
   const attRows = (db.attendance || []).filter(a => (a.date || '').startsWith(month));
   const attendance = { total: attRows.length, Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0, Libur: 0 };
   for (const a of attRows) if (attendance[a.status] !== undefined) attendance[a.status] += 1;
@@ -1454,19 +1558,33 @@ function monthlyReportData(month) {
 // (dari buku besar) + total yang harus dibayar.
 function billingForMonth(month) {
   const bills = billsForMonth(month);
+  // Baris tunggakan kelas lama: murid yang sudah pindah kelas tidak
+  // tertagih kelas lamanya bulan ini, tapi tunggakan kelas lama yang belum
+  // lunas tetap tampil di halaman Bayar supaya bisa dilunasi.
+  const billed = new Set(bills.map(b => b.studentId + '|' + b.class));
+  for (const st of db.students.filter(x => x.active)) {
+    for (const cls of studentClasses(st)) {
+      if (billed.has(st.id + '|' + cls)) continue;
+      const led = ledgerFor(st.id, cls, month);
+      if (led.totalRemaining <= 0) continue;
+      const seg = enrForMonth(st, cls, month);
+      if (!seg) continue;
+      bills.push({ studentId: st.id, studentName: st.name, nim: st.nim, phone: st.phone, class: cls, teacherId: seg.teacherId, type: seg.type, freq: freqOf(seg), hp: String(seg.type).startsWith('home_privat'), tariff: 0, teacherAmount: 0, schoolAmount: 0, shareNote: 'tunggakan kelas lama', month, arrearsOnly: true });
+    }
+  }
   const now = MONTH_NOW();
   return bills.map(b => {
     const led = ledgerFor(b.studentId, b.class, month);
-    const cur = led.months.find(x => x.month === month) || { paid: 0, creditApplied: 0, remaining: b.tariff };
+    const cur = led.months.find(x => x.month === month) || { paid: 0, creditApplied: 0, remaining: b.arrearsOnly ? 0 : b.tariff };
     const pays = db.payments.filter(p => p.studentId === b.studentId && p.class === b.class && p.period === month);
     const lastPay = pays.sort((a, z) => z.date.localeCompare(a.date))[0];
-    const status = cur.remaining === 0 ? 'lunas' : (month < now ? 'tunggakan' : 'belum');
+    const status = b.arrearsOnly ? 'tunggakan' : (cur.remaining === 0 ? 'lunas' : (month < now ? 'tunggakan' : 'belum'));
     return {
       ...b,
       tariffDiscount: discountedTariffFor({ class: b.class, type: b.type, teacherId: b.teacherId, freq: b.freq }),
       paid: cur.paid, creditApplied: cur.creditApplied, remaining: cur.remaining, status,
       arrears: led.arrears, arrearsMonths: led.arrearsMonths, firstArrearsMonth: led.firstArrearsMonth,
-      totalDue: led.arrears + cur.remaining,
+      totalDue: b.arrearsOnly ? led.totalRemaining : led.arrears + cur.remaining,
       availableCredit: led.availableCredit,
       lastPayDate: lastPay ? lastPay.date : null,
       viaTeacher: pays.some(p => p.viaTeacherId),
@@ -1690,7 +1808,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (req.method === 'GET') {
       const students = db.students
         .filter(s => s.enrollments.some(e => e.teacherId === t.id))
-        .map(s => ({ id: s.id, nim: s.nim, name: s.name, phone: s.phone, active: s.active, classes: s.enrollments.filter(e => e.teacherId === t.id).map(e => ({ class: e.class, type: e.type, freq: freqOf(e) })) }));
+        .map(s => ({ id: s.id, nim: s.nim, name: s.name, phone: s.phone, active: s.active, classes: segmentsOf(s).filter(e => e.teacherId === t.id).map(e => ({ class: e.class, type: e.type, freq: freqOf(e), since: e.since || null, until: e.until || null, current: enrInMonth(e, MONTH_NOW()) })) }));
       return send(res, 200, { ok: true, teacher: teacherView(t), students });
     }
     if (req.method === 'PUT') {
@@ -1716,13 +1834,13 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (removed.length) {
         for (const s of db.students) {
           const before = s.enrollments.length;
-          s.enrollments = s.enrollments.filter(e => !(e.teacherId === t.id && removed.includes(e.class)));
+          s.enrollments = s.enrollments.filter(e => e.until || !(e.teacherId === t.id && removed.includes(e.class)));
           cleanedEnrollments += before - s.enrollments.length;
         }
         const tb = db.templates.length;
-        db.templates = db.templates.filter(x => !(x.teacherId === t.id && removed.includes(x.class)));
+        db.templates = db.templates.filter(x => !(x.teacherId === t.id && removed.includes(x.class) && (!x.untilMonth || x.untilMonth >= MONTH_NOW())));
         cleanedTemplates += tb - db.templates.length;
-        db.manualSlots = db.manualSlots.filter(x => !(x.teacherId === t.id && removed.includes(x.class)));
+        db.manualSlots = db.manualSlots.filter(x => !(x.teacherId === t.id && removed.includes(x.class) && x.date >= TODAY()));
       }
       saveDb(db);
       return send(res, 200, { ok: true, teacher: teacherView(t), cleanedEnrollments, cleanedTemplates });
@@ -1733,11 +1851,11 @@ function syncOwnerLink(teacherId, wantOwner) {
       let cleanedEnrollments = 0;
       for (const s of db.students) {
         const before = s.enrollments.length;
-        s.enrollments = s.enrollments.filter(e => e.teacherId !== t.id);
+        s.enrollments = s.enrollments.filter(e => e.until || e.teacherId !== t.id);
         cleanedEnrollments += before - s.enrollments.length;
       }
-      db.templates = db.templates.filter(x => x.teacherId !== t.id);
-      db.manualSlots = db.manualSlots.filter(x => x.teacherId !== t.id);
+      db.templates = db.templates.filter(x => x.teacherId !== t.id || (x.untilMonth && x.untilMonth < MONTH_NOW()));
+      db.manualSlots = db.manualSlots.filter(x => x.teacherId !== t.id || x.date < TODAY());
       saveDb(db);
       return send(res, 200, { ok: true, removedStudents: taught, cleanedEnrollments });
     }
@@ -2005,7 +2123,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       const qd = normDigits(q);
       list = list.filter(s => s.name.toLowerCase().includes(q) || (s.nickname || '').toLowerCase().includes(q) || s.nim.toLowerCase().includes(q) || (qd.length >= 3 && normDigits(s.phone).includes(qd)));
     }
-    if (cls) list = list.filter(s => s.enrollments.some(e => e.class === cls));
+    if (cls) list = list.filter(s => currentEnrollments(s).some(e => e.class === cls));
     return send(res, 200, { ok: true, students: list });
   }
   // Validasi pendaftaran kelas: kelas dikenal, satu kelas satu guru, dan
@@ -2112,24 +2230,24 @@ function syncOwnerLink(teacherId, wantOwner) {
   const STUDENT_EXPORT_WIDTHS = [7, 14, 26, 17, 15, 17, 21, 30, 15, 17, 12, 22, ...CLASSES.map(() => 17), ...CLASSES.map(() => 24), ...CLASSES.map(() => 19), 30];
   function studentExportRow(s, index) {
     const teacherFor = cls => {
-      const e = s.enrollments.find(x => x.class === cls);
+      const e = currentEnrollments(s).find(x => x.class === cls);
       if (!e) return '';
       return (db.teachers.find(t => t.id === e.teacherId) || {}).name || '';
     };
     const typeFor = cls => {
-      const e = s.enrollments.find(x => x.class === cls);
+      const e = currentEnrollments(s).find(x => x.class === cls);
       if (!e) return '';
       return e.type === 'home_privat_dalam_kota' ? 'Home Privat Dalam Kota' : e.type === 'home_privat_luar_kota' ? 'Home Privat Luar Kota' : 'Reguler';
     };
     const freqFor = cls => {
-      const e = s.enrollments.find(x => x.class === cls);
+      const e = currentEnrollments(s).find(x => x.class === cls);
       if (!e) return '';
       return freqOf(e) === 2 ? 'Seminggu 2 kali' : 'Seminggu 1 kali';
     };
     return [
       index + 1, s.nim, s.name, s.nickname || '', s.gender || '', s.phone || '', s.parent || '', s.address || '',
       s.birthDate || '', s.joinDate || '', s.active ? 'Aktif' : 'Nonaktif',
-      s.enrollments.map(e => e.class).join(', '),
+      currentEnrollments(s).map(e => e.class).join(', '),
       ...CLASSES.map(teacherFor),
       ...CLASSES.map(typeFor),
       ...CLASSES.map(freqFor),
@@ -2383,7 +2501,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       // Tunggakan dihitung langsung dari buku besar per kelas (ledgerFor),
       // bukan dari billingForMonth — tagihan bulanan hanya mencakup murid
       // aktif, padahal murid nonaktif di tab ini pun bisa menunggak.
-      const ledgers = st.enrollments.map(e => ledgerFor(st.id, e.class, now));
+      const ledgers = studentClasses(st).map(cls => ledgerFor(st.id, cls, now));
       if (!everAttended && !everPaid && st.active) {
         // Belum bayar lebih dari 1 bulan = ada tunggakan dari bulan lewat.
         if (ledgers.some(l => l.arrears > 0)) reasons.push('Belum pernah hadir dan belum bayar lebih dari 1 bulan');
@@ -2404,7 +2522,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!st) return send(res, 404, { ok: false, error: 'Murid tidak ditemukan.' });
     const month = url.searchParams.get('month') || MONTH_NOW();
     const billing = billingForMonth(month).filter(b => b.studentId === st.id);
-    const meetings = st.enrollments.map(e => meetingsFor(st.id, e.class, month)).filter(Boolean);
+    const meetings = studentClasses(st).map(cls => meetingsFor(st.id, cls, month)).filter(Boolean);
     // Riwayat pembayaran murid: biaya pendaftaran disaring — bukan
     // pembayaran SPP dan tidak punya kwitansi/kelas, jadi tampil aneh di
     // sini (muncul di Keuangan & Laporan Bulanan sebagai pemasukan).
@@ -2416,15 +2534,59 @@ function syncOwnerLink(teacherId, wantOwner) {
       .map(a => {
         const slot = a.slotKey ? slotByKey(a.slotKey) : null;
         const klass = a.class || (slot && slot.class) || '';
-        const enr = st.enrollments.find(e => e.class === klass);
+        const enr = enrForMonth(st, klass, String(a.date || '').slice(0, 7));
         const teacher = enr ? (db.teachers.find(t => t.id === enr.teacherId) || {}) : {};
         return { ...a, class: klass, teacherName: teacher.name || '', time: slot ? slot.time : null, manual: !a.slotKey };
       });
     return send(res, 200, {
       ok: true, month,
-      student: { ...st, enrollments: st.enrollments.map(e => ({ ...e, teacherName: (db.teachers.find(t => t.id === e.teacherId) || {}).name || '' })) },
+      student: { ...st, enrollments: segmentsOf(st).map(e => ({ ...e, teacherName: (db.teachers.find(t => t.id === e.teacherId) || {}).name || '', status: e.until && e.until < MONTH_NOW() ? 'selesai' : (e.since && e.since > MONTH_NOW() ? 'terjadwal' : 'aktif') })) },
       billing, meetings, payments, attendance,
     });
+  }
+  // Pindah Kelas: menutup segmen kelas lama dan membuka segmen kelas baru
+  // mulai bulan berlaku. Murid/NIM sama; riwayat pembayaran, absensi, dan
+  // jadwal lama tidak dihapus; biaya pendaftaran tidak dikenakan lagi.
+  // Aturan bulan berlaku yang aman: tidak boleh di masa lalu, harus sesudah
+  // bulan mulai kelas lama, dan ditolak bila sudah ada pembayaran kelas
+  // lama yang teralokasi ke bulan >= bulan berlaku atau absensi kelas lama
+  // di bulan >= bulan berlaku, supaya bulan yang sudah tertagih/terbayar
+  // tidak berubah. Template mingguan kelas lama dibatasi sampai bulan
+  // sebelum pindah; jadwal harian manual kelas lama mulai bulan berlaku
+  // yang belum ada absensinya dihapus (jadwal mendatang, bukan riwayat).
+  const transferMatch = p.match(/^\/api\/students\/([A-Za-z0-9]+)\/transfer$/);
+  if (transferMatch && req.method === 'POST') {
+    const st = db.students.find(s => s.id === transferMatch[1]);
+    if (!st) return send(res, 404, { ok: false, error: 'Murid tidak ditemukan.' });
+    const fromClass = String(body.fromClass || '');
+    const toClass = String(body.toClass || '');
+    const eff = String(body.effectiveMonth || '');
+    const now = MONTH_NOW();
+    if (!CLASSES.includes(fromClass) || !CLASSES.includes(toClass)) return send(res, 400, { ok: false, error: 'Kelas tidak dikenal.' });
+    if (toClass === fromClass) return send(res, 400, { ok: false, error: 'Kelas baru harus berbeda dari kelas lama.' });
+    if (!isMonthStr(eff)) return send(res, 400, { ok: false, error: 'Bulan mulai berlaku harus berformat YYYY-MM.' });
+    if (eff < now) return send(res, 400, { ok: false, error: `Bulan mulai berlaku tidak boleh di masa lalu (sekarang ${now}), supaya bulan yang sudah tertagih tidak berubah.` });
+    const old = openEnrollments(st).find(e => e.class === fromClass);
+    if (!old) return send(res, 400, { ok: false, error: `${st.name} tidak sedang mengambil kelas ${fromClass}, jadi tidak bisa dipindah dari kelas itu.` });
+    if (old.since && eff <= old.since) return send(res, 400, { ok: false, error: `Bulan mulai berlaku harus sesudah bulan mulai kelas ${fromClass} (${old.since}).` });
+    const teacher = db.teachers.find(t => t.id === body.teacherId);
+    if (!teacher || !(teacher.classes || []).includes(toClass)) return send(res, 400, { ok: false, error: `Guru yang dipilih tidak mengajar kelas ${toClass}.` });
+    if (segmentsOf(st, toClass).some(e => !e.until || e.until >= eff)) return send(res, 400, { ok: false, error: `${st.name} sudah mengambil kelas ${toClass} pada periode itu, jadi kelas itu tidak bisa jadi tujuan pindah.` });
+    const allocated = cashAllocations().filter(a => a.studentId === st.id && a.class === fromClass && a.billMonth >= eff && a.billTariff > 0);
+    if (allocated.length) return send(res, 400, { ok: false, error: `Sudah ada pembayaran kelas ${fromClass} yang teralokasi ke bulan ${allocated[0].billMonth}. Pilih bulan berlaku sesudah bulan itu supaya pembayaran yang sudah masuk tidak berubah.` });
+    const futureAtt = db.attendance.find(a => a.studentId === st.id && a.class === fromClass && String(a.date || '').slice(0, 7) >= eff);
+    if (futureAtt) return send(res, 400, { ok: false, error: `Sudah ada absensi kelas ${fromClass} pada ${futureAtt.date}. Pilih bulan berlaku sesudah tanggal itu.` });
+    const lastOld = PREV_MONTH(eff);
+    old.until = lastOld;
+    st.enrollments.push({ class: toClass, teacherId: teacher.id, type: ['reguler','home_privat_dalam_kota','home_privat_luar_kota'].includes(body.type) ? body.type : 'reguler', freq: freqOf(body), since: eff, until: null, transferFrom: fromClass });
+    let templatesStopped = 0;
+    for (const t of db.templates) {
+      if (t.studentId === st.id && t.class === fromClass && (!t.untilMonth || t.untilMonth > lastOld)) { t.untilMonth = lastOld; templatesStopped++; }
+    }
+    const beforeSlots = db.manualSlots.length;
+    db.manualSlots = db.manualSlots.filter(x => !(x.studentId === st.id && x.class === fromClass && String(x.date || '').slice(0, 7) >= eff && !x.attendanceId));
+    saveDb(db);
+    return send(res, 200, { ok: true, student: st, fromClass, toClass, teacherId: teacher.id, effectiveMonth: eff, lastOldMonth: lastOld, templatesStopped, removedFutureSlots: beforeSlots - db.manualSlots.length });
   }
   const stuMatch = p.match(/^\/api\/students\/([A-Za-z0-9]+)$/);
   if (stuMatch) {
@@ -2440,11 +2602,15 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (Array.isArray(body.enrollments)) {
         const enrErr = validateEnrollments(body.enrollments);
         if (enrErr) return send(res, 400, { ok: false, error: enrErr });
-        const removedClasses = st.enrollments.map(e => e.class).filter(c => !body.enrollments.some(e => e.class === c));
-        st.enrollments = body.enrollments.map(e => {
-          const old = st.enrollments.find(x => x.class === e.class);
-          return { class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', freq: freqOf(e), since: (old && old.since) || MONTH_NOW() };
-        });
+        // Form Ubah Murid hanya mengirim segmen yang belum ditutup (kelas
+        // berjalan + terjadwal). Segmen lama yang sudah ditutup karena
+        // pindah kelas selalu dipertahankan sebagai riwayat.
+        const closedSegs = (st.enrollments || []).filter(e => e.until);
+        const removedClasses = openEnrollments(st).map(e => e.class).filter(c => !body.enrollments.some(e => e.class === c) && !closedSegs.some(e => e.class === c));
+        st.enrollments = [...closedSegs, ...body.enrollments.map(e => {
+          const old = openEnrollments(st).find(x => x.class === e.class);
+          return { class: e.class, teacherId: e.teacherId, type: e.type || 'reguler', freq: freqOf(e), since: (old && old.since) || MONTH_NOW(), until: null, ...(old && old.transferFrom ? { transferFrom: old.transferFrom } : {}) };
+        })];
         // Kelas yang dihapus dari pendaftaran: jadwal template dan jadwal
         // manual mendatang untuk kelas itu ikut dihapus supaya tidak
         // tertinggal sebagai jadwal murid yang sudah tidak mengambil kelas
@@ -2474,13 +2640,18 @@ function syncOwnerLink(teacherId, wantOwner) {
   function makePayment({ studentId, cls, amount, method, date, period, note, viaTeacherId, viaDestination, proof, groupCode }) {
     const payId = newId();
     const st = db.students.find(s => s.id === studentId);
-    const enr = st.enrollments.find(e => e.class === cls);
-    const tariff = tariffFor(enr);
     const per = period || (date || TODAY()).slice(0, 7);
+    // Guru/jenis/frekuensi dari segmen yang berlaku pada periode bayar
+    // (pembayaran tunggakan kelas lama memakai guru lama).
+    const enr = enrForMonth(st, cls, per);
+    const tariff = tariffFor(enr);
     // Kredit yang tersedia dipakai dulu untuk periode ini.
     const cred = creditAvailable(studentId, cls, per);
     const paidThisPeriod = db.payments.filter(x => x.studentId === studentId && x.class === cls && x.period === per).reduce((a, x) => a + x.amount, 0);
-    const remaining = Math.max(0, tariff - paidThisPeriod - cred.total);
+    // Sisa yang bisa ditutup pembayaran ini = seluruh sisa tagihan kelas
+    // itu sampai periode bayar (termasuk tunggakan bulan-bulan sebelumnya,
+    // mis. tunggakan kelas lama yang dilunasi sesudah pindah kelas).
+    const remaining = Math.max(0, ledgerFor(studentId, cls, per).totalRemaining);
     // Kredit dipakai menutup tagihan; bila kredit melebihi tagihan, sisanya
     // TETAP tersimpan (kredit tidak boleh hangus karena dipakai sebagian).
     let need = Math.max(0, tariff - paidThisPeriod);
@@ -2525,12 +2696,9 @@ function syncOwnerLink(teacherId, wantOwner) {
   function refreshExcessCredit(pay) {
     db.credits = db.credits.filter(c => !(c.paymentId === pay.id && !c.used));
     const st = db.students.find(s => s.id === pay.studentId);
-    const enr = st && st.enrollments.find(e => e.class === pay.class);
+    const enr = st && enrForMonth(st, pay.class, pay.period);
     if (!st || !enr) return;
-    const tariff = tariffFor(enr);
-    const paidOther = db.payments.filter(x => x.studentId === pay.studentId && x.class === pay.class && x.period === pay.period && x.id !== pay.id).reduce((a, x) => a + x.amount, 0);
-    const cred = creditAvailable(pay.studentId, pay.class, pay.period);
-    const remaining = Math.max(0, tariff - paidOther - cred.total);
+    const remaining = Math.max(0, ledgerFor(pay.studentId, pay.class, pay.period).totalRemaining);
     const excess = pay.amount - remaining;
     if (excess > 0) db.credits.push({ id: newId(), studentId: pay.studentId, class: pay.class, amount: excess, fromPeriod: pay.period, used: false, usedFor: null, paymentId: pay.id });
   }
@@ -2538,16 +2706,32 @@ function syncOwnerLink(teacherId, wantOwner) {
     const month = url.searchParams.get('month') || MONTH_NOW();
     const list = db.payments.filter(x => x.period === month).map(x => {
       const s = db.students.find(v => v.id === x.studentId) || {};
-      const enr = (s.enrollments || []).find(e => e.class === x.class);
+      const enr = s.enrollments ? enrForMonth(s, x.class, x.period) : null;
       return { ...x, freq: x.freq || freqOf(enr), studentName: s.name || '(murid dihapus)', studentNickname: s.nickname || '', studentNim: s.nim || '', studentPhone: s.phone || '', hasProof: !!x.proof };
     });
     return send(res, 200, { ok: true, payments: list });
   }
+  // Kelas boleh dibayar bila segmennya berlaku pada periode bayar, atau
+  // masih ada tunggakan/sisa tagihan kelas lama, atau segmennya terjadwal
+  // mulai bulan depan (bayar di muka). Kelas yang tidak pernah diambil
+  // tetap ditolak.
+  function paymentEnrollment(st, cls, period) {
+    const segs = segmentsOf(st, cls);
+    if (!segs.length) return null;
+    if (segs.some(e => enrInMonth(e, period))) return enrForMonth(st, cls, period);
+    if (ledgerFor(st.id, cls, period).totalRemaining > 0) return enrForMonth(st, cls, period);
+    if (segs.some(e => e.since && e.since > period)) return enrForMonth(st, cls, period);
+    return null;
+  }
   if (p === '/api/payments' && req.method === 'POST') {
     const st = db.students.find(s => s.id === body.studentId);
     if (!st) return send(res, 400, { ok: false, error: 'Pilih murid dulu.' });
-    const enr = st.enrollments.find(e => e.class === body.class);
-    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+    const payPeriod = String(body.date || TODAY()).slice(0, 7);
+    const enr = paymentEnrollment(st, body.class, payPeriod);
+    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class} pada ${payPeriod} dan tidak ada tunggakan kelas itu. Kelas yang berlaku: ${classListLabel(st)}.` });
+    if (body.double === true && !segmentsOf(st, body.class).some(e => enrInMonth(e, NEXT_MONTH(payPeriod)))) {
+      return send(res, 400, { ok: false, error: `Bayar dobel kelas ${body.class} tidak bisa: murid tidak lagi mengambil kelas ${body.class} pada ${NEXT_MONTH(payPeriod)} (mis. karena pindah kelas). Bayar bulan depan untuk kelas barunya secara terpisah.` });
+    }
     const amount = Number(body.amount);
     if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
     const proofErr = validProof(body.proof);
@@ -2578,8 +2762,12 @@ function syncOwnerLink(teacherId, wantOwner) {
     for (const ln of lines) {
       const st = db.students.find(s => s.id === ln.studentId);
       if (!st) return send(res, 400, { ok: false, error: 'Ada baris tanpa murid yang valid.' });
-      const enr = st.enrollments.find(e => e.class === ln.class);
-      if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${ln.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+      const grpPeriod = String(body.date || TODAY()).slice(0, 7);
+      const enr = paymentEnrollment(st, ln.class, grpPeriod);
+      if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${ln.class} pada ${grpPeriod} dan tidak ada tunggakan kelas itu. Kelas yang berlaku: ${classListLabel(st)}.` });
+      if (body.double === true && !segmentsOf(st, ln.class).some(e => enrInMonth(e, NEXT_MONTH(grpPeriod)))) {
+        return send(res, 400, { ok: false, error: `Bayar dobel kelas ${ln.class} untuk ${st.name} tidak bisa: murid tidak lagi mengambil kelas itu pada ${NEXT_MONTH(grpPeriod)} (mis. karena pindah kelas).` });
+      }
       const amount = Number(ln.amount);
       if (!amount || amount <= 0) return send(res, 400, { ok: false, error: `Nominal baris ${st.name} (${ln.class}) tidak valid.` });
       checked.push({ st, enr, amount });
@@ -2621,7 +2809,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       group = db.payments.filter(x => x.groupCode === pay.groupCode && x.period === pay.period).map(x => {
         const gs = db.students.find(v => v.id === x.studentId) || {};
         const gt = db.teachers.find(v => v.id === x.teacherId) || {};
-        return { id: x.id, receipt: x.receipt, studentId: x.studentId, studentName: gs.name || '(murid dihapus)', studentNim: gs.nim || '', studentPhone: gs.phone || '', class: x.class, freq: x.freq || freqOf((gs.enrollments || []).find(e => e.class === x.class)), teacherName: gt.name || '', amount: x.amount, method: x.method, date: x.date, period: x.period };
+        return { id: x.id, receipt: x.receipt, studentId: x.studentId, studentName: gs.name || '(murid dihapus)', studentNim: gs.nim || '', studentPhone: gs.phone || '', class: x.class, freq: x.freq || freqOf(gs.enrollments ? enrForMonth(gs, x.class, x.period) : null), teacherName: gt.name || '', amount: x.amount, method: x.method, date: x.date, period: x.period };
       });
     }
     return send(res, 200, { ok: true, payment: pay, student: st, teacher: t, viaTeacher: vt, school: db.settings, pair, group });
@@ -2642,8 +2830,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (body.class !== undefined && body.class !== pay.class) {
       const st = db.students.find(s => s.id === pay.studentId);
       if (!st) return send(res, 400, { ok: false, error: 'Murid pembayaran ini tidak ditemukan.' });
-      const enr = st.enrollments.find(e => e.class === body.class);
-      if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+      const enr = paymentEnrollment(st, body.class, pay.period);
+      if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class} pada ${pay.period}. Kelas yang berlaku: ${classListLabel(st)}.` });
       pay.class = enr.class;
       pay.teacherId = enr.teacherId;
       pay.freq = freqOf(enr);
@@ -3136,8 +3324,8 @@ function syncOwnerLink(teacherId, wantOwner) {
   if (p === '/api/templates' && req.method === 'POST') {
     const st = db.students.find(s => s.id === body.studentId);
     if (!st || !st.active) return send(res, 400, { ok: false, error: 'Pilih murid aktif dulu.' });
-    const enr = st.enrollments.find(e => e.class === body.class);
-    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+    const enr = openEnrollments(st).find(e => e.class === body.class);
+    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak sedang/akan mengambil kelas ${body.class}. Kelas yang berlaku: ${classListLabel(st)}.` });
     if (body.teacherId !== enr.teacherId) return send(res, 400, { ok: false, error: `Guru kelas ${body.class} untuk ${st.name} adalah ${((db.teachers.find(t => t.id === enr.teacherId) || {}).name || '(tidak ada)')}.` });
     const day = Number(body.day);
     if (isNaN(day) || day < 0 || day > 6) return send(res, 400, { ok: false, error: 'Hari tidak valid.' });
@@ -3148,10 +3336,15 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
     const freqErr = templateFreqError(st, enr, 0, null);
     if (freqErr) return send(res, 400, { ok: false, error: freqErr });
-    const conflict = findTemplateConflict({ day, time: body.time, sessions, room, teacherId: enr.teacherId, studentId: st.id });
+    // Template kelas yang baru berlaku bulan depan baru terbentuk mulai
+    // bulan itu; template kelas yang akan ditinggalkan berhenti di bulan
+    // terakhirnya.
+    const fromMonth = enr.since && enr.since > MONTH_NOW() ? enr.since : null;
+    const untilMonth = enr.until || null;
+    const conflict = findTemplateConflict({ day, time: body.time, sessions, room, teacherId: enr.teacherId, studentId: st.id, fromMonth, untilMonth });
     if (conflict) return send(res, 400, { ok: false, error: conflict.message });
     db.counters.template += 1;
-    const t = { id: 'TPL' + db.counters.template, day, studentId: st.id, class: enr.class, teacherId: enr.teacherId, time: body.time, sessions, room };
+    const t = { id: 'TPL' + db.counters.template, day, studentId: st.id, class: enr.class, teacherId: enr.teacherId, time: body.time, sessions, room, ...(fromMonth ? { fromMonth } : {}), ...(untilMonth ? { untilMonth } : {}) };
     db.templates.push(t);
     saveDb(db);
     return send(res, 200, { ok: true, template: t });
@@ -3169,8 +3362,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!t) return send(res, 404, { ok: false, error: 'Template tidak ditemukan.' });
     const st = db.students.find(s => s.id === body.studentId);
     if (!st || !st.active) return send(res, 400, { ok: false, error: 'Pilih murid aktif dulu.' });
-    const enr = st.enrollments.find(e => e.class === body.class);
-    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+    const enr = openEnrollments(st).find(e => e.class === body.class) || enrForMonth(st, body.class, MONTH_NOW());
+    if (!enr || (enr.until && enr.until < MONTH_NOW())) return send(res, 400, { ok: false, error: `${st.name} tidak sedang/akan mengambil kelas ${body.class}. Kelas yang berlaku: ${classListLabel(st)}.` });
     if (body.teacherId !== enr.teacherId) return send(res, 400, { ok: false, error: `Guru kelas ${body.class} untuk ${st.name} adalah ${((db.teachers.find(x => x.id === enr.teacherId) || {}).name || '(tidak ada)')}.` });
     const day = Number(body.day);
     if (isNaN(day) || day < 0 || day > 6) return send(res, 400, { ok: false, error: 'Hari tidak valid.' });
@@ -3186,7 +3379,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       const freqErr = templateFreqError(st, enr, 0, t.id);
       if (freqErr) return send(res, 400, { ok: false, error: freqErr });
     }
-    const conflict = findTemplateConflict({ day, time: body.time, sessions, room, teacherId: enr.teacherId, studentId: st.id, excludeId: t.id });
+    const conflict = findTemplateConflict({ day, time: body.time, sessions, room, teacherId: enr.teacherId, studentId: st.id, excludeId: t.id, fromMonth: t.fromMonth || null, untilMonth: t.untilMonth || null });
     if (conflict) return send(res, 400, { ok: false, error: conflict.message });
     Object.assign(t, { day, studentId: st.id, class: enr.class, teacherId: enr.teacherId, time: body.time, sessions, room });
     saveDb(db);
@@ -3202,8 +3395,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     const checked = [];
     for (const [i, r] of rows.entries()) {
       const label = `Baris ${i + 1}`;
-      const enr = st.enrollments.find(e => e.class === r.class);
-      if (!enr) return send(res, 400, { ok: false, error: `${label}: ${st.name} tidak terdaftar di kelas ${r.class}.` });
+      const enr = openEnrollments(st).find(e => e.class === r.class);
+      if (!enr) return send(res, 400, { ok: false, error: `${label}: ${st.name} tidak sedang/akan mengambil kelas ${r.class}.` });
       const day = Number(r.day);
       if (isNaN(day) || day < 0 || day > 6) return send(res, 400, { ok: false, error: `${label}: Hari tidak valid.` });
       const sessions = Number(r.sessions) || 1;
@@ -3213,7 +3406,9 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: `${label}: Ruangan tidak dikenal.` });
       const freqErr = templateFreqError(st, enr, checked.filter(c => c.class === enr.class).length, null);
       if (freqErr) return send(res, 400, { ok: false, error: `${label}: ${freqErr}` });
-      const cand = { day, time: r.time, sessions, room, teacherId: enr.teacherId, studentId: st.id };
+      const fromMonth = enr.since && enr.since > MONTH_NOW() ? enr.since : null;
+      const untilMonth = enr.until || null;
+      const cand = { day, time: r.time, sessions, room, teacherId: enr.teacherId, studentId: st.id, fromMonth, untilMonth };
       const conflict = findTemplateConflict(cand) || conflictWithList(cand, checked);
       if (conflict) return send(res, 400, { ok: false, error: `${label}: ${conflict.message}` });
       checked.push({ ...cand, class: enr.class, label: `${r.time} · ${st.name} · ${enr.class} · ${room}` });
@@ -3221,7 +3416,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     const created = [];
     for (const c of checked) {
       db.counters.template += 1;
-      const t = { id: 'TPL' + db.counters.template, day: c.day, studentId: st.id, class: c.class, teacherId: c.teacherId, time: c.time, sessions: c.sessions, room: c.room };
+      const t = { id: 'TPL' + db.counters.template, day: c.day, studentId: st.id, class: c.class, teacherId: c.teacherId, time: c.time, sessions: c.sessions, room: c.room, ...(c.fromMonth ? { fromMonth: c.fromMonth } : {}), ...(c.untilMonth ? { untilMonth: c.untilMonth } : {}) };
       db.templates.push(t);
       created.push(t);
     }
@@ -3240,7 +3435,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     const manual = db.manualSlots.filter(x => x.date === date).map(s => ({ ...s, studentName: (db.students.find(x => x.id === s.studentId) || {}).name || '' }));
     const accepted = [];
     const skipped = [];
-    for (const t of db.templates.filter(x => x.day === day).sort((a, b) => a.time.localeCompare(b.time))) {
+    for (const t of db.templates.filter(x => x.day === day && templateInMonth(x, date.slice(0, 7))).sort((a, b) => a.time.localeCompare(b.time))) {
       const st = db.students.find(s => s.id === t.studentId) || {};
       const cand = { time: t.time, sessions: t.sessions, room: t.room, teacherId: t.teacherId, studentId: t.studentId };
       const conflict = conflictWithList(cand, [...manual, ...accepted]);
@@ -3285,15 +3480,16 @@ function syncOwnerLink(teacherId, wantOwner) {
     }
     const bills = billingForMonth(month);
     const students = db.students.filter(s => s.active).map(st => {
-      const classes = st.enrollments.map(enr => {
+      const classes = openEnrollments(st).map(enr => {
         const bill = bills.find(b => b.studentId === st.id && b.class === enr.class);
+        const tplCount = db.templates.filter(t => t.studentId === st.id && t.class === enr.class && (!t.untilMonth || t.untilMonth >= MONTH_NOW())).length;
         return {
           class: enr.class, type: enr.type, freq: freqOf(enr),
-          teacherId: enr.teacherId,
+          teacherId: enr.teacherId, since: enr.since || null, until: enr.until || null,
           teacherName: (db.teachers.find(t => t.id === enr.teacherId) || {}).name || '',
-          templateCount: db.templates.filter(t => t.studentId === st.id && t.class === enr.class).length,
+          templateCount: tplCount,
           weekCount: weekSlots.filter(s => s.studentId === st.id && s.class === enr.class).length,
-          hasSchedule: db.templates.some(t => t.studentId === st.id && t.class === enr.class) || db.manualSlots.some(s => s.studentId === st.id && s.class === enr.class),
+          hasSchedule: tplCount > 0 || db.manualSlots.some(s => s.studentId === st.id && s.class === enr.class && s.date >= TODAY()),
           paid: bill ? bill.status === 'lunas' : null,
         };
       });
@@ -3330,8 +3526,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
     const st = db.students.find(s => s.id === body.studentId);
     if (!st || !st.active) return send(res, 400, { ok: false, error: 'Pilih murid aktif dulu.' });
-    const enr = st.enrollments.find(e => e.class === body.class);
-    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${body.class}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ')}.` });
+    const enr = segmentsOf(st, body.class).find(e => enrInMonth(e, date.slice(0, 7)));
+    if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak mengambil kelas ${body.class} pada ${date.slice(0, 7)}. Kelas yang berlaku: ${classListLabel(st)}.` });
     if (body.teacherId !== enr.teacherId) return send(res, 400, { ok: false, error: `Guru kelas ${body.class} untuk ${st.name} adalah ${((db.teachers.find(t => t.id === enr.teacherId) || {}).name || '(tidak ada)')}.` });
     const sessions = Number(body.sessions) || 1;
     if (sessions < 1 || sessions > 4) return send(res, 400, { ok: false, error: 'Jumlah sesi harus 1–4.' });
@@ -3358,8 +3554,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     const checked = [];
     for (const [i, r] of rows.entries()) {
       const label = `Baris ${i + 1}`;
-      const enr = st.enrollments.find(e => e.class === r.class);
-      if (!enr) return send(res, 400, { ok: false, error: `${label}: ${st.name} tidak terdaftar di kelas ${r.class}.` });
+      const enr = segmentsOf(st, r.class).find(e => enrInMonth(e, date.slice(0, 7)));
+      if (!enr) return send(res, 400, { ok: false, error: `${label}: ${st.name} tidak mengambil kelas ${r.class} pada ${date.slice(0, 7)}.` });
       const sessions = Number(r.sessions) || 1;
       if (sessions < 1 || sessions > 4) return send(res, 400, { ok: false, error: `${label}: Jumlah sesi harus 1–4.` });
       if (!/^\d{2}:\d{2}$/.test(r.time || '')) return send(res, 400, { ok: false, error: `${label}: Jam tidak valid (HH:MM).` });
@@ -3448,6 +3644,10 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!/^\d{2}:\d{2}$/.test(body.newTime || '')) return send(res, 400, { ok: false, error: 'Jam baru tidak valid (HH:MM).' });
     const room = body.newRoom || origin.room;
     if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
+    const moveStudent = db.students.find(s => s.id === origin.studentId);
+    if (moveStudent && !segmentsOf(moveStudent, origin.class).some(e => enrInMonth(e, newDate.slice(0, 7)))) {
+      return send(res, 400, { ok: false, error: `Jadwal pengganti kelas ${origin.class} tidak bisa dibuat pada ${newDate.slice(0, 7)} karena murid sudah tidak mengambil kelas itu di bulan tersebut (mis. pindah kelas).` });
+    }
     const exclude = origin.kind === 'template' ? { templateId: origin.id } : { slotId: origin.id };
     const conflict = findConflict({ date: newDate, time: body.newTime, sessions: origin.sessions, room, teacherId: origin.teacherId, studentId: origin.studentId, exclude });
     if (conflict) return send(res, 400, { ok: false, error: conflict.message });
@@ -3486,8 +3686,8 @@ function syncOwnerLink(teacherId, wantOwner) {
       // ulang. Tidak boleh bentrok dengan absensi jadwal murid+kelas itu di
       // tanggal yang sama.
       const klass = body.class || body.cls || '';
-      const enr = st.enrollments.find(e => e.class === klass);
-      if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak terdaftar di kelas ${klass || '(belum dipilih)'}. Kelas yang terdaftar: ${st.enrollments.map(e => e.class).join(', ') || '(belum ada)'}.` });
+      const enr = segmentsOf(st, klass).find(e => enrInMonth(e, date.slice(0, 7)));
+      if (!enr) return send(res, 400, { ok: false, error: `${st.name} tidak mengambil kelas ${klass || '(belum dipilih)'} pada ${date.slice(0, 7)}. Kelas yang berlaku: ${classListLabel(st) || '(belum ada)'}.` });
       const clash = db.attendance.find(a => a.date === date && a.studentId === studentId && a.slotKey && ((slotByKey(a.slotKey) || {}).class === klass))
         || slotsOnDate(date).find(s => s.studentId === studentId && s.class === klass);
       if (clash) return send(res, 400, { ok: false, error: `Sudah ada jadwal/absensi untuk ${st.name} (${klass}) pada ${date}. Ubah statusnya di baris jadwal itu.` });
@@ -3555,8 +3755,8 @@ function syncOwnerLink(teacherId, wantOwner) {
     const studentId = url.searchParams.get('studentId') || '';
     const rows = [];
     for (const st of db.students.filter(s => s.active && (!studentId || s.id === studentId))) {
-      for (const enr of st.enrollments) {
-        const m = meetingsFor(st.id, enr.class, month);
+      for (const cls of studentClasses(st)) {
+        const m = meetingsFor(st.id, cls, month);
         if (m) rows.push(m);
       }
     }
@@ -3663,13 +3863,13 @@ function syncOwnerLink(teacherId, wantOwner) {
     const message = (body.message || '').trim();
     if (!title || !message) return send(res, 400, { ok: false, error: 'Judul dan isi pengumuman wajib diisi.' });
     let targets = [];
-    if (body.scope === 'class' && body.className) targets = db.students.filter(s => s.active && s.enrollments.some(e => e.class === body.className));
+    if (body.scope === 'class' && body.className) targets = db.students.filter(s => s.active && currentEnrollments(s).some(e => e.class === body.className));
     else if (body.scope === 'teacher' && body.teacherId) {
       // "Satu Guru" = SEMUA MURID yang diajar guru itu (semua kelas yang
       // diajarnya), masing-masing satu kali. Pesan TIDAK dikirim ke guru.
       const t = db.teachers.find(x => x.id === body.teacherId);
       if (!t) return send(res, 400, { ok: false, error: 'Guru tidak ditemukan.' });
-      const ids = new Set(db.students.filter(s => s.active && s.enrollments.some(e => e.teacherId === body.teacherId)).map(s => s.id));
+      const ids = new Set(db.students.filter(s => s.active && currentEnrollments(s).some(e => e.teacherId === body.teacherId)).map(s => s.id));
       targets = db.students.filter(s => ids.has(s.id));
     }
     else if (body.scope === 'manual' && Array.isArray(body.studentIds)) targets = db.students.filter(s => body.studentIds.includes(s.id));

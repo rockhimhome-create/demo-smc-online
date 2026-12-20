@@ -13,6 +13,40 @@ const freqLabel = e => (freqOf(e) === 2 ? 'Seminggu 2 kali' : 'Seminggu 1 kali')
 const freqSuffix = e => (freqOf(e) === 2 ? ' · Seminggu 2 kali' : '');
 const freqOptions = cur => `<option value="1" ${freqOf({ freq: cur }) === 1 ? 'selected' : ''}>Seminggu 1 kali</option><option value="2" ${freqOf({ freq: cur }) === 2 ? 'selected' : ''}>Seminggu 2 kali</option>`;
 const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+// ---------- riwayat kelas per murid (Pindah Kelas, 2026-12-20) ----------
+// Pendaftaran adalah segmen periode {class, teacherId, type, freq, since,
+// until}: since bulan pertama tertagih, until bulan terakhir tertagih
+// (kosong = masih berjalan). Tampilan daftar memakai kelas yang berlaku
+// bulan ini; kelas yang baru berlaku bulan depan ditandai "mulai ...".
+const enrInMonth = (e, month) => !!e && (!e.since || e.since <= month) && (!e.until || month <= e.until);
+const currentEnrollments = (st, month) => ((st && st.enrollments) || []).filter(e => enrInMonth(e, month || monthNow()));
+const openEnrollments = st => ((st && st.enrollments) || []).filter(e => !e.until);
+const pendingEnrollments = st => openEnrollments(st).filter(e => e.since && e.since > monthNow());
+const segmentsOf = (st, cls) => ((st && st.enrollments) || []).filter(e => !cls || e.class === cls)
+  .slice().sort((a, b) => String(a.since || '').localeCompare(String(b.since || '')));
+function enrForMonth(st, cls, month) {
+  const segs = segmentsOf(st, cls);
+  if (!segs.length) return null;
+  return segs.find(e => enrInMonth(e, month)) || segs.filter(e => e.until && e.until < month).pop() || segs.find(e => e.since && e.since > month) || segs[segs.length - 1];
+}
+const nextMonthStr = ym => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const prevMonthStr = ym => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+// Chip kelas di daftar murid: kelas berlaku sekarang + penanda pindah
+// terjadwal ("→ Gitar mulai Januari 2027").
+function enrollmentChips(st) {
+  const cur = currentEnrollments(st).map(e => `<span class="chip">${e.class} · ${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '?')} · ${TYPES[e.type]}${freqSuffix(e)}</span>`);
+  const pend = pendingEnrollments(st).map(e => `<span class="chip" style="background:#fef3c7;color:#92400e">→ ${e.class} mulai ${monthLabel(e.since)}</span>`);
+  return cur.concat(pend).join('') || '<span class="muted">Belum memilih kelas.</span>';
+}
+// Baris riwayat kelas di detail murid (semua segmen + periodenya).
+function enrollmentHistoryRows(st) {
+  return segmentsOf(st).map(e => {
+    const now = monthNow();
+    const status = e.until && e.until < now ? 'selesai' : (e.since && e.since > now ? 'mulai ' + monthLabel(e.since) : 'aktif');
+    const period = `${e.since ? monthLabel(e.since) : '—'} – ${e.until ? monthLabel(e.until) : 'sekarang'}`;
+    return `<div class="kv"><span>${e.class} <span class="badge ${status === 'aktif' ? '' : 'grey'}">${status}</span><br><span class="muted">${period}${e.transferFrom ? ` · pindah dari ${e.transferFrom}` : ''}</span></span><b>${esc(e.teacherName || (S.teachers.find(t => t.id === e.teacherId) || {}).name || '')} · ${TYPES[e.type] || e.type} · ${freqLabel(e)}</b></div>`;
+  }).join('') || '<p class="muted">Belum memilih kelas.</p>';
+}
 const normDigits = s => String(s || '').replace(/\D/g, '').replace(/^62/, '0');
 const waNumber = phone => {
   const d = String(phone || '').replace(/\D/g, '');
@@ -200,13 +234,13 @@ document.addEventListener('keydown', e => {
 // Logo WEB (sidebar/topbar/login): logo kustom settings.logo atau logo-web.svg (logo kotak SMC)
 // bawaan. Logo DOKUMEN (nota/Bukti Pembayaran, Slip Gaji) terpisah di
 // settings.logoDokumen — mengubah yang satu tidak mengubah yang lain.
-const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=25';
-const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=25';
+const logoSrc = () => (S.settings && S.settings.logo) ? S.settings.logo : 'logo-web.svg?v=26';
+const docLogoSrc = () => (S.settings && S.settings.logoDokumen) ? S.settings.logoDokumen : 'logo-dokumen.svg?v=26';
 // Kepala dokumen nota: logo dokumen + nama/alamat/kontak sekolah di tengah,
 // garis ganda, judul + nomor/tanggal di tengah. Dipakai Bukti & Slip.
 const docContact = (address, whatsapp, email) => [address, whatsapp ? 'WA ' + whatsapp : '', email].filter(Boolean).join(' · ');
 function docHeaderHTML(logo, schoolName, contact, title, subtitle) {
-  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=25'}" alt="Logo dokumen">
+  return `<div class="doc-head"><img src="${logo || 'logo-dokumen.svg?v=26'}" alt="Logo dokumen">
     <div class="doc-school">${esc(schoolName || '')}</div>
     ${contact ? `<div class="doc-addr">${esc(contact)}</div>` : ''}
   </div>
@@ -220,7 +254,7 @@ function showLogin() {
   S.user = null;
   // Logo login = logo web terkini (bukan logo dokumen).
   const li = $('#loginLogo');
-  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=25';
+  if (li && S.settings) li.src = S.settings.logo || 'logo-web.svg?v=26';
   const b = document.getElementById('bootmsg'); if (b) b.style.display = 'none';
   $('#loginView').style.display = 'flex';
   $('#forgotView').style.display = 'none';
@@ -504,9 +538,11 @@ async function renderStudentDetail(id) {
       <div class="kv"><span>No HP</span><b>${esc(s.phone || '-')}</b></div>
       <div class="kv"><span>Alamat</span><b>${esc(s.address || '-')}</b></div>
       <div class="kv"><span>Status</span><b>${s.active ? 'Aktif' : 'Nonaktif'}</b></div>
-      ${s.enrollments.map(e => `<div class="kv"><span>${e.class}</span><b>${esc(e.teacherName || '')} · ${TYPES[e.type] || e.type} · ${freqLabel(e)}</b></div>`).join('') || '<p class="muted">Belum memilih kelas.</p>'}
+      <h4 style="margin:12px 0 4px">Kelas &amp; Riwayat Pindah Kelas</h4>
+      ${enrollmentHistoryRows(s)}
       <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn ghost small" id="sdEdit">Ubah Data</button>
+        ${openEnrollments(s).length ? '<button class="btn ghost small" id="sdTransfer">Pindah Kelas</button>' : ''}
         <a class="btn ghost small" target="_blank" href="${waLink(s.phone, `Halo ${s.name}, ini dari Synonym Music Course.`)}">Hubungi via WhatsApp</a>
         <button class="btn danger small" id="sdDel">Hapus</button>
       </div></div>
@@ -516,6 +552,8 @@ async function renderStudentDetail(id) {
     <div class="card"><h3>Riwayat Absensi</h3>${attHtml}</div>`;
   refreshExpandableText();
   $('#sdEdit').onclick = () => { closeModal(); studentForm(s.id); };
+  const sdTr = $('#sdTransfer');
+  if (sdTr) sdTr.onclick = () => transferForm(s.id, () => renderStudentDetail(s.id));
   $('#sdDel').onclick = async () => {
     if (!confirm(`Hapus murid ${s.name} (${s.nim})?`)) return;
     await api(`/api/students/${s.id}`, 'DELETE');
@@ -665,14 +703,16 @@ async function renderMurid() {
       return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
       <div><b>${esc(s.name)}</b> <span class="muted">${s.nim}</span> ${s.active ? '<span class="badge">Aktif</span>' : '<span class="badge grey">Nonaktif</span>'}${a ? ` <span class="badge red">${esc(arrearsText(a))}</span>` : ''}${s.nickname ? `<br><span class="muted">Panggilan: ${esc(s.nickname)}</span>` : ''}<br>
       <span class="muted">${s.gender ? esc(s.gender) + ' · ' : ''}${esc(s.phone || '-')}</span><br>
-      ${s.enrollments.map(e => `<span class="chip">${e.class} · ${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '?')} · ${TYPES[e.type]}${freqSuffix(e)}</span>`).join('')}</div>
+      ${enrollmentChips(s)}</div>
       <div style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap">
         <button class="btn ghost small" data-detail="${s.id}">Detail</button>
         <button class="btn ghost small" data-edit="${s.id}">Ubah</button>
+        ${openEnrollments(s).length ? `<button class="btn ghost small" data-transfer="${s.id}">Pindah Kelas</button>` : ''}
         <button class="btn danger small" data-del="${s.id}">Hapus</button>
       </div></div></div>`; }).join('') + `</div>` : '<div class="card">Tidak ada murid yang cocok.</div>';
     document.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => renderStudentDetail(b.dataset.detail));
     document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => studentForm(b.dataset.edit));
+    document.querySelectorAll('[data-transfer]').forEach(b => b.onclick = () => transferForm(b.dataset.transfer, load));
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       if (!confirm('Hapus murid ini?')) return;
       await api(`/api/students/${b.dataset.del}`, 'DELETE');
@@ -694,7 +734,7 @@ function teacherOptionsFor(cls, selectedId) {
 }
 function studentForm(id) {
   const st = id ? S.students.find(s => s.id === id) : null;
-  const enrRows = (st ? st.enrollments : [{ class: 'Piano', teacherId: 'T07', type: 'reguler' }]).map(e => `
+  const enrRows = (st ? openEnrollments(st) : [{ class: 'Piano', teacherId: 'T07', type: 'reguler' }]).map(e => `
     <div class="row" data-enr="1">
       <div><label>Kelas</label><select class="enr-class">${CLASSES.map(c => `<option ${c === e.class ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
       <div><label>Guru</label><select class="enr-teacher">${teacherOptionsFor(e.class, e.teacherId)}</select></div>
@@ -715,6 +755,7 @@ function studentForm(id) {
       <p class="muted" style="margin:6px 0 0">Biaya ini tercatat sebagai pemasukan (kategori Pendaftaran) di Keuangan dan Laporan Bulanan; bukan pembayaran SPP, tanpa kwitansi SMC-BYR.</p></div>` : ''}
     <div id="enrBox">${enrRows}</div>
     <div style="margin-top:10px"><button class="btn ghost small" id="sfAddClass">+ Tambah kelas</button></div>
+    ${st && (st.enrollments || []).some(e => e.until) ? '<p class="muted" style="margin:6px 0 0">Kelas lama yang sudah selesai karena pindah kelas tidak tampil di sini dan tetap tersimpan sebagai riwayat (lihat Detail murid).</p>' : ''}
     <p class="muted" style="margin:6px 0 0">Frekuensi Seminggu 2 kali: murid les 2 kali seminggu (8 pertemuan/bulan), tagihan bulanannya tarif kategori x2. Biaya pendaftaran dihitung per registrasi: jumlah frekuensi semua kelas x biaya pendaftaran.</p>
     <label>Status</label><select id="sfActive"><option value="1" ${!st || st.active ? 'selected' : ''}>Aktif</option><option value="0" ${st && !st.active ? 'selected' : ''}>Nonaktif</option></select>
     <div style="margin-top:14px" class="row"><button class="btn" id="sfSave">Simpan</button><button class="btn ghost" id="sfCancel">Batal</button></div>
@@ -783,6 +824,64 @@ function studentForm(id) {
   };
 }
 
+// ---------- Pindah Kelas ----------
+// Popup pindah kelas: kelas lama (yang sedang/akan diambil) diganti kelas
+// baru mulai bulan berlaku (bawaan bulan depan). Tagihan bulan berjalan
+// tetap kelas lama; riwayat pembayaran/absensi/jadwal lama tetap tersimpan;
+// biaya pendaftaran tidak dikenakan lagi. Jadwal kelas baru dibuat
+// terpisah di menu Jadwal (template kelas lama berhenti otomatis).
+function transferForm(studentId, after) {
+  const st = S.students.find(s => s.id === studentId);
+  if (!st) return;
+  const open = openEnrollments(st);
+  if (!open.length) { alert(`${st.name} belum mengambil kelas apa pun, jadi belum bisa pindah kelas.`); return; }
+  const body = openModal(`<h3>Pindah Kelas — ${esc(st.name)} (${st.nim})</h3>
+    <p class="muted">Murid tetap orang yang sama (NIM sama). Tagihan bulan berjalan tetap kelas lama; mulai bulan berlaku tagihan memakai kelas dan guru baru, dan kelas lama tidak tertagih lagi. Riwayat pembayaran dan absensi kelas lama tetap tersimpan. Jadwal lama berhenti otomatis — jadwal kelas baru dibuat terpisah di menu Jadwal. Tidak ada biaya pendaftaran lagi.</p>
+    <label>Kelas lama yang diganti</label>
+    <select id="trFrom">${open.map(e => `<option value="${e.class}">${e.class} · ${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '')} · ${TYPES[e.type]}${freqSuffix(e)}${e.since && e.since > monthNow() ? ' (mulai ' + monthLabel(e.since) + ')' : ''}</option>`).join('')}</select>
+    <label>Kelas baru</label><select id="trTo"></select>
+    <label>Guru baru</label><select id="trTeacher"></select>
+    <label>Jenis les</label><select id="trType">${Object.entries(TYPES).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+    <label>Frekuensi</label><select id="trFreq">${freqOptions(1)}</select>
+    <label>Mulai berlaku bulan</label><input id="trMonth" type="month" value="${nextMonthStr(monthNow())}" min="${monthNow()}">
+    <p class="muted" id="trExplain" style="margin:8px 0 0"></p>
+    <div style="margin-top:14px" class="row"><button class="btn" id="trSave">Simpan Pindah Kelas</button><button class="btn ghost" id="trCancel">Batal</button></div>
+    <div id="trErr"></div>`);
+  const fromSel = body.querySelector('#trFrom'), toSel = body.querySelector('#trTo'),
+    teacherSel = body.querySelector('#trTeacher'), monthIn = body.querySelector('#trMonth');
+  const syncTo = () => {
+    const taken = new Set(open.map(e => e.class));
+    const opts = CLASSES.filter(c => c !== fromSel.value && !taken.has(c));
+    toSel.innerHTML = opts.map(c => `<option>${c}</option>`).join('') || '<option value="">(tidak ada kelas lain)</option>';
+    syncTeacher();
+  };
+  const syncTeacher = () => { teacherSel.innerHTML = teacherOptionsFor(toSel.value, null); syncExplain(); };
+  const syncExplain = () => {
+    const eff = monthIn.value || nextMonthStr(monthNow());
+    body.querySelector('#trExplain').textContent = toSel.value
+      ? `Artinya: tagihan ${fromSel.value} terakhir bulan ${monthLabel(prevMonthStr(eff))} — kelas ${toSel.value} mulai ditagih ${monthLabel(eff)}. Tunggakan ${fromSel.value} yang belum lunas tetap bisa dilunasi sesudahnya dan tetap jadi bagian guru ${fromSel.value}.`
+      : '';
+  };
+  fromSel.onchange = syncTo;
+  toSel.onchange = syncTeacher;
+  monthIn.onchange = syncExplain;
+  syncTo();
+  body.querySelector('#trCancel').onclick = () => closeModal();
+  body.querySelector('#trSave').onclick = async () => {
+    const j = await api(`/api/students/${st.id}/transfer`, 'POST', {
+      fromClass: fromSel.value, toClass: toSel.value, teacherId: teacherSel.value,
+      type: body.querySelector('#trType').value, freq: Number(body.querySelector('#trFreq').value) || 1,
+      effectiveMonth: monthIn.value,
+    });
+    if (!j.ok) return errBox(body.querySelector('#trErr'), j.error);
+    await loadRefs();
+    clearBillCache();
+    closeModal();
+    alert(`${st.name} pindah dari ${j.fromClass} ke ${j.toClass} mulai ${monthLabel(j.effectiveMonth)}. Tagihan ${j.fromClass} terakhir ${monthLabel(j.lastOldMonth)}.${j.templatesStopped ? ` ${j.templatesStopped} template jadwal ${j.fromClass} berhenti mulai ${monthLabel(j.effectiveMonth)}.` : ''} Buat jadwal ${j.toClass} di menu Jadwal.`);
+    if (after) after();
+  };
+}
+
 // ---------- Guru ----------
 function renderGuru() {
   const m = $('#main');
@@ -797,7 +896,7 @@ function renderGuru() {
     const q = $('#gq').value.trim().toLowerCase();
     const list = S.teachers.filter(t => !q || t.name.toLowerCase().includes(q) || t.nig.toLowerCase().includes(q));
     $('#guruList').innerHTML = list.length ? `<div class="cardgrid">` + list.map(t => {
-      const n = S.students.filter(s => s.enrollments.some(e => e.teacherId === t.id)).length;
+      const n = S.students.filter(s => currentEnrollments(s).some(e => e.teacherId === t.id)).length;
       return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div><b>${esc(t.name)}</b> <span class="muted">${t.nig}</span>${t.isOwner ? ' <span class="badge amber">Juga owner</span>' : ''}${t.status === 'nonaktif' ? ' <span class="badge">Nonaktif</span>' : ''}<br>
         <span class="muted">${t.classes.join(', ')}</span><br>
@@ -812,7 +911,7 @@ function renderGuru() {
     document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => teacherForm(b.dataset.edit));
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const t = S.teachers.find(x => x.id === b.dataset.del);
-      const n = S.students.filter(s => s.enrollments.some(e => e.teacherId === t.id)).length;
+      const n = S.students.filter(s => currentEnrollments(s).some(e => e.teacherId === t.id)).length;
       if (!confirm(`Hapus guru ${t.name} (${t.nig})?${n ? ` Guru ini mengajar ${n} murid — pendaftaran kelas murid-murid itu dan jadwalnya akan dibersihkan.` : ''}`)) return;
       const j = await api(`/api/teachers/${t.id}`, 'DELETE');
       if (!j.ok) return alert(j.error);
@@ -832,9 +931,9 @@ function renderGuru() {
       <div class="kv"><span>Alamat</span><b>${esc(t.address || '-')}</b></div>
       <div class="kv"><span>Catatan</span><span class="xtext-wrap">${t.notes ? expandableText(t.notes) : '-'}</span></div>
       <div class="kv"><span>Kelas yang diajar</span><b>${t.classes.join(', ')}</b></div>
-      <div class="kv"><span>Murid yang diajar</span><b>${j.students.length} murid</b></div>
+      <div class="kv"><span>Murid yang diajar sekarang</span><b>${j.students.filter(s => s.classes.some(c => c.current)).length} murid</b></div>
       ${j.students.length ? `<table class="fit" style="margin-top:10px"><tr><th>NIM</th><th>Nama</th><th>Kelas</th><th>Status</th></tr>
-      ${j.students.map(s => `<tr><td>${s.nim}</td><td><b>${esc(s.name)}</b></td><td>${s.classes.map(c => `${c.class} · ${TYPES[c.type]}${freqSuffix(c)}`).join('<br>')}</td><td>${s.active ? 'Aktif' : 'Nonaktif'}</td></tr>`).join('')}</table>` : '<p class="muted" style="margin-top:10px">Belum ada murid yang diajar guru ini.</p>'}
+      ${j.students.map(s => `<tr><td>${s.nim}</td><td><b>${esc(s.name)}</b></td><td>${s.classes.map(c => `${c.class} · ${TYPES[c.type]}${freqSuffix(c)}${c.current ? '' : ` <span class="muted">(${c.until && c.until < monthNow() ? 'selesai ' + monthLabel(c.until) : 'mulai ' + monthLabel(c.since)})</span>`}`).join('<br>')}</td><td>${s.active ? 'Aktif' : 'Nonaktif'}</td></tr>`).join('')}</table>` : '<p class="muted" style="margin-top:10px">Belum ada murid yang diajar guru ini.</p>'}
       <div style="margin-top:14px"><button class="btn ghost small" id="tdEdit">Ubah</button></div>`;
     refreshExpandableText();
     body.querySelector('#tdEdit').onclick = () => { closeModal(); teacherForm(id); };
@@ -881,7 +980,7 @@ function renderKelas() {
       const q = $('#kq').value.trim();
       $('#classGrid').innerHTML = CLASSES.map(c => {
         const teachers = S.teachers.filter(t => t.classes.includes(c) && matchPerson(q, t.name, t.nig, t.phone));
-        const students = S.students.filter(s => s.enrollments.some(e => e.class === c) && matchPerson(q, s.name, s.nim, s.phone, s.nickname));
+        const students = S.students.filter(s => currentEnrollments(s).some(e => e.class === c) && matchPerson(q, s.name, s.nim, s.phone, s.nickname));
         return `<button class="card classcard" data-class="${c}">
           <h3>${c}</h3>
           <div class="muted">${teachers.length} guru · ${students.length} murid</div>
@@ -896,8 +995,8 @@ function renderKelas() {
   }
   const cls = S.kelasClass;
   const teachers = S.teachers.filter(t => t.classes.includes(cls));
-  const students = S.students.filter(s => s.enrollments.some(e => e.class === cls));
-  const shown = S.kelasTeacher ? students.filter(s => s.enrollments.some(e => e.class === cls && e.teacherId === S.kelasTeacher)) : students;
+  const students = S.students.filter(s => currentEnrollments(s).some(e => e.class === cls));
+  const shown = S.kelasTeacher ? students.filter(s => currentEnrollments(s).some(e => e.class === cls && e.teacherId === S.kelasTeacher)) : students;
   const q = (S.kelasQ || '').trim();
   const shownF = shown.filter(s => matchPerson(q, s.name, s.nim, s.phone, s.nickname));
   m.innerHTML = `<h2>Kelas ${cls}</h2>
@@ -905,14 +1004,14 @@ function renderKelas() {
     <div class="card"><div class="row"><div><label style="margin-top:0">Cari guru / murid di kelas ini</label><input id="kq2" placeholder="nama guru, nama murid, NIM…" value="${esc(S.kelasQ)}"></div></div></div>
     <div class="card"><h3>Guru ${cls}</h3>
       ${teachers.map(t => {
-        const n = students.filter(s => s.enrollments.some(e => e.class === cls && e.teacherId === t.id)).length;
+        const n = students.filter(s => currentEnrollments(s).some(e => e.class === cls && e.teacherId === t.id)).length;
         return `<div class="kv"><span><b>${esc(t.name)}</b> (${t.nig}) — ${n} murid</span><button class="btn ghost small" data-teacher="${t.id}">${S.kelasTeacher === t.id ? 'Tampilkan semua' : 'Lihat murid'}</button></div>`;
       }).join('')}
     </div>
     <div class="card"><h3>Murid ${cls}${S.kelasTeacher ? ` — diajar ${esc((teachers.find(t => t.id === S.kelasTeacher) || {}).name || '')}` : ''} (${shownF.length})</h3>
       ${shownF.length ? `<table class="rtable"><tr><th>NIM</th><th>Nama</th><th>Guru</th><th>Jenis</th><th></th></tr>
       ${shownF.map(s => {
-        const e = s.enrollments.find(x => x.class === cls);
+        const e = currentEnrollments(s).find(x => x.class === cls);
         return `<tr><td data-label="NIM">${s.nim}</td><td data-label="Nama"><b>${esc(s.name)}</b>${s.nickname ? `<br><span class="muted">Panggilan: ${esc(s.nickname)}</span>` : ''}<br><span class="muted">${esc(s.phone || '-')}</span></td><td data-label="Guru">${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '')}</td><td data-label="Jenis">${TYPES[e.type]}${freqSuffix(e)}</td><td data-label=""><button class="btn ghost small" data-profile="${s.id}">Profil</button></td></tr>`;
       }).join('')}</table>` : '<p class="muted">Tidak ada murid yang cocok.</p>'}
     </div>`;
@@ -932,7 +1031,7 @@ function renderKelas() {
       <div class="kv"><span>No HP</span><b>${esc(s.phone || '-')}</b></div>
       <div class="kv"><span>Alamat</span><b>${esc(s.address || '-')}</b></div>
       <div class="kv"><span>Status</span><b>${s.active ? 'Aktif' : 'Nonaktif'}</b></div>
-      ${s.enrollments.map(e => `<div class="kv"><span>${e.class}</span><b>${esc((S.teachers.find(t => t.id === e.teacherId) || {}).name || '')} · ${TYPES[e.type]} · ${freqLabel(e)}</b></div>`).join('')}
+      ${enrollmentHistoryRows(s)}
       ${meetHtml}
       <div style="margin-top:10px"><a class="btn ghost small" target="_blank" href="${waLink(s.phone, `Halo ${s.name}, ini dari Synonym Music Course.`)}">Hubungi via WhatsApp</a></div>`, { wide: true });
   });
@@ -946,7 +1045,7 @@ function roomOptions(selected) {
 // Pendaftaran murid+kelas (dipakai form jadwal & template).
 const enrollmentOf = (studentId, cls) => {
   const st = S.students.find(s => s.id === studentId);
-  return st && st.enrollments.find(e => e.class === cls);
+  return st && openEnrollments(st).find(e => e.class === cls);
 };
 // Pilihan berurutan: murid → kelas (hanya kelas murid itu) → guru otomatis.
 const syncClassTeacher = (studentSel, classSel, teacherSel) => {
@@ -956,9 +1055,9 @@ const syncClassTeacher = (studentSel, classSel, teacherSel) => {
     const t = enr && S.teachers.find(x => x.id === enr.teacherId);
     teacherSel.innerHTML = t ? `<option value="${t.id}">${esc(t.name)} (${t.nig})</option>` : '<option value="">(tidak ada guru)</option>';
   };
-  if (!st || !st.enrollments.length) { classSel.innerHTML = ''; teacherSel.innerHTML = ''; return; }
+  if (!st || !openEnrollments(st).length) { classSel.innerHTML = ''; teacherSel.innerHTML = ''; return; }
   const prev = classSel.value;
-  classSel.innerHTML = st.enrollments.map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}</option>`).join('');
+  classSel.innerHTML = openEnrollments(st).map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}${e.since && e.since > monthNow() ? ' (mulai ' + monthLabel(e.since) + ')' : ''}</option>`).join('');
   if ([...classSel.options].some(o => o.value === prev)) classSel.value = prev;
   classSel.onchange = syncTeacher;
   syncTeacher();
@@ -1005,12 +1104,12 @@ function schedCountOf(studentId, cls, mode) {
 function schedulableStudents(cls, keepId, mode) {
   return S.students.filter(s => {
     if (!s.active) return false;
-    if (cls) return s.enrollments.some(e => {
+    if (cls) return openEnrollments(s).some(e => {
       if (e.class !== cls) return false;
       const { count, freq } = schedCountOf(s.id, e.class, mode);
       return count < freq || s.id === keepId;
     });
-    return s.enrollments.some(e => {
+    return openEnrollments(s).some(e => {
       const { count, freq } = schedCountOf(s.id, e.class, mode);
       return count < freq;
     });
@@ -1022,15 +1121,15 @@ function schedulableStudents(cls, keepId, mode) {
 function searchMissStudent(q, currentCls, mode) {
   const hit = schedulableStudents(null, null, mode).find(s =>
     studentOptLabel(s).toLowerCase().includes(q) &&
-    s.enrollments.some(e => e.class !== currentCls && schedCountOf(s.id, e.class, mode).count < schedCountOf(s.id, e.class, mode).freq));
+    openEnrollments(s).some(e => e.class !== currentCls && schedCountOf(s.id, e.class, mode).count < schedCountOf(s.id, e.class, mode).freq));
   if (!hit) return null;
-  const enr = hit.enrollments.find(e => e.class !== currentCls && schedCountOf(hit.id, e.class, mode).count < schedCountOf(hit.id, e.class, mode).freq);
+  const enr = openEnrollments(hit).find(e => e.class !== currentCls && schedCountOf(hit.id, e.class, mode).count < schedCountOf(hit.id, e.class, mode).freq);
   return { student: hit, class: enr.class };
 }
 function unscheduledEnrollments(studentId, mode) {
   const st = S.students.find(s => s.id === studentId);
   if (!st) return [];
-  return st.enrollments.filter(e => {
+  return openEnrollments(st).filter(e => {
     const { count, freq } = schedCountOf(st.id, e.class, mode);
     return count < freq;
   });
@@ -1047,7 +1146,7 @@ function refreshScheduleStudentList(selectEl, inputEl, cls, keepId, noteEl, mode
       const { count, freq, paid } = schedCountOf(s.id, cls, mode);
       if (count > 0 && count < freq) text += ` · sudah ${count} dari ${freq} jadwal`;
       if (paid === false) text += ' · Belum bayar';
-    } else if (s.enrollments.some(e => schedCountOf(s.id, e.class, mode).paid === false)) {
+    } else if (openEnrollments(s).some(e => schedCountOf(s.id, e.class, mode).paid === false)) {
       text += ' · Belum bayar';
     }
     return { value: s.id, text };
@@ -1468,7 +1567,7 @@ async function renderJadwalTemplate() {
     const rebuildEdClass = () => {
       const st = S.students.find(s => s.id === edStudent.value);
       const prev = edClass.value;
-      edClass.innerHTML = st ? st.enrollments.map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}</option>`).join('') : '';
+      edClass.innerHTML = st ? openEnrollments(st).map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}</option>`).join('') : '';
       if ([...edClass.options].some(o => o.value === prev)) edClass.value = prev;
       syncEdTeacher();
     };
@@ -1479,7 +1578,7 @@ async function renderJadwalTemplate() {
     bindScheduleStudentSearch($('#edStudentQ'), edStudent, () => { rebuildEdClass(); refreshEdStudents(); });
     // Isi awal: kelas template ini, dan murid template ini tetap tampil/terpilih.
     const st0 = S.students.find(s => s.id === t.studentId);
-    edClass.innerHTML = st0 ? st0.enrollments.map(e => `<option value="${e.class}" ${e.class === t.class ? 'selected' : ''}>${e.class} · ${TYPES[e.type]}</option>`).join('') : '';
+    edClass.innerHTML = st0 ? openEnrollments(st0).map(e => `<option value="${e.class}" ${e.class === t.class ? 'selected' : ''}>${e.class} · ${TYPES[e.type]}</option>`).join('') : '';
     refreshScheduleStudentList(edStudent, $('#edStudentQ'), t.class, t.studentId, $('#edStudentNote'), 'template');
     edStudent.value = t.studentId;
     edStudent._lastValid = t.studentId;
@@ -1822,7 +1921,7 @@ async function renderAbsensiMain() {
     bindStudentSearch($('#manStudentQ'), manStudentSel);
     const syncManClass = () => {
       const st = S.students.find(s => s.id === manStudentSel.value);
-      manClassSel.innerHTML = st ? st.enrollments.map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}</option>`).join('') : '';
+      manClassSel.innerHTML = st ? openEnrollments(st).map(e => `<option value="${e.class}">${e.class} · ${TYPES[e.type]}</option>`).join('') : '';
     };
     manStudentSel.onchange = syncManClass;
     syncManClass();
@@ -1898,16 +1997,16 @@ function lookupTariffClient(cls, type, teacherId) {
   if (type === 'home_privat_luar_kota') return Number(t.hp_luar) || 500000;
   return Number(t.regular) || 275000;
 }
-function tariffOfStudent(studentId, cls) {
+function tariffOfStudent(studentId, cls, month) {
   const st = S.students.find(s => s.id === studentId);
-  const enr = st && st.enrollments.find(e => e.class === cls);
+  const enr = st && enrForMonth(st, cls, month || monthNow());
   if (!enr || !S.settings) return 0;
   // Seminggu 2 kali: nominal terisi otomatis tarif kategori x2.
   return lookupTariffClient(enr.class, enr.type, enr.teacherId) * freqOf(enr);
 }
 // Tarif setelah diskon (kategori tarif "Diskon" di form pembayaran).
-function discountedTariffOf(studentId, cls) {
-  const t = tariffOfStudent(studentId, cls);
+function discountedTariffOf(studentId, cls, month) {
+  const t = tariffOfStudent(studentId, cls, month);
   const disc = Number(S.settings && S.settings.discountPercent) || 0;
   return Math.round(t * (1 - disc / 100));
 }
@@ -2117,17 +2216,21 @@ async function renderBayar() {
       const rows = await billingRowsFor(month);
       if (token !== classSyncToken || studentSel.value !== st.id || !classSel.isConnected) return;
       lastBillRows = rows; lastBillMonth = month;
-      classSel.innerHTML = st.enrollments.map(e => `<option value="${e.class}">${classOptionLabel(e, billRowFor(rows, st.id, e.class))}</option>`).join('');
-      const pick = (preferred && st.enrollments.some(e => e.class === preferred))
+      // Pilihan kelas mengikuti bulan pembayaran: kelas yang tertagih
+      // bulan itu + tunggakan kelas lama (baris tagihan server), bukan
+      // semua kelas yang pernah diambil.
+      const payClasses = payClassOptions(st, rows, month);
+      classSel.innerHTML = payClasses.map(e => `<option value="${e.class}">${classOptionLabel(e, billRowFor(rows, st.id, e.class))}</option>`).join('');
+      const pick = (preferred && payClasses.some(e => e.class === preferred))
         ? preferred
-        : (firstUnpaidClass(st, rows) || (st.enrollments[0] || {}).class);
+        : (firstUnpaidClass(st, rows) || (payClasses[0] || {}).class);
       if (pick) classSel.value = pick;
       syncAmount();
       updateClassWarn();
     };
     const syncAmount = () => {
       const disc = $('#payCat').value === 'diskon';
-      $('#payAmount').value = (disc ? discountedTariffOf(studentSel.value, classSel.value) : tariffOfStudent(studentSel.value, classSel.value)) || '';
+      $('#payAmount').value = (disc ? discountedTariffOf(studentSel.value, classSel.value, payMonth()) : tariffOfStudent(studentSel.value, classSel.value, payMonth())) || '';
     };
     studentSel.onchange = () => syncClass();
     classSel.onchange = () => { syncAmount(); updateClassWarn(); };
@@ -2150,7 +2253,7 @@ async function renderBayar() {
       const sid = row.querySelector('.grp-student').value;
       const cls = row.querySelector('.grp-class').value;
       const disc = row.querySelector('.grp-cat').value === 'diskon';
-      return (disc ? discountedTariffOf(sid, cls) : tariffOfStudent(sid, cls)) || '';
+      return (disc ? discountedTariffOf(sid, cls, payMonth()) : tariffOfStudent(sid, cls, payMonth())) || '';
     };
     const updateGrpWarn = row => {
       const warnEl = row.querySelector('.grp-warn');
@@ -2167,10 +2270,11 @@ async function renderBayar() {
       const rows = await billingRowsFor(month);
       if (row._tok !== token || !row.isConnected) return;
       row._bills = rows; row._billMonth = month;
-      row.querySelector('.grp-class').innerHTML = st.enrollments.map(e => `<option value="${e.class}">${classOptionLabel(e, billRowFor(rows, st.id, e.class))}</option>`).join('');
-      const pick = (preferred && st.enrollments.some(e => e.class === preferred))
+      const payClasses = payClassOptions(st, rows, month);
+      row.querySelector('.grp-class').innerHTML = payClasses.map(e => `<option value="${e.class}">${classOptionLabel(e, billRowFor(rows, st.id, e.class))}</option>`).join('');
+      const pick = (preferred && payClasses.some(e => e.class === preferred))
         ? preferred
-        : (firstUnpaidClass(st, rows) || (st.enrollments[0] || {}).class);
+        : (firstUnpaidClass(st, rows) || (payClasses[0] || {}).class);
       if (pick) row.querySelector('.grp-class').value = pick;
       row.querySelector('.grp-amount').value = grpAmountFor(row);
       updateGrpWarn(row);
@@ -2250,9 +2354,9 @@ async function renderBayar() {
     else if (sort === 'terbaru') rows.sort((a, b) => (b.lastPayDate || '').localeCompare(a.lastPayDate || ''));
     $('#billList').innerHTML = rows.length ? `<table class="rtable nums">
       <tr><th>Murid</th><th>Kelas</th><th>Tagihan</th><th>Sudah Bayar</th><th>Sisa</th><th>Tunggakan</th><th>Status</th><th></th></tr>
-      ${rows.map(r => `<tr><td data-label="Murid"><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td data-label="Kelas">${r.class}<br><span class="muted">${TYPES[r.type]}${freqSuffix(r)}</span></td><td data-label="Tagihan">${rp(r.tariff)}</td><td data-label="Sudah Bayar">${rp(r.paid)}${r.creditApplied ? `<br><span class="muted">Kelebihan bayar dipakai ${rp(r.creditApplied)}</span>` : ''}</td><td data-label="Sisa"><b>${rp(r.remaining)}</b></td><td data-label="Tunggakan">${rp(r.arrears || 0)}${r.arrearsMonths ? `<br><span class="badge red">${esc(arrearsText(r))}</span>` : ''}</td><td data-label="Status">${r.status === 'lunas' ? '<span class="badge">Lunas</span>' : r.status === 'tunggakan' ? '<span class="badge red">Tunggakan</span>' : '<span class="badge amber">Belum Bayar</span>'}</td><td data-label="">
-        ${r.remaining > 0 ? `<button class="btn ghost small" data-billpay="${r.studentId}|${r.class}">Bayar</button> ` : ''}
-        ${r.remaining > 0 ? `<a class="btn ghost small" target="_blank" href="${waLink(r.phone, `Halo ${r.studentName}, tagihan les ${r.class} bulan ${S.month} sebesar ${rp(r.remaining)} belum dibayar. Mohon segera dibayarkan. Terima kasih — Synonym Music Course.`)}">Tagih via WhatsApp</a>` : ''}
+      ${rows.map(r => `<tr><td data-label="Murid"><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td data-label="Kelas">${r.class}<br><span class="muted">${TYPES[r.type]}${freqSuffix(r)}</span></td><td data-label="Tagihan">${rp(r.tariff)}</td><td data-label="Sudah Bayar">${rp(r.paid)}${r.creditApplied ? `<br><span class="muted">Kelebihan bayar dipakai ${rp(r.creditApplied)}</span>` : ''}</td><td data-label="Sisa"><b>${rp(r.arrearsOnly ? r.totalDue : r.remaining)}</b>${r.arrearsOnly ? '<br><span class="muted">tunggakan kelas lama</span>' : ''}</td><td data-label="Tunggakan">${rp(r.arrears || 0)}${r.arrearsMonths ? `<br><span class="badge red">${esc(arrearsText(r))}</span>` : ''}</td><td data-label="Status">${r.status === 'lunas' ? '<span class="badge">Lunas</span>' : r.status === 'tunggakan' ? '<span class="badge red">Tunggakan</span>' : '<span class="badge amber">Belum Bayar</span>'}</td><td data-label="">
+        ${(r.arrearsOnly ? r.totalDue : r.remaining) > 0 ? `<button class="btn ghost small" data-billpay="${r.studentId}|${r.class}">Bayar</button> ` : ''}
+        ${(r.arrearsOnly ? r.totalDue : r.remaining) > 0 ? `<a class="btn ghost small" target="_blank" href="${waLink(r.phone, `Halo ${r.studentName}, tagihan les ${r.class} bulan ${S.month} sebesar ${rp(r.arrearsOnly ? r.totalDue : r.remaining)} belum dibayar. Mohon segera dibayarkan. Terima kasih — Synonym Music Course.`)}">Tagih via WhatsApp</a>` : ''}
       </td></tr>`).join('')}
     </table><p class="muted" style="margin-top:6px">${rows.length} tagihan ditampilkan.</p>` : '<p class="muted">Tidak ada tagihan yang cocok.</p>';
     document.querySelectorAll('[data-billpay]').forEach(b => b.onclick = () => {
@@ -2313,6 +2417,7 @@ async function billingRowsFor(month) {
 function billRowFor(rows, studentId, cls) { return (rows || []).find(r => r.studentId === studentId && r.class === cls) || null; }
 function billStatusLabel(row) {
   if (!row) return '';
+  if (row.arrearsOnly) return `Tunggakan kelas lama ${rp(row.totalDue)}`;
   if (row.remaining <= 0) return 'Lunas';
   return `Sisa ${rp(row.remaining)}`;
 }
@@ -2327,11 +2432,20 @@ function classOptionLabel(e, row) {
 // dipakai sebagai pilihan otomatis supaya tidak terjebak di kelas yang
 // sudah lunas (mis. murid 2 kelas yang kelas pertamanya sudah dibayar).
 function firstUnpaidClass(st, rows) {
-  const enr = (st.enrollments || []).find(e => {
-    const row = billRowFor(rows, st.id, e.class);
-    return row && row.remaining > 0;
-  });
-  return enr ? enr.class : null;
+  const row = (rows || []).find(r => r.studentId === st.id && (r.remaining > 0 || (r.arrearsOnly && r.totalDue > 0)));
+  return row ? row.class : null;
+}
+// Kelas yang bisa dibayar pada bulan tertentu: segmen yang berlaku bulan
+// itu, tunggakan kelas lama (baris arrearsOnly), dan kelas terjadwal mulai
+// bulan depan (bayar di muka). Kelas lama yang sudah lunas tidak tampil.
+function payClassOptions(st, rows, month) {
+  const out = [];
+  const seen = new Set();
+  const add = e => { if (e && !seen.has(e.class)) { seen.add(e.class); out.push(e); } };
+  (rows || []).filter(r => r.studentId === st.id).forEach(r => add(enrForMonth(st, r.class, month)));
+  currentEnrollments(st, month).forEach(add);
+  openEnrollments(st).filter(e => e.since && e.since > month).forEach(add);
+  return out;
 }
 // Pesan peringatan bila kelas yang dipilih sudah lunas untuk bulan itu:
 // pembayaran akan menjadi kelebihan bayar (kredit bulan depan), bukan
@@ -2415,7 +2529,7 @@ function drawReceiptPNG(p, s, t, school, group) {
     rows.push({ total: true, label: 'Total gabungan', value: rp(group.reduce((a, g) => a + g.amount, 0)) });
   }
   drawDocPNG({
-    logo: school.logoDokumen || 'logo-dokumen.svg?v=25',
+    logo: school.logoDokumen || 'logo-dokumen.svg?v=26',
     schoolName: school.schoolName,
     contact: docContact(school.address, school.whatsapp, school.email),
     title: isGroup ? 'Bukti Pembayaran Gabungan' : 'Bukti Pembayaran',
@@ -2750,7 +2864,7 @@ function drawSlipPNG(d, slip) {
     { total: true, label: 'Sisa gaji', value: rp(d.remaining) },
   );
   drawDocPNG({
-    logo: d.logo || 'logo-dokumen.svg?v=25',
+    logo: d.logo || 'logo-dokumen.svg?v=26',
     schoolName: d.schoolName,
     contact: docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail),
     title: 'Slip Gaji',
@@ -2825,7 +2939,7 @@ async function renderBroadcast() {
     // itu (dedup — murid multi-kelas yang diajar guru itu muncul sekali).
     const teacherRecipients = () => {
       const tid = $('#bcTeacher').value;
-      return S.students.filter(s => s.active && s.enrollments.some(e => e.teacherId === tid));
+      return S.students.filter(s => s.active && currentEnrollments(s).some(e => e.teacherId === tid));
     };
     const drawTeacherPreview = () => {
       const list = teacherRecipients();
@@ -4228,7 +4342,7 @@ function renderPengTabAkun(body) {
       if (!mbody.isConnected) return;
       if (!j.ok) return errBox(msgEl(), j.error);
       S.settings[field] = null;
-      setPreviews(isWeb ? 'logo-web.svg?v=25' : 'logo-dokumen.svg?v=25');
+      setPreviews(isWeb ? 'logo-web.svg?v=26' : 'logo-dokumen.svg?v=26');
       if (isWeb) renderSidebar();
       okBox(msgEl(), isWeb ? 'Logo web dihapus, kembali ke logo SMC bawaan.' : 'Logo dokumen dihapus, kembali ke logo SMC navy bawaan.');
     };

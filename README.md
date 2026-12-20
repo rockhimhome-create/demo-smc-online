@@ -672,3 +672,69 @@ murid yang benar-benar masuk. Aturannya:
   Laporan Bulanan memakai hitungan yang sama (`payrollForMonth`).
   Label "Tagihan/Dasar tagihan" menjadi "Pembayaran masuk/Dasar
   pembayaran masuk"; rincian slip Excel menambah kolom Bulan Tagihan.
+
+### Pindah Kelas (2026-12-20, aset `?v=26`)
+
+Kasus Oim: murid bulan ini les Bass dan bulan ini habis, bulan depan
+mau pindah Gitar. Tombol **Pindah Kelas** ada di daftar murid dan
+detail murid: pilih kelas lama yang diganti, kelas baru, guru baru
+(hanya pengajar kelas baru), jenis les, frekuensi, dan bulan mulai
+berlaku (bawaan bulan depan). Murid/NIM tetap sama, tidak ada biaya
+pendaftaran lagi, dan murid multi-kelas hanya kelas terpilih yang
+pindah.
+
+Model data: pendaftaran kelas adalah **segmen periode**
+`{class, teacherId, type, freq, since, until, transferFrom?}` —
+`since` bulan pertama tertagih, `until` bulan terakhir tertagih
+(kosong = masih berjalan; data lama tanpa `until` berperilaku persis
+seperti sebelumnya). Pindah kelas menutup segmen lama
+(`until` = bulan sebelum bulan berlaku) dan membuka segmen baru
+(`since` = bulan berlaku), jadi tagihan bulan berjalan tetap kelas
+lama dan kelas lama tidak tertagih lagi sesudahnya. Pindah dua kali
+termasuk kembali ke kelas semula (Bass → Gitar → Bass) didukung
+karena segmen kelas yang sama boleh ada beberapa pada periode
+berbeda. Form Ubah Murid hanya mengubah segmen yang belum ditutup;
+segmen lama yang selesai selalu dipertahankan sebagai riwayat dan
+tampil di detail murid ("Kelas & Riwayat Pindah Kelas").
+
+Aturan bulan berlaku yang aman: tidak boleh di masa lalu, harus
+sesudah bulan mulai kelas lama, kelas baru beda dari kelas lama dan
+tidak sedang/akan diambil murid pada periode itu, guru baru harus
+mengajar kelas baru, dan pindah ditolak bila sudah ada pembayaran
+kelas lama yang teralokasi ke bulan >= bulan berlaku atau absensi
+kelas lama di bulan >= bulan berlaku — supaya bulan yang sudah
+tertagih/terbayar tidak berubah. Pembatalan/penyuntingan pindah
+terjadwal yang belum berlaku belum ada; pindah terjadwal bisa
+dipindah lagi dari kelas barunya untuk bulan sesudahnya.
+
+Jadwal: template mingguan boleh punya batas `fromMonth`/`untilMonth`.
+Saat pindah, template kelas lama dibatasi sampai bulan sebelum
+pindah (jadwal lama berhenti terbentuk, riwayat jadwal/absensi lama
+tidak dihapus) dan jadwal harian manual kelas lama mulai bulan
+berlaku yang belum ada absensinya dihapus. Template kelas baru yang
+dibuat sebelum bulan berlaku baru terbentuk mulai bulan itu, dan
+tidak bentrok dengan template kelas lama di jam yang sama karena
+rentang bulannya tidak tumpang tindih. Jadwal kelas baru dibuat
+terpisah di menu Jadwal. Kuota pertemuan hanya bertambah pada bulan
+segmen kelas itu berlaku.
+
+Pembayaran & penggajian: buku besar per kelas mengalokasikan
+pembayaran FIFO ke bulan tagihan tertua yang belum tertutup
+(termasuk pelunasan tunggakan kelas lama sesudah pindah). Halaman
+Bayar bulan sesudah pindah menampilkan baris "tunggakan kelas lama"
+di samping tagihan kelas baru, dan pilihan kelas di form pembayaran
+mengikuti bulan pembayaran. Alokasi penggajian cash-basis memakai
+segmen yang menagih bulan tagihan itu, jadi pelunasan tunggakan Bass
+di Januari masuk gaji guru Bass Januari berlabel "pelunasan
+tunggakan 2026-12" dan pembayaran Gitar Januari masuk gaji guru
+Gitar. Kelebihan bayar di luar semua bulan tagihan kelas lama tidak
+menghasilkan bagian guru. Bayar dobel yang menyeberang bulan pindah
+ditolak dengan penjelasan.
+
+Permukaan lain mengikuti kelas yang berlaku: daftar murid menampilkan
+chip kelas sekarang + penanda "→ Gitar mulai Januari 2027", saringan
+kelas/menu Kelas/guru/Broadcast memakai kelas yang berlaku sekarang,
+Laporan Bulanan menghitung aktif per kelas pada bulan laporan dan
+murid pindah bukan murid baru, ekspor Excel menampilkan kelas yang
+berlaku sekarang (impor lama tetap jalan), dan tunggakan kelas lama
+tetap masuk tunggakan Keuangan/Beranda sampai dilunasi.
