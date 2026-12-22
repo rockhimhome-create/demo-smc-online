@@ -1,6 +1,16 @@
 // Demo SMC — SPA (data contoh). Tampilan meniru aplikasi asli: sidebar, tema slate/teal.
 const $ = s => document.querySelector(s);
-const rp = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+const rp = n => { const v = Number(n || 0); return 'Rp' + v.toLocaleString('id-ID', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }); };
+// Nominal mutasi bank boleh bersen: tampil 603,24 / 14.000 dan terima isian
+// format Indonesia (603,24 atau 14.000) maupun titik desimal (603.24).
+const fmtSen = v => v == null ? '' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: Number.isInteger(Number(v)) ? 0 : 2, maximumFractionDigits: 2 });
+const parseSen = txt => {
+  const t = String(txt ?? '').replace(/rp/gi, '').replace(/\s/g, '');
+  if (!t) return null;
+  const norm = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
+  const n = Number(norm);
+  return isFinite(n) ? n : NaN;
+};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const monthNow = () => todayStr().slice(0, 7);
@@ -3400,6 +3410,7 @@ async function renderKeuangan() {
         <div class="row" style="margin:8px 0">
           <button class="btn ghost small" id="obBtn">Saldo Awal</button>
           <button class="btn ghost small" id="bfBtn">Biaya Admin Bank</button>
+          <button class="btn ghost small" id="bsBtn">Mutasi Bank</button>
           <span class="muted">Saldo dihitung kumulatif sampai akhir bulan ${S.month}.</span>
         </div>
         <div class="grid g3">
@@ -3418,6 +3429,7 @@ async function renderKeuangan() {
             <div class="kv"><span>Saldo awal total</span><b>${rp(j.openingCash + j.openingBank)}</b></div>
           </div>
         </div>
+        ${(j.bankStatement && j.bankStatement.hasStatement) ? `<p class="muted">Mutasi Bank ${S.month}: bunga ${j.bankStatement.interest != null ? rp(j.bankStatement.interest) : '—'} · pajak bunga ${j.bankStatement.interestTax != null ? rp(j.bankStatement.interestTax) : '—'} · biaya admin ${j.bankStatement.adminFee != null ? rp(j.bankStatement.adminFee) + ' (dari mutasi, menggantikan potongan otomatis bulan ini)' : 'mengikuti potongan otomatis'}.</p>` : ''}
         ${fee.value ? `<p class="muted">Biaya Admin Bank aktif: ${fee.mode === 'persen' ? fee.value + '% dari saldo Rekening akhir bulan' : rp(fee.value) + ' per bulan'} (berlaku sejak ${fee.effectiveFrom}). Potongan bulan ini: ${rp(fee.amount)}.</p>` : '<p class="muted">Biaya Admin Bank belum diisi (nilai 0 = tidak ada potongan).</p>'}
       </div>
       ${j.viaTeacherTotal ? `<div class="card"><b>Uang dipegang guru (tidak masuk kas)</b><p class="muted">${j.viaTeacherCount} pembayaran lewat guru, total ${rp(j.viaTeacherTotal)}. Uang dipegang guru; bagian guru tercatat sudah diterima dan bagian SMC menjadi potongan gaji di Penggajian.</p></div>` : ''}
@@ -3440,7 +3452,7 @@ async function renderKeuangan() {
           <span class="muted">Unduhan mengikuti filter &amp; bulan yang dipilih.</span>
         </div>
         ${showIncome ? `<h4 style="margin-top:4px">Pemasukan (${S.month}) — ${rp(j.incomeTotal)}</h4>
-        ${j.payments.length ? `<table class="rtable"><tr><th>Kwitansi</th><th>Murid</th><th>Kelas</th><th>Nominal</th><th>Metode</th><th></th></tr>${j.payments.map(p => `<tr><td data-label="Kwitansi">${p.receipt || (p.kind === 'pendaftaran' ? '—' : '')}</td><td data-label="Murid">${esc((S.students.find(s => s.id === p.studentId) || {}).name || '')}</td><td data-label="Kelas">${p.kind === 'pendaftaran' ? 'Pendaftaran' : esc(p.class || '')}</td><td data-label="Nominal">${rp(p.amount)}</td><td data-label="Metode">${p.method}</td><td data-label="">${p.viaTeacherId && p.viaDestination === 'guru' ? '<span class="badge amber">Dipegang guru</span>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pemasukan.</p>'}` : ''}
+        ${(j.payments.length || (j.bankIncome || []).length) ? `<table class="rtable"><tr><th>Kwitansi</th><th>Murid</th><th>Kelas</th><th>Nominal</th><th>Metode</th><th></th></tr>${j.payments.map(p => `<tr><td data-label="Kwitansi">${p.receipt || (p.kind === 'pendaftaran' ? '—' : '')}</td><td data-label="Murid">${esc((S.students.find(s => s.id === p.studentId) || {}).name || '')}</td><td data-label="Kelas">${p.kind === 'pendaftaran' ? 'Pendaftaran' : esc(p.class || '')}</td><td data-label="Nominal">${rp(p.amount)}</td><td data-label="Metode">${p.method}</td><td data-label="">${p.viaTeacherId && p.viaDestination === 'guru' ? '<span class="badge amber">Dipegang guru</span>' : ''}</td></tr>`).join('')}${(j.bankIncome || []).map(b => `<tr><td data-label="Kwitansi">—</td><td data-label="Murid">${esc(b.description)}</td><td data-label="Kelas">${esc(b.category)}</td><td data-label="Nominal">${rp(b.amount)}</td><td data-label="Metode">rekening</td><td data-label=""><span class="muted">Mutasi Bank</span></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pemasukan.</p>'}` : ''}
         ${showExpense ? `<h4 style="margin-top:16px">Pengeluaran (${S.month}) — ${rp(j.expenseTotal)}</h4>
         ${j.expenses.length ? `<table class="rtable"><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${j.expenses.map(e => `<tr><td data-label="Tanggal">${e.date || ''}</td><td data-label="Kategori">${esc(e.category)}</td><td data-label="Keterangan">${expandableText(e.description)}${e.eventId && eventName(e.eventId) ? `<br><span class="badge">${esc(eventName(e.eventId))}</span>` : ''}</td><td data-label="Nominal">${rp(e.amount)}</td><td data-label="Dari">${e.method}</td><td data-label="">${e.auto ? '<span class="muted">Otomatis</span>' : `<button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran.</p>'}
         ${j.adminPaid ? `<p class="muted" style="margin-top:8px">Termasuk gaji admin yang sudah dibayar: ${rp(j.adminPaid)}</p>` : ''}` : ''}
@@ -3456,6 +3468,10 @@ async function renderKeuangan() {
         <div class="kv" style="margin-top:10px"><span>Saldo kas kumulatif sampai akhir ${S.month}</span><b>${rp(j.total)}</b></div>
         <div class="kv"><span>Kas Tunai</span><b>${rp(j.tunai)}</b></div>
         <div class="kv"><span>Rekening</span><b>${rp(j.rekening)}</b></div>
+        ${(j.bankStatement && j.bankStatement.hasStatement) ? `<h4 style="margin-top:14px">Mutasi Bank (${S.month})</h4>
+        ${j.bankStatement.interest != null ? `<div class="kv"><span>Bunga Bank (masuk Rekening)</span><b>${rp(j.bankStatement.interest)}</b></div>` : ''}
+        ${j.bankStatement.interestTax != null ? `<div class="kv"><span>Pajak Bunga (keluar Rekening)</span><b>${rp(j.bankStatement.interestTax)}</b></div>` : ''}
+        ${j.bankStatement.adminFee != null ? `<div class="kv"><span>Biaya Admin Bank (keluar Rekening)</span><b>${rp(j.bankStatement.adminFee)}</b></div>` : ''}` : ''}
         <h4 style="margin-top:14px">Murid menunggak — ${rp(j.arrearsTotal)} (${j.arrearsCount} tagihan)</h4>
         ${j.arrears.length ? j.arrears.map(a => `<div class="kv"><span>${esc(a.studentName)} (${a.nim}) · ${a.class}${a.arrearsMonths ? ` · menunggak ${a.arrearsMonths} bulan sejak ${a.firstArrearsMonth || ''}` : ''}</span><b>${rp(a.arrears)}</b></div>`).join('') : '<p class="muted">Tidak ada murid yang menunggak.</p>'}
         <h4 style="margin-top:14px">Kelebihan bayar / kredit murid — ${rp(j.creditTotal || 0)}</h4>
@@ -3538,6 +3554,47 @@ async function renderKeuangan() {
         $('#bfSave').onclick = async () => {
           const r = await api('/api/bank-fee', 'POST', { mode: $('#bfMode').value, value: Number($('#bfVal').value) });
           if (!r.ok) return errBox($('#bfMsg'), r.error);
+          closeModal();
+          load();
+        };
+      };
+      // ---- Mutasi Bank (popup bunga, pajak bunga, biaya admin) ----
+      $('#bsBtn').onclick = () => {
+        const cur = j.bankStatement || {};
+        openModal(`<h3>Mutasi Bank</h3>
+          <p class="muted">Salin tiga angka dari cetakan mutasi bank bulan itu. Bunga tercatat pemasukan Rekening, pajak bunga dan biaya admin pengeluaran Rekening. Nominal boleh bersen, mis. 603,24. Mengubah bulan yang sama mengoreksi catatan, tidak dobel.</p>
+          <p class="muted">Biaya admin yang diisi di sini menggantikan potongan otomatis Biaya Admin Bank bulan itu supaya tidak dobel. Kosongkan biaya admin bila potongan otomatis tetap berlaku; isi 0 bila di mutasi memang tidak ada biaya admin.</p>
+          <div class="row">
+            <div><label>Bulan mutasi</label><input type="month" id="bsMonth" value="${S.month}"></div>
+            <div><label>Bunga (Rp)</label><input id="bsInterest" inputmode="decimal" placeholder="mis. 603,24" value="${fmtSen(cur.interest)}"></div>
+            <div><label>Pajak Bunga (Rp)</label><input id="bsTax" inputmode="decimal" placeholder="mis. 120,65" value="${fmtSen(cur.interestTax)}"></div>
+            <div><label>Biaya Admin (Rp)</label><input id="bsFee" inputmode="decimal" placeholder="mis. 14.000" value="${fmtSen(cur.adminFee)}"></div>
+          </div>
+          <div style="margin-top:14px" class="row"><button class="btn" id="bsSave">Simpan Mutasi Bank</button><button class="btn ghost" id="bsCancel">Batal</button><button class="btn danger" id="bsDelete" style="display:${cur.hasStatement ? '' : 'none'}">Hapus Isian Bulan Ini</button></div>
+          <div id="bsMsg"></div>`);
+        const fill = st => {
+          $('#bsInterest').value = fmtSen(st ? st.interest : null);
+          $('#bsTax').value = fmtSen(st ? st.interestTax : null);
+          $('#bsFee').value = fmtSen(st ? st.adminFee : null);
+          $('#bsDelete').style.display = st && st.hasStatement ? '' : 'none';
+        };
+        $('#bsMonth').onchange = async () => {
+          const r = await api(`/api/bank-statement?month=${$('#bsMonth').value}`);
+          if (r.ok) fill(r.bankStatement);
+        };
+        $('#bsCancel').onclick = () => closeModal();
+        $('#bsSave').onclick = async () => {
+          const payload = { month: $('#bsMonth').value, interest: parseSen($('#bsInterest').value), interestTax: parseSen($('#bsTax').value), adminFee: parseSen($('#bsFee').value) };
+          if ([payload.interest, payload.interestTax, payload.adminFee].some(v => v != null && (isNaN(v) || v < 0))) return errBox($('#bsMsg'), 'Nominal harus berupa angka 0 atau lebih, mis. 603,24.');
+          const r = await api('/api/bank-statement', 'POST', payload);
+          if (!r.ok) return errBox($('#bsMsg'), r.error);
+          closeModal();
+          load();
+        };
+        $('#bsDelete').onclick = async () => {
+          if (!confirm('Hapus isian Mutasi Bank bulan ' + $('#bsMonth').value + '? Saldo Rekening kembali seperti sebelum isian itu.')) return;
+          const r = await api(`/api/bank-statement?month=${$('#bsMonth').value}`, 'DELETE');
+          if (!r.ok) return errBox($('#bsMsg'), r.error);
           closeModal();
           load();
         };
@@ -3751,6 +3808,12 @@ function buildLaporanPdf(j, month, settings, logo) {
         { label: 'Rekening', value: rp(fin.rekening) },
       ]),
     ] },
+    ...((fin.bankStatement && fin.bankStatement.hasStatement) ? [{ items: [
+      h3(`Mutasi Bank (${month})`),
+      ...(fin.bankStatement.interest != null ? [kv('Bunga Bank (masuk Rekening)', rp(fin.bankStatement.interest))] : []),
+      ...(fin.bankStatement.interestTax != null ? [kv('Pajak Bunga (keluar Rekening)', rp(fin.bankStatement.interestTax))] : []),
+      ...(fin.bankStatement.adminFee != null ? [kv('Biaya Admin Bank (keluar Rekening)', rp(fin.bankStatement.adminFee), { last: true })] : []),
+    ] }] : []),
     { items: [
       h3('Diagram'),
       h4('Pemasukan vs Pengeluaran'),
@@ -3996,6 +4059,11 @@ async function renderLaporanBulanan() {
         <div class="card"><div class="muted">Rekening</div><div class="big">${rp(f.rekening)}</div></div>
       </div>
     </div>
+    ${(f.bankStatement && f.bankStatement.hasStatement) ? `<div class="card"><h3>Mutasi Bank (${S.month})</h3>
+      ${f.bankStatement.interest != null ? `<div class="kv"><span>Bunga Bank (masuk Rekening)</span><b>${rp(f.bankStatement.interest)}</b></div>` : ''}
+      ${f.bankStatement.interestTax != null ? `<div class="kv"><span>Pajak Bunga (keluar Rekening)</span><b>${rp(f.bankStatement.interestTax)}</b></div>` : ''}
+      ${f.bankStatement.adminFee != null ? `<div class="kv"><span>Biaya Admin Bank (keluar Rekening)</span><b>${rp(f.bankStatement.adminFee)}</b></div>` : ''}
+    </div>` : ''}
     <div class="card"><h3>Diagram</h3>
       <h4>Pemasukan vs Pengeluaran</h4>
       ${bar('Pemasukan', f.incomeTotal, maxInOut)}

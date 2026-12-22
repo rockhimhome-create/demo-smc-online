@@ -753,3 +753,18 @@ sisa hutang, dan tidak menjadi pemasukan kas/rekening. Bila hutang lebih
 besar dari gaji, sisanya lanjut ke bulan berikutnya. Menghapus slip
 mengembalikan sisa hutang. Laporan Bulanan memisahkan gaji dibayar bersih
 dan potongan hutang; Beranda mengikuti sisa gaji sesudah potongan.
+
+## Mutasi Bank (?v=28, 2026-12-22)
+
+Keuangan → Saldo per Dompet punya tombol "Mutasi Bank" sejajar Saldo Awal
+dan Biaya Admin Bank. Admin memilih bulan lalu menyalin tiga angka dari
+cetakan mutasi bank: Bunga (pemasukan Rekening kategori Bunga Bank),
+Pajak Bunga (pengeluaran Rekening kategori Pajak Bunga), dan Biaya Admin
+(pengeluaran Rekening kategori Biaya Admin Bank). Nominal boleh bersen
+2 desimal (mis. 603,24) supaya saldo Rekening cocok dengan mutasi sampai
+sen. Mengubah isian bulan yang sama mengoreksi catatan, tidak dobel;
+isian boleh dikosongkan per pos. Biaya admin yang diisi lewat Mutasi Bank
+menggantikan potongan otomatis Biaya Admin Bank bulan itu (tidak dobel);
+dikosongkan berarti potongan otomatis tetap berlaku, diisi 0 berarti
+bulan itu memang tidak ada biaya admin. Tiga pos tampil sendiri-sendiri
+di Keuangan, Laporan Bulanan (layar/cetak/PDF), dan unduhan Excel/CSV.
