@@ -706,6 +706,15 @@ function loadDb() {
     d.bankFee = d.bankFee || { mode: 'rupiah', value: 0, effectiveFrom: null };
     d.bankFeeCharges = d.bankFeeCharges || {};
     d.bankStatements = d.bankStatements || {};
+    // Migrasi biaya admin/bunga per transaksi lama -> Biaya Transfer
+    // (satu mekanisme dengan Mutasi Bank, tidak dobel).
+    for (const e of (d.expenses || [])) {
+      if (e.feeFor) {
+        e.category = 'Biaya Transfer';
+        if (!e.feeRecipient) e.feeRecipient = String(e.description || '').replace(/^Biaya admin \/ bunga — (gaji )?/, '') || 'penerima transfer';
+        e.description = 'Biaya transfer ke ' + e.feeRecipient + ' (otomatis dari ' + (e.feeFor.kind === 'slip' ? 'penggajian' : 'pengeluaran') + ')';
+      }
+    }
     // Owner + persen owner + diskon (baru): lengkapi bila data lama belum punya.
     d.owners = d.owners || [];
     d.settings = d.settings || {};
@@ -1231,6 +1240,13 @@ function statementFor(m) {
     })),
   };
 }
+// Baris biaya transfer otomatis dari penggajian/pengeluaran (feeFor).
+function autoTransferFeesFor(m) {
+  return (db.expenses || []).filter(e => e.feeFor && (e.date || '').startsWith(m)).map(e => ({
+    id: 'AUTO-' + e.id, date: e.date || '', recipient: e.feeRecipient || 'penerima transfer',
+    amount: r2(e.amount), source: e.feeFor.kind === 'slip' ? 'penggajian' : 'pengeluaran', auto: true,
+  }));
+}
 function monthEndDate(m) {
   const [y, mo] = m.split('-').map(Number);
   const d = new Date(Date.UTC(y, mo, 0)).getUTCDate();
@@ -1384,13 +1400,16 @@ function financeForMonth(month) {
   // pajak bunga + biaya transfer, dengan total admin dan rinciannya.
   // Ini subtotal dari baris Rekening yang sama — tidak dobel hitung.
   const adminMonthly = expensesOut.filter(e => e.category === 'Biaya Admin Bank').reduce((a, e) => a + e.amount, 0);
+  const autoFees = autoTransferFeesFor(month);
+  const mergedFees = [...(stmt ? stmt.transferFees.map(t => ({ ...t, source: 'manual' })) : []), ...autoFees].sort((a, z) => String(a.date).localeCompare(String(z.date)));
+  const mergedFeeTotal = r2(mergedFees.reduce((a, t) => a + t.amount, 0));
   expenseByWallet.rekening.adminGroup = {
     monthlyFee: r2(adminMonthly),
     interestTax: f.interestTax,
-    transferFeeCount: stmt ? stmt.transferFees.length : 0,
-    transferFeeTotal: f.transferFeeTotal,
-    transferFees: stmt ? stmt.transferFees : [],
-    total: r2(adminMonthly + f.interestTax + f.transferFeeTotal),
+    transferFeeCount: mergedFees.length,
+    transferFeeTotal: mergedFeeTotal,
+    transferFees: mergedFees,
+    total: r2(adminMonthly + f.interestTax + mergedFeeTotal),
   };
   return {
     month,
@@ -1418,13 +1437,14 @@ function financeForMonth(month) {
       interest: stmt ? stmt.interest : null,
       interestTax: stmt ? stmt.interestTax : null,
       adminFee: stmt ? stmt.adminFee : null,
-      hasStatement: !!stmt,
+      hasStatement: !!stmt || autoFees.length > 0,
+      hasManualStatement: !!stmt,
       adminFeeFromStatement: feeFromStatement,
       // Potongan otomatis yang berlaku bila biaya admin mutasi dikosongkan.
       autoFee: feeFromStatement ? null : feeThisMonth,
-      transferFees: stmt ? stmt.transferFees : [],
-      transferFeeCount: stmt ? stmt.transferFees.length : 0,
-      transferFeeTotal: f.transferFeeTotal,
+      transferFees: mergedFees,
+      transferFeeCount: mergedFees.length,
+      transferFeeTotal: mergedFeeTotal,
     },
     arrearsTotal: arrears.reduce((a, b) => a + b.arrears, 0),
     arrearsCount: arrears.length,
@@ -3282,6 +3302,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (body.transferFees !== undefined) {
       if (!Array.isArray(body.transferFees)) return send(res, 400, { ok: false, error: 'Daftar biaya transfer tidak valid.' });
       for (const row of body.transferFees) {
+        if (row && (row.auto || row.source === 'penggajian' || row.source === 'pengeluaran')) continue; // baris otomatis tidak disimpan manual
         const date = String((row && row.date) || '');
         const recipient = String((row && row.recipient) || '').trim();
         const amt = Number(row && row.amount);
@@ -3326,7 +3347,7 @@ function syncOwnerLink(teacherId, wantOwner) {
   // dibuat/diubah/dihapus manual (pola sama seperti Biaya Admin Bank).
   const RE_BANK_FEE_CAT = /biaya[_\s-]?admin[_\s-]?bank/i;
   const RE_ADMIN_FEE_CAT = /biaya[\s_\-]*admin[\s_\-]*(\/[\s_\-]*)?bunga/i;
-  const TRANSFER_FEE_CATEGORY = 'Biaya Admin / Bunga';
+  const TRANSFER_FEE_CATEGORY = 'Biaya Transfer';
   const RE_PAJAK_BUNGA_CAT = /pajak[_\s-]?bunga/i;
   const RE_BUNGA_BANK_CAT = /bunga[_\s-]?bank/i;
   const RE_BIAYA_TRANSFER_CAT = /^biaya[_\s-]?transfer$/i;
@@ -3337,7 +3358,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       ? 'Biaya Transfer dicatat per transaksi lewat tombol Mutasi Bank di Keuangan, tidak bisa dibuat manual.'
       : (RE_PAJAK_BUNGA_CAT.test(cat) || RE_BUNGA_BANK_CAT.test(cat))
         ? 'Bunga dan pajak bunga dicatat lewat tombol Mutasi Bank di Keuangan, tidak bisa dibuat manual.'
-      : 'Biaya Admin / Bunga tercatat otomatis dari transaksi sumbernya, tidak bisa dibuat manual.';
+      : 'Biaya Transfer tercatat otomatis dari transaksi sumbernya atau lewat Mutasi Bank, tidak bisa dibuat manual.';
   const normTransferFee = v => { const n = Math.floor(Number(v) || 0); return n > 0 ? n : 0; };
   const findFeeExpense = (kind, id) => (db.expenses || []).find(e => e.feeFor && e.feeFor.kind === kind && e.feeFor.id === id);
   // Sinkronkan catatan biaya tertaut: buat/perbarui bila metode transfer &
@@ -3349,18 +3370,22 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (old) db.expenses = db.expenses.filter(e => e.id !== old.id);
       return null;
     }
+    const recipient = source.recipient || source.label;
+    const srcLabel = source.kind === 'slip' ? 'penggajian' : 'pengeluaran';
     if (old) {
       old.amount = fee;
       old.date = source.date || old.date;
-      old.description = 'Biaya admin / bunga — ' + source.label;
+      old.category = TRANSFER_FEE_CATEGORY;
+      old.feeRecipient = recipient;
+      old.description = 'Biaya transfer ke ' + recipient + ' (otomatis dari ' + srcLabel + ')';
       return old.id;
     }
     db.counters.expense += 1;
     const rec = {
       id: newId(), category: TRANSFER_FEE_CATEGORY,
-      description: 'Biaya admin / bunga — ' + source.label,
+      description: 'Biaya transfer ke ' + recipient + ' (otomatis dari ' + srcLabel + ')',
       amount: fee, method: 'transfer', date: source.date || TODAY(),
-      eventId: null, feeFor: { kind: source.kind, id: source.id }, auto: true,
+      eventId: null, feeFor: { kind: source.kind, id: source.id }, feeRecipient: recipient, auto: true,
     };
     db.expenses.push(rec);
     return rec.id;
@@ -3378,14 +3403,14 @@ function syncOwnerLink(teacherId, wantOwner) {
     db.expenses.push(ex);
     // Biaya admin/bunga per transaksi (hanya bila via transfer).
     ex.transferFee = ex.method === 'transfer' ? normTransferFee(body.transferFee) : 0;
-    syncTransferFee({ kind: 'expense', id: ex.id, date: ex.date, method: ex.method, fee: ex.transferFee, label: ex.description || ex.category });
+    syncTransferFee({ kind: 'expense', id: ex.id, date: ex.date, method: ex.method, fee: ex.transferFee, label: ex.description || ex.category, recipient: ex.description || ex.category });
     saveDb(db);
     return send(res, 200, { ok: true, expense: ex });
   }
   const expMatch = p.match(/^\/api\/expenses\/([A-Za-z0-9]+)$/);
   if (expMatch && req.method === 'DELETE') {
     const ex = db.expenses.find(e => e.id === expMatch[1]);
-    if (ex && ex.feeFor) return send(res, 400, { ok: false, error: 'Biaya admin / bunga tercatat otomatis dari transaksi sumbernya — hapus dari pengeluaran/gaji sumbernya.' });
+    if (ex && ex.feeFor) return send(res, 400, { ok: false, error: 'Biaya Transfer tercatat otomatis dari transaksi sumbernya — hapus dari pengeluaran/gaji sumbernya.' });
     db.expenses = db.expenses.filter(e => e.id !== expMatch[1]);
     // Hapus catatan biaya admin/bunga yang tertaut ke pengeluaran ini.
     db.expenses = db.expenses.filter(e => !(e.feeFor && e.feeFor.kind === 'expense' && e.feeFor.id === expMatch[1]));
@@ -3396,7 +3421,7 @@ function syncOwnerLink(teacherId, wantOwner) {
   if (expMatch && req.method === 'PUT') {
     const ex = db.expenses.find(e => e.id === expMatch[1]);
     if (!ex) return send(res, 404, { ok: false, error: 'Pengeluaran tidak ditemukan.' });
-    if (ex.feeFor) return send(res, 400, { ok: false, error: 'Biaya admin / bunga tercatat otomatis dari transaksi sumbernya — ubah dari pengeluaran/gaji sumbernya.' });
+    if (ex.feeFor) return send(res, 400, { ok: false, error: 'Biaya Transfer tercatat otomatis dari transaksi sumbernya — ubah dari pengeluaran/gaji sumbernya.' });
     if (body.category !== undefined) {
       const cat = String(body.category || 'Lainnya');
       if (isAutoExpenseCategory(cat)) return send(res, 400, { ok: false, error: autoCategoryError(cat) });
@@ -3424,7 +3449,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     // Biaya admin/bunga mengikuti metode & nominal terbaru (0 / bukan
     // transfer = catatan tertaut dihapus oleh syncTransferFee).
     ex.transferFee = ex.method === 'transfer' ? normTransferFee(body.transferFee !== undefined ? body.transferFee : ex.transferFee) : 0;
-    syncTransferFee({ kind: 'expense', id: ex.id, date: ex.date, method: ex.method, fee: ex.transferFee, label: ex.description || ex.category });
+    syncTransferFee({ kind: 'expense', id: ex.id, date: ex.date, method: ex.method, fee: ex.transferFee, label: ex.description || ex.category, recipient: ex.description || ex.category });
     saveDb(db);
     return send(res, 200, { ok: true, expense: ex });
   }
@@ -4297,7 +4322,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       amount, debtDeduction, debtItems, method, payDate: TODAY(), transferFee,
     };
     db.slips.push(slip);
-    syncTransferFee({ kind: 'slip', id: slip.id, date: slip.payDate, method, fee: transferFee, label: 'gaji ' + slip.recipientName });
+    syncTransferFee({ kind: 'slip', id: slip.id, date: slip.payDate, method, fee: transferFee, label: 'gaji ' + slip.recipientName, recipient: slip.recipientName });
     saveDb(db);
     return send(res, 200, { ok: true, slip });
   }

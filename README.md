@@ -792,3 +792,14 @@ adminnya, rincian di bawahnya: biaya admin bulanan, pajak bunga, dan
 biaya transfer (jumlah transaksi, total, rincian per transaksi). Ini
 subtotal dari baris Rekening yang sama, tidak dobel hitung dengan total
 Rekening/Kas/gabungan.
+
+Tambahan ?v=32: biaya transfer diisi sekali di form Bayar Gaji
+(transfer) dan Tambah/Ubah Pengeluaran Rekening ("Biaya Transfer (Rp)",
+boleh kosong sesama bank), otomatis jadi baris biaya transfer per
+transaksi (kategori Biaya Transfer, kelompok Biaya Admin Bank, tampil
+di Mutasi Bank bertanda otomatis dari penggajian/pengeluaran).
+Mekanisme lama "Biaya admin / bunga" disatukan ke sini, catatan lama
+dimigrasi kategorinya. Ubah/hapus slip/pengeluaran mengoreksi barisnya;
+biaya transfer bukan potongan gaji. Daftar manual Mutasi Bank tetap
+ada untuk rekonsiliasi. Tombol lama "Biaya Admin Bank" di Keuangan
+disembunyikan (pengaturan/hitungan otomatis tidak dihapus).

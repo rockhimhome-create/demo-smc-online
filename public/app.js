@@ -2808,7 +2808,7 @@ async function showSlipDetail(id) {
     <div class="kv"><span>Penerima</span><b>${esc(d.teacherName)}${d.nig ? ` (${d.nig})` : ''}</b></div>
     <div class="kv"><span>Metode</span><b>${slip.method}</b></div>
     <div class="kv"><span>Tanggal bayar</span><b>${slip.payDate}</b></div>
-    ${(slip.transferFee || 0) > 0 ? `<div class="kv noprint"><span>Biaya admin / bunga (Rekening)</span><b>${rp(slip.transferFee)}</b></div>` : ''}
+    ${(slip.transferFee || 0) > 0 ? `<div class="kv noprint"><span>Biaya Transfer (Rekening, biaya sekolah)</span><b>${rp(slip.transferFee)}</b></div>` : ''}
     <div class="doc-sec">Rincian per kelas</div>
     ${groups.length ? groups.map((g, gi) => `<div class="kv"><span>${esc(g.class)} · ${TYPES[g.type] || g.type}${freqSuffix(g)} — ${g.items.length} pembayaran</span><b>${rp(g.teacherAmount)}</b></div><div class="doc-note">Pembayaran masuk ${rp(g.tariff)} · bagian guru ${rp(g.teacherAmount)} · bagian SMC ${rp(g.schoolAmount)}</div><div style="margin:4px 0 8px"><button class="btn ghost small noprint" data-slipgrp="${gi}" data-count="${g.items.length}">Lihat rincian (${g.items.length} pembayaran)</button></div><div id="slipGrp${gi}" style="display:none">${g.items.map(s => `<div class="kv"><span>${esc(s.studentName)} · ${s.class} · ${TYPES[s.type] || s.type}${freqSuffix(s)}${s.billMonth ? ` · tagihan ${esc(s.billMonth)}` : ''}</span><b>${rp(s.teacherAmount)}</b></div><div class="doc-note">Pembayaran masuk ${rp(s.tariff)} · bagian guru ${rp(s.teacherAmount)} · bagian SMC ${rp(s.schoolAmount)}${s.shareNote ? ` · ${esc(s.shareNote)}` : ''}</div>`).join('')}</div>`).join('') : '<p class="muted">Tidak ada rincian pembayaran masuk (gaji admin, atau belum ada murid yang membayar bulan ini).</p>'}
     <div class="kv" style="margin-top:8px"><span>Dasar pembayaran masuk</span><b>${rp(d.basis)}</b></div>
@@ -3350,7 +3350,7 @@ async function renderPenggajian() {
         <p class="muted">${debtList.map(d => `${esc(d.date)} · ${esc(d.note)} · sisa ${rp(d.remaining)}`).join('<br>')}<br>Potongan hutang tampil di slip gaji dan tidak masuk kas SMC. Isi 0 bila bulan ini tidak mau dipotong.</p>` : '<input type="hidden" id="payDebt" value="0">'}
         <label>Nominal dibayar bersih (Rp)</label><input type="number" id="payAmt" min="0" value="${remaining - debtDefault}">
         <label>Metode</label><select id="payMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select>
-        <div id="payFeeWrap" style="display:none;margin-top:10px"><label>Biaya admin / bunga (Rp)</label><input type="number" id="payFee" min="0" value=""><p class="muted">Diisi bila ada biaya admin bank atau bunga, kosongkan bila tidak ada. Biaya dicatat otomatis sebagai pengeluaran dari Rekening (kategori "Biaya Admin / Bunga").</p></div>
+        <div id="payFeeWrap" style="display:none;margin-top:10px"><label>Biaya Transfer (Rp)</label><input type="number" id="payFee" min="0" value=""><p class="muted">Diisi bila transfer kena biaya antarbank, kosongkan bila sesama bank/tidak ada biaya. Otomatis masuk pengeluaran Rekening kategori Biaya Transfer dan kelompok Biaya Admin Bank, tampil di Mutasi Bank. Bukan potongan gaji.</p></div>
         <div id="payTotalLine"></div>
         <div style="margin-top:14px" class="row"><button class="btn" id="paySave">Simpan &amp; Buat Slip</button><button class="btn ghost" id="payCancel">Batal</button></div>
         <div id="payErr"></div>`);
@@ -3432,7 +3432,6 @@ async function renderKeuangan() {
       <div class="card" style="margin-top:12px"><h3>Saldo per Dompet</h3>
         <div class="row" style="margin:8px 0">
           <button class="btn ghost small" id="obBtn">Saldo Awal</button>
-          <button class="btn ghost small" id="bfBtn">Biaya Admin Bank</button>
           <button class="btn ghost small" id="bsBtn">Mutasi Bank</button>
           <span class="muted">Saldo dihitung kumulatif sampai akhir bulan ${S.month}.</span>
         </div>
@@ -3463,7 +3462,7 @@ async function renderKeuangan() {
     // --- Tab Pemasukan & Pengeluaran: halaman penuh ---
     const ioHtml = `
       <div class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Pemasukan &amp; Pengeluaran (${S.month})</h3><button class="btn" id="exAddBtn">+ Tambah Pengeluaran</button></div>
-        <p class="muted">Kategori Biaya Admin Bank dan Gaji Guru tidak bisa dibuat manual — Biaya Admin Bank tercatat otomatis dari pengaturan, gaji guru dari menu Penggajian.</p>
+        <p class="muted">Kategori Biaya Admin Bank, Biaya Transfer, dan Gaji Guru tidak bisa dibuat manual — pos admin bank lewat Mutasi Bank, gaji guru dari menu Penggajian.</p>
         <div class="tabs" id="finKindTabs" style="margin-top:10px">
           <button data-kind="income" class="${finKind === 'income' ? 'active' : ''}">Pemasukan</button>
           <button data-kind="expense" class="${finKind === 'expense' ? 'active' : ''}">Pengeluaran</button>
@@ -3557,33 +3556,6 @@ async function renderKeuangan() {
           load();
         };
       };
-      // ---- Biaya Admin Bank (popup) ----
-      $('#bfBtn').onclick = () => {
-        const preview = () => {
-          const mode = $('#bfMode').value;
-          const v = Number($('#bfVal').value) || 0;
-          $('#bfPrev').textContent = mode === 'persen'
-            ? `${v}% dari saldo Rekening akhir bulan (≈ ${rp(fee.base)} × ${v}% = ${rp(Math.round(fee.base * v / 100))} per bulan)`
-            : `${rp(v)} per bulan`;
-        };
-        openModal(`<h3>Biaya Admin Bank</h3>
-          <p class="muted">Potongan admin bank bulanan di Rekening. Tercatat otomatis satu kali per bulan sebagai pengeluaran dari Rekening (kategori Biaya Admin Bank). Nilai 0 = tidak ada potongan. Berlaku mulai bulan saat disimpan.</p>
-          <div class="row"><div><label>Mode</label><select id="bfMode"><option value="rupiah" ${fee.mode === 'rupiah' ? 'selected' : ''}>Rupiah (tetap Rp/bulan)</option><option value="persen" ${fee.mode === 'persen' ? 'selected' : ''}>Persen (dari saldo Rekening)</option></select></div>
-          <div><label>Nilai</label><input type="number" id="bfVal" min="0" value="${fee.value}"></div></div>
-          <p class="muted" style="margin-top:6px">Pratinjau: <b id="bfPrev"></b></p>
-          <div style="margin-top:14px" class="row"><button class="btn" id="bfSave">Simpan Biaya Admin Bank</button><button class="btn ghost" id="bfCancel">Batal</button></div>
-          <div id="bfMsg"></div>`);
-        $('#bfMode').onchange = preview;
-        $('#bfVal').oninput = preview;
-        preview();
-        $('#bfCancel').onclick = () => closeModal();
-        $('#bfSave').onclick = async () => {
-          const r = await api('/api/bank-fee', 'POST', { mode: $('#bfMode').value, value: Number($('#bfVal').value) });
-          if (!r.ok) return errBox($('#bfMsg'), r.error);
-          closeModal();
-          load();
-        };
-      };
       // ---- Mutasi Bank (popup bunga, pajak bunga, biaya admin) ----
       $('#bsBtn').onclick = () => {
         const cur = j.bankStatement || {};
@@ -3598,6 +3570,7 @@ async function renderKeuangan() {
           </div>
           <h4 style="margin:16px 0 4px">Biaya Transfer Antarbank (per transaksi)</h4>
           <p class="muted">Satu baris per transfer: tanggal, transfer ke siapa, dan biaya adminnya, persis seperti di mutasi. Tiap baris tercatat pengeluaran Rekening kategori Biaya Transfer.</p>
+          <div id="bsTfAuto"></div>
           <div id="bsTfRows"></div>
           <button class="btn ghost small" id="bsTfAdd" type="button">+ Tambah Biaya Transfer</button>
           <div class="kv" style="margin-top:8px"><span>Total biaya transfer</span><b id="bsTfTotal">Rp0</b></div>
@@ -3611,6 +3584,7 @@ async function renderKeuangan() {
           </div>`;
         const updTfTotal = () => {
           let total = 0, n = 0;
+          document.querySelectorAll('#bsTfAuto .kv b').forEach(b => { total += Number(String(b.textContent).replace(/[^0-9]/g, '')) || 0; n += 1; });
           document.querySelectorAll('.bs-tf-amount').forEach(inp => { const v = parseSen(inp.value); if (v > 0) { total += v; n += 1; } });
           $('#bsTfTotal').textContent = rp(total) + (n ? ` (${n} transaksi)` : '');
         };
@@ -3623,8 +3597,10 @@ async function renderKeuangan() {
           $('#bsInterest').value = fmtSen(st ? st.interest : null);
           $('#bsTax').value = fmtSen(st ? st.interestTax : null);
           $('#bsFee').value = fmtSen(st ? st.adminFee : null);
-          $('#bsDelete').style.display = st && st.hasStatement ? '' : 'none';
-          $('#bsTfRows').innerHTML = (st && st.transferFees ? st.transferFees : []).map(tfRowHtml).join('');
+          $('#bsDelete').style.display = st && st.hasManualStatement ? '' : 'none';
+          const allTf = st && st.transferFees ? st.transferFees : [];
+          $('#bsTfAuto').innerHTML = allTf.filter(t => t.auto).map(t => `<div class="kv"><span>${t.date} · transfer ke ${esc(t.recipient)} <span class="badge">otomatis dari ${esc(t.source)}</span></span><b>${rp(t.amount)}</b></div>`).join('');
+          $('#bsTfRows').innerHTML = allTf.filter(t => !t.auto).map(tfRowHtml).join('');
           bindTfRows();
         };
         fill(cur);
@@ -4241,11 +4217,11 @@ function openExpenseModal(e, opts) {
       <div><label>Nominal (Rp)</label><input id="exAmt" type="number" min="0" value="${e ? e.amount : ''}"></div>
       <div><label>Dibayar dari</label><select id="exMethod"><option value="tunai" ${e && e.method === 'tunai' ? 'selected' : ''}>Kas Tunai</option><option value="transfer" ${e && e.method === 'transfer' ? 'selected' : ''}>Rekening</option></select></div>
       <div><label>Tanggal</label><input id="exDate" type="date" value="${e ? (e.date || '') : todayStr()}"></div>
-      <div id="exFeeWrap" style="display:none"><label>Biaya admin / bunga (Rp)</label><input id="exFee" type="number" min="0" value="${e ? (e.transferFee || '') : ''}"></div>
+      <div id="exFeeWrap" style="display:none"><label>Biaya Transfer (Rp)</label><input id="exFee" type="number" min="0" value="${e ? (e.transferFee || '') : ''}"></div>
     </div>
-    <p class="muted" id="exFeeHint" style="display:none">Diisi bila ada biaya admin bank atau bunga, kosongkan bila tidak ada. Biaya dicatat otomatis sebagai pengeluaran dari Rekening (kategori "Biaya Admin / Bunga").</p>
+    <p class="muted" id="exFeeHint" style="display:none">Diisi bila transfer kena biaya antarbank, kosongkan bila sesama bank/tidak ada biaya. Otomatis masuk pengeluaran Rekening kategori Biaya Transfer dan kelompok Biaya Admin Bank, tampil di Mutasi Bank. Bukan potongan gaji.</p>
     <div id="exTotalLine"></div>
-    <p class="muted">Kategori Biaya Admin Bank, Biaya Admin / Bunga, dan Gaji Guru tidak bisa dibuat manual.</p>
+    <p class="muted">Kategori Biaya Admin Bank, Biaya Transfer, dan Gaji Guru tidak bisa dibuat manual — biaya transfer diisi di form ini atau lewat Mutasi Bank.</p>
     <div style="margin-top:14px" class="row"><button class="btn" id="exSave">Simpan Pengeluaran</button><button class="btn ghost" id="exCancel">Batal</button></div>
     <div id="exErr"></div>`);
   $('#exCancel').onclick = () => closeModal();
