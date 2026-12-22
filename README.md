@@ -738,3 +738,18 @@ Laporan Bulanan menghitung aktif per kelas pada bulan laporan dan
 murid pindah bukan murid baru, ekspor Excel menampilkan kelas yang
 berlaku sekarang (impor lama tetap jalan), dan tunggakan kelas lama
 tetap masuk tunggakan Keuangan/Beranda sampai dilunasi.
+
+## Hutang guru/owner/admin (?v=27, 2026-12-22)
+
+Penggajian punya tab "Hutang Guru/Owner": admin mencatat hutang pribadi
+guru/owner/admin (tanggal, jumlah, keterangan kebutuhan), bisa diubah/
+dihapus, sisa hutang tampil per orang dan hutang lunas ditandai Lunas.
+Hutang tidak mengambil uang kas SMC — sekolah hanya mencatat dan
+memotongkan dari gaji. Saat Bayar Gaji ada isian "Potong hutang" (bawaan
+sebesar min(sisa hutang, sisa gaji), bisa diubah termasuk 0) dan nominal
+dibayar bersih menyesuaikan; potongan dialokasikan ke hutang tertua dulu,
+tampil di slip gaji (layar/cetak/PDF/PNG/WA/Excel) beserta keterangan dan
+sisa hutang, dan tidak menjadi pemasukan kas/rekening. Bila hutang lebih
+besar dari gaji, sisanya lanjut ke bulan berikutnya. Menghapus slip
+mengembalikan sisa hutang. Laporan Bulanan memisahkan gaji dibayar bersih
+dan potongan hutang; Beranda mengikuti sisa gaji sesudah potongan.

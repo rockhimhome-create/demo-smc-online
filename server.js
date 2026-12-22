@@ -426,6 +426,8 @@ function emptySeed() {
     attendance: [],
     // Slip gaji: seed kosong (tidak ada slip contoh).
     slips: [],
+    // Hutang pribadi guru/owner/admin: dicatat saja, tidak menyentuh kas SMC.
+    debts: [],
     sessions: [],
     resetStates: {},
     holidays: [
@@ -468,7 +470,7 @@ function emptySeed() {
     finance: { openingCash: 0, openingBank: 0 },
     bankFee: { mode: 'rupiah', value: 0, effectiveFrom: null },
     bankFeeCharges: {},
-    counters: { student: 0, payment: 0, expense: 0, slip: 0, template: 0, slot: 0, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
+    counters: { student: 0, payment: 0, expense: 0, slip: 0, debt: 0, template: 0, slot: 0, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
   };
 }
 
@@ -621,6 +623,7 @@ function seed() {
       { id: 'SL01', slipNo: 'SMC-GJI-0001', period: '2026-12', recipientKind: 'guru', teacherId: 'T02', recipientName: 'Alex', amount: 137500, method: 'tunai', payDate: '2026-12-08' },
       { id: 'SL02', slipNo: 'SMC-GJI-0002', period: '2026-12', recipientKind: 'guru', teacherId: 'T04', recipientName: 'Apray', amount: 250000, method: 'transfer', payDate: '2026-12-09' },
     ],
+    debts: [],
     sessions: [],
     resetStates: {},
     holidays: [
@@ -663,7 +666,7 @@ function seed() {
     finance: { openingCash: 1000000, openingBank: 500000 },
     bankFee: { mode: 'rupiah', value: 10000, effectiveFrom: '2026-12' },
     bankFeeCharges: {},
-    counters: { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
+    counters: { student: 12, payment: 10, expense: 2, slip: 2, debt: 0, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
   };
 }
 // ---------- store ----------
@@ -679,6 +682,7 @@ function loadDb() {
     ];
     d.broadcasts = d.broadcasts || [];
     d.events = d.events || [];
+    d.debts = d.debts || [];
     d.credits = d.credits || [];
     d.classRules = d.classRules || [];
     d.hpRules = d.hpRules || [];
@@ -716,7 +720,7 @@ function loadDb() {
         }
       }
     }
-    d.counters = { student: 12, payment: 10, expense: 2, slip: 2, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3, ...(d.counters || {}) };
+    d.counters = { student: 12, payment: 10, expense: 2, slip: 2, debt: 0, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3, ...(d.counters || {}) };
     return d;
   } catch {
     const db = seed();
@@ -1444,6 +1448,41 @@ function cashAllocations() {
   }
   return out;
 }
+// ---------- hutang pribadi guru/owner/admin ----------
+// Hutang TIDAK mengambil uang kas SMC: sekolah hanya mencatat dan
+// memotongkan dari gaji. Potongan mengurangi gaji bersih yang dibayarkan,
+// tidak menjadi pemasukan kas/rekening. Sisa hutang dihitung dari catatan
+// hutang dikurangi potongan di slip-slip yang masih ada, jadi menghapus
+// slip otomatis mengembalikan sisa hutang (tidak dobel potong).
+function debtDeducted(debtId) {
+  return (db.slips || []).reduce((a, sl) => a + (sl.debtItems || []).filter(x => x.debtId === debtId).reduce((b, x) => b + (Number(x.amount) || 0), 0), 0);
+}
+function enrichDebt(d) {
+  const deducted = debtDeducted(d.id);
+  const remaining = Math.max(0, (Number(d.amount) || 0) - deducted);
+  const teacher = d.teacherId ? db.teachers.find(t => t.id === d.teacherId) : null;
+  return { ...d, recipientName: d.recipientKind === 'admin' ? 'Admin' : (teacher ? teacher.name : d.recipientName || 'Guru'), nig: teacher ? teacher.nig : '', deducted, remaining, settled: remaining <= 0 };
+}
+function debtsFor(recipientKind, teacherId) {
+  return (db.debts || []).filter(d => recipientKind === 'admin' ? d.recipientKind === 'admin' : (d.recipientKind !== 'admin' && d.teacherId === teacherId))
+    .map(enrichDebt).sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id));
+}
+function debtRemainingFor(recipientKind, teacherId) {
+  return debtsFor(recipientKind, teacherId).reduce((a, d) => a + d.remaining, 0);
+}
+// Alokasikan potongan ke hutang tertua dulu (FIFO), snapshot keterangan +
+// sisa sesudah potongan untuk ditampilkan di slip.
+function allocateDebt(recipientKind, teacherId, amount) {
+  let left = amount; const items = [];
+  for (const d of debtsFor(recipientKind, teacherId)) {
+    if (left <= 0) break;
+    if (d.remaining <= 0) continue;
+    const take = Math.min(left, d.remaining);
+    items.push({ debtId: d.id, amount: take, note: d.note || '', date: d.date, remainingAfter: d.remaining - take });
+    left -= take;
+  }
+  return items;
+}
 function payrollForMonth(month) {
   const allocs = cashAllocations().filter(a => a.month === month);
   const sumPart = arr => ({
@@ -1463,6 +1502,8 @@ function payrollForMonth(month) {
     const salary = mine.reduce((a, b) => a + b.teacherAmount, 0);
     const school = mine.reduce((a, b) => a + b.schoolAmount, 0);
     const paid = db.slips.filter(s => s.period === month && s.teacherId === t.id).reduce((a, s) => a + s.amount, 0);
+    const debtPaid = db.slips.filter(s => s.period === month && s.teacherId === t.id).reduce((a, s) => a + (Number(s.debtDeduction) || 0), 0);
+    const debts = debtsFor('guru', t.id);
     return {
       teacherId: t.id, teacherName: t.name, nig: t.nig, classes: t.classes,
       reg, hp,
@@ -1474,14 +1515,16 @@ function payrollForMonth(month) {
         teacherShare: a.teacherAmount, schoolShare: a.schoolAmount,
         studentId: a.studentId, studentName: a.studentName, billMonth: a.billMonth, hp: a.hp, type: a.type,
       })),
-      paid, remaining: Math.max(0, salary - paid - viaReceived - smcDeduction), students: mine,
+      paid, debtPaid, debts, debtRemaining: debts.reduce((a, d) => a + d.remaining, 0), remaining: Math.max(0, salary - paid - debtPaid - viaReceived - smcDeduction), students: mine,
     };
   });
   const adminPaid = db.slips.filter(s => s.period === month && s.recipientKind === 'admin').reduce((a, s) => a + s.amount, 0);
+  const adminDebtPaid = db.slips.filter(s => s.period === month && s.recipientKind === 'admin').reduce((a, s) => a + (Number(s.debtDeduction) || 0), 0);
+  const adminDebts = debtsFor('admin', null);
   const totalSalary = lines.reduce((a, l) => a + l.salary, 0);
   return {
     month, lines,
-    admin: { salary: db.settings.adminSalary, paid: adminPaid, remaining: Math.max(0, db.settings.adminSalary - adminPaid) },
+    admin: { salary: db.settings.adminSalary, paid: adminPaid, debtPaid: adminDebtPaid, debts: adminDebts, debtRemaining: adminDebts.reduce((a, d) => a + d.remaining, 0), remaining: Math.max(0, db.settings.adminSalary - adminPaid - adminDebtPaid) },
     totalSalary, totalRemaining: lines.reduce((a, l) => a + l.remaining, 0),
     totalDue: totalSalary + db.settings.adminSalary,
   };
@@ -1528,8 +1571,9 @@ function monthlyReportData(month) {
     hpTotal: pay.lines.reduce((a, l) => a + (l.hp ? l.hp.salary : 0), 0),
     teacherTotal: pay.totalSalary,
     teacherPaid: pay.lines.reduce((a, l) => a + l.paid, 0),
+    teacherDebtPaid: pay.lines.reduce((a, l) => a + (l.debtPaid || 0), 0),
     teacherRemaining: pay.totalRemaining,
-    adminSalary: pay.admin.salary, adminPaid: pay.admin.paid, adminRemaining: pay.admin.remaining,
+    adminSalary: pay.admin.salary, adminPaid: pay.admin.paid, adminDebtPaid: pay.admin.debtPaid || 0, adminRemaining: pay.admin.remaining,
     totalDue: pay.totalDue,
   };
   return {
@@ -2980,10 +3024,12 @@ function syncOwnerLink(teacherId, wantOwner) {
       ['Total gaji guru — Reguler', pay.regTotal],
       ['Total gaji guru — Home Privat', pay.hpTotal],
       ['Total gaji guru', pay.teacherTotal],
-      ['Gaji guru sudah dibayar', pay.teacherPaid],
+      ['Gaji guru sudah dibayar (bersih)', pay.teacherPaid],
+      ['Potongan hutang guru (tidak masuk kas SMC)', pay.teacherDebtPaid || 0],
       ['Sisa gaji guru harus dibayar', pay.teacherRemaining],
       ['Gaji admin', pay.adminSalary],
-      ['Gaji admin sudah dibayar', pay.adminPaid],
+      ['Gaji admin sudah dibayar (bersih)', pay.adminPaid],
+      ['Potongan hutang admin (tidak masuk kas SMC)', pay.adminDebtPaid || 0],
       ['Sisa gaji admin', pay.adminRemaining],
       ['Total gaji yang harus dibayar (guru + admin)', pay.totalDue],
     ];
@@ -3033,7 +3079,7 @@ function syncOwnerLink(teacherId, wantOwner) {
         { heading: 'Murid Nonaktif Saat Ini (' + r.students.inactive.length + ')', headers: ['Nama', 'NIM', 'Kelas'], types: ['text', 'center', 'text'], rows: inactiveRows.length ? inactiveRows : [['Tidak ada murid nonaktif', '', '']], note: r.students.inactiveNote },
       ], { freeze: 3 }),
       lapSheet('Kehadiran', [{ headers: ['Status', 'Jumlah'], types: ['text', 'count'], rows: [...attRows, ['Total', a.total]], totalLast: true }]),
-      lapSheet('Penggajian', [{ headers: ['Keterangan', 'Jumlah (Rp)'], types: ['text', 'money'], rows: payrollRows, boldRows: [2, 8] }]),
+      lapSheet('Penggajian', [{ headers: ['Keterangan', 'Jumlah (Rp)'], types: ['text', 'money'], rows: payrollRows, boldRows: [2, 10] }]),
       lapSheet('Tunggakan', [{ headers: ['Murid', 'NIM', 'Kelas', 'Bulan Menunggak', 'Sejak', 'Jumlah (Rp)'], types: ['text', 'center', 'text', 'count', 'center', 'money'], rows: arrearsRows.length ? [...arrearsRows, ['Total', '', '', '', '', r.arrearsTotal]] : [['Tidak ada murid yang menunggak', '', '', '', '', 0]], totalLast: true }]),
       lapSheet('Kelebihan Bayar', [{ headers: ['Murid', 'NIM', 'Kelas', 'Jumlah (Rp)'], types: ['text', 'center', 'text', 'money'], rows: creditRows.length ? [...creditRows, ['Total', '', '', r.creditTotal]] : [['Tidak ada kelebihan bayar', '', '', 0]], totalLast: true }]),
     ]);
@@ -3922,12 +3968,12 @@ function syncOwnerLink(teacherId, wantOwner) {
       slipAmount: slip.amount,
     };
     if (slip.recipientKind === 'admin') {
-      const otherSlipsTotal = db.slips.filter(s => s.period === slip.period && s.recipientKind === 'admin' && s.id !== slip.id).reduce((a, s) => a + s.amount, 0);
+      const otherSlipsTotal = db.slips.filter(s => s.period === slip.period && s.recipientKind === 'admin' && s.id !== slip.id).reduce((a, s) => a + s.amount + (Number(s.debtDeduction) || 0), 0);
       const detail = {
         ...base, kind: 'admin', teacherName: 'Admin', teacherPhone: '', nig: '',
         students: [], basis: 0, salary: pay.admin.salary, schoolShare: 0,
-        viaReceived: 0, smcDeduction: 0, otherSlipsTotal,
-        receivedBefore: otherSlipsTotal, totalReceived: pay.admin.paid, remaining: pay.admin.remaining,
+        viaReceived: 0, smcDeduction: 0, otherSlipsTotal, debtDeduction: Number(slip.debtDeduction) || 0, debtItems: slip.debtItems || [],
+        receivedBefore: otherSlipsTotal, totalReceived: pay.admin.paid + (pay.admin.debtPaid || 0), remaining: pay.admin.remaining,
       };
       return send(res, 200, { ok: true, slip, detail });
     }
@@ -3939,12 +3985,12 @@ function syncOwnerLink(teacherId, wantOwner) {
       tariff: s.tariff, billTariff: s.billTariff, billMonth: s.billMonth, payDate: s.payDate, receipt: s.receipt,
       teacherAmount: s.teacherAmount, schoolAmount: s.schoolAmount, shareNote: s.shareNote,
     }));
-    const otherSlipsTotal = db.slips.filter(s => s.period === slip.period && s.teacherId === slip.teacherId && s.id !== slip.id).reduce((a, s) => a + s.amount, 0);
+    const otherSlipsTotal = db.slips.filter(s => s.period === slip.period && s.teacherId === slip.teacherId && s.id !== slip.id).reduce((a, s) => a + s.amount + (Number(s.debtDeduction) || 0), 0);
     const detail = {
       ...base, kind: 'guru', teacherName: line.teacherName, teacherPhone: teacher.phone || '', nig: line.nig,
       students, basis: line.basis, salary: line.salary, schoolShare: line.schoolShare,
-      viaReceived: line.viaReceived, smcDeduction: line.smcDeduction, otherSlipsTotal,
-      receivedBefore: line.viaReceived + otherSlipsTotal, totalReceived: line.viaReceived + line.paid, remaining: line.remaining,
+      viaReceived: line.viaReceived, smcDeduction: line.smcDeduction, otherSlipsTotal, debtDeduction: Number(slip.debtDeduction) || 0, debtItems: slip.debtItems || [],
+      receivedBefore: line.viaReceived + otherSlipsTotal, totalReceived: line.viaReceived + line.paid + (line.debtPaid || 0), remaining: line.remaining,
     };
     return send(res, 200, { ok: true, slip, detail });
   }
@@ -3978,28 +4024,79 @@ function syncOwnerLink(teacherId, wantOwner) {
     const buf = await buildStyledXlsx([{
       name: 'Rincian', title: schoolTitle(),
       subtitle: `Rincian Slip Gaji ${slip.slipNo} · Periode ${slip.period} · ${slip.recipientName || ''} · gaji dari pembayaran masuk`,
-      blocks: [{ headers, types: ['text', 'text', 'center', 'center', 'center', 'money', 'money', 'money', 'text'], rows: [...rows, ['Total', '', '', '', '', sum(5), sum(6), sum(7), '']], totalLast: true }],
+      blocks: [{ headers, types: ['text', 'text', 'center', 'center', 'center', 'money', 'money', 'money', 'text'], rows: [...rows, ['Total', '', '', '', '', sum(5), sum(6), sum(7), '']], totalLast: true },
+        ...((slip.debtItems || []).length ? [{ heading: 'Potongan Hutang (tidak masuk kas SMC)', headers: ['Tanggal Hutang', 'Keterangan Kebutuhan', 'Potongan (Rp)', 'Sisa Hutang (Rp)'], types: ['center', 'text', 'money', 'money'], rows: [...slip.debtItems.map(x => [x.date || '', x.note || '', Number(x.amount) || 0, Number(x.remainingAfter) || 0]), ['Total potongan hutang', '', Number(slip.debtDeduction) || 0, '']], totalLast: true }] : [])],
     }]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="rincian-${slip.slipNo}.xlsx"` });
     return res.end(buf);
   }
+  // ----- hutang pribadi guru/owner/admin -----
+  if (p === '/api/debts' && req.method === 'GET') {
+    const all = (db.debts || []).map(enrichDebt).sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+    return send(res, 200, { ok: true, debts: all });
+  }
+  if (p === '/api/debts' && req.method === 'POST') {
+    const recipientKind = body.recipientKind === 'admin' ? 'admin' : 'guru';
+    const teacher = recipientKind === 'guru' ? db.teachers.find(t => t.id === body.teacherId) : null;
+    if (recipientKind === 'guru' && !teacher) return send(res, 400, { ok: false, error: 'Guru/owner tidak ditemukan.' });
+    const amount = Number(body.amount);
+    if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Jumlah hutang harus lebih dari 0.' });
+    const note = String(body.note || '').trim();
+    if (!note) return send(res, 400, { ok: false, error: 'Keterangan kebutuhan hutang wajib diisi.' });
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : TODAY();
+    db.counters.debt = (db.counters.debt || 0) + 1;
+    const debt = { id: newId(), recipientKind, teacherId: teacher ? teacher.id : null, recipientName: teacher ? teacher.name : 'Admin', date, amount, note };
+    db.debts.push(debt);
+    saveDb(db);
+    return send(res, 200, { ok: true, debt: enrichDebt(debt) });
+  }
+  const debtMatch = p.match(/^\/api\/debts\/([A-Za-z0-9-]+)$/);
+  if (debtMatch && (req.method === 'PUT' || req.method === 'DELETE')) {
+    const debt = (db.debts || []).find(d => d.id === debtMatch[1]);
+    if (!debt) return send(res, 404, { ok: false, error: 'Catatan hutang tidak ditemukan.' });
+    if (req.method === 'DELETE') {
+      if (debtDeducted(debt.id) > 0) return send(res, 400, { ok: false, error: 'Hutang ini sudah pernah dipotong di slip gaji. Hapus slipnya dulu bila potongannya mau dibatalkan.' });
+      db.debts = db.debts.filter(d => d.id !== debt.id);
+      saveDb(db);
+      return send(res, 200, { ok: true });
+    }
+    const amount = Number(body.amount);
+    if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Jumlah hutang harus lebih dari 0.' });
+    if (amount < debtDeducted(debt.id)) return send(res, 400, { ok: false, error: 'Jumlah hutang tidak boleh lebih kecil dari yang sudah dipotong di slip gaji.' });
+    const note = String(body.note || '').trim();
+    if (!note) return send(res, 400, { ok: false, error: 'Keterangan kebutuhan hutang wajib diisi.' });
+    debt.amount = amount; debt.note = note;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) debt.date = body.date;
+    saveDb(db);
+    return send(res, 200, { ok: true, debt: enrichDebt(debt) });
+  }
   if (p === '/api/payroll/pay' && req.method === 'POST') {
     const month = body.month || MONTH_NOW();
-    const amount = Number(body.amount);
-    if (!amount || amount <= 0) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
+    const amount = Number(body.amount) || 0;
+    const debtDeduction = Math.max(0, Number(body.debtDeduction) || 0);
+    if (amount < 0 || (amount <= 0 && debtDeduction <= 0)) return send(res, 400, { ok: false, error: 'Nominal tidak valid.' });
+    const recipientKind = body.recipientKind === 'admin' ? 'admin' : 'guru';
+    const teacher = recipientKind === 'guru' ? db.teachers.find(t => t.id === body.teacherId) : null;
+    if (recipientKind === 'guru' && !teacher) return send(res, 400, { ok: false, error: 'Guru tidak ditemukan.' });
+    const payNow = payrollForMonth(month);
+    const remainingNow = recipientKind === 'admin' ? payNow.admin.remaining : (payNow.lines.find(l => l.teacherId === teacher.id) || {}).remaining || 0;
+    if (amount + debtDeduction > remainingNow) return send(res, 400, { ok: false, error: 'Nominal dibayar + potongan hutang melebihi sisa gaji yang harus dibayar.' });
+    const debtLeft = debtRemainingFor(recipientKind, teacher ? teacher.id : null);
+    if (debtDeduction > debtLeft) return send(res, 400, { ok: false, error: 'Potongan hutang melebihi sisa hutang.' });
+    const debtItems = debtDeduction > 0 ? allocateDebt(recipientKind, teacher ? teacher.id : null, debtDeduction) : [];
     const method = body.method || 'tunai';
     // Biaya admin/bunga per transaksi (hanya bila via transfer). Gaji guru
     // sendiri tetap tidak masuk Keuangan; biayanya TETAP tercatat sebagai
-    // pengeluaran Rekening. Gaji admin via transfer: gaji + biaya sama-sama
-    // mengurangi Rekening.
+    // pengeluaran Rekening. Gaji admin via transfer: gaji bersih + biaya
+    // sama-sama mengurangi Rekening. Potongan hutang tidak masuk kas.
     const transferFee = method === 'transfer' ? normTransferFee(body.transferFee) : 0;
     db.counters.slip += 1;
     const slip = {
       id: newId(), slipNo: 'SMC-GJI-' + String(db.counters.slip).padStart(4, '0'),
-      period: month, recipientKind: body.recipientKind || 'guru',
-      teacherId: body.teacherId || null,
-      recipientName: body.recipientKind === 'admin' ? 'Admin' : (db.teachers.find(t => t.id === body.teacherId) || {}).name || 'Guru',
-      amount, method, payDate: TODAY(), transferFee,
+      period: month, recipientKind,
+      teacherId: teacher ? teacher.id : null,
+      recipientName: recipientKind === 'admin' ? 'Admin' : teacher.name,
+      amount, debtDeduction, debtItems, method, payDate: TODAY(), transferFee,
     };
     db.slips.push(slip);
     syncTransferFee({ kind: 'slip', id: slip.id, date: slip.payDate, method, fee: transferFee, label: 'gaji ' + slip.recipientName });
