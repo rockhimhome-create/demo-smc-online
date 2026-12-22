@@ -777,3 +777,11 @@ transaksi dan totalnya beserta rincian satu per satu di layar, cetak,
 PDF, Excel, dan CSV. Ini berbeda dari "Biaya Admin / Bunga" per
 transaksi keluar yang sudah ada (tertaut ke pengeluaran/gaji sumbernya),
 jadi tidak dobel.
+
+Tambahan ?v=30: Laporan Bulanan membagi pengeluaran dua kelompok seperti
+laporan admin — "Pengeluaran lewat Rekening Bank" dan "Pengeluaran lewat
+Kas (Cash)" — masing-masing rincian per kategori dan total sendiri, lalu
+Total Pengeluaran Gabungan. Pos Mutasi Bank (pajak bunga, biaya admin,
+biaya transfer) masuk kelompok Rekening; gaji admin masuk kelompok
+sesuai metode bayarnya. Tampil di layar, cetak, PDF, Excel, dan CSV;
+total Rekening + total Kas selalu sama dengan total gabungan.

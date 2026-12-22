@@ -3384,6 +3384,18 @@ async function renderPenggajian() {
   await load();
 }
 
+// Pengeluaran dua kelompok: lewat Rekening Bank dan lewat Kas (Cash),
+// masing-masing rincian per kategori + total sendiri, lalu total gabungan.
+const expenseWalletHtml = ew => {
+  if (!ew) return '';
+  const group = (title, g) => `<h4 style="margin-top:12px">${title}</h4>
+    ${g.rows.length ? g.rows.map(r => `<div class="kv"><span>${esc(r.category)} (${r.count} pengeluaran)</span><b>${rp(r.amount)}</b></div>`).join('') : '<p class="muted">Tidak ada pengeluaran.</p>'}
+    <div class="kv total"><span>Total ${title}</span><b>${rp(g.total)}</b></div>`;
+  return group('Pengeluaran lewat Rekening Bank', ew.rekening)
+    + group('Pengeluaran lewat Kas (Cash)', ew.kas)
+    + `<div class="kv total" style="margin-top:10px"><span>Total Pengeluaran Gabungan</span><b>${rp(ew.total)}</b></div>`;
+};
+
 // ---------- Keuangan ----------
 async function renderKeuangan() {
   const m = $('#main');
@@ -3473,6 +3485,8 @@ async function renderKeuangan() {
         ${j.bankStatement.interestTax != null ? `<div class="kv"><span>Pajak Bunga (keluar Rekening)</span><b>${rp(j.bankStatement.interestTax)}</b></div>` : ''}
         ${j.bankStatement.adminFee != null ? `<div class="kv"><span>Biaya Admin Bank (keluar Rekening)</span><b>${rp(j.bankStatement.adminFee)}</b></div>` : ''}
         ${j.bankStatement.transferFeeCount ? `<div class="kv"><span>Biaya Transfer — ${j.bankStatement.transferFeeCount} transaksi (keluar Rekening)</span><b>${rp(j.bankStatement.transferFeeTotal)}</b></div>${j.bankStatement.transferFees.map(t => `<div class="kv"><span>&nbsp;&nbsp;${t.date} · transfer ke ${esc(t.recipient)}</span><b>${rp(t.amount)}</b></div>`).join('')}` : ''}` : ''}
+        <h4 style="margin-top:14px">Pengeluaran per Dompet</h4>
+        ${expenseWalletHtml(j.expenseByWallet)}
         <h4 style="margin-top:14px">Murid menunggak — ${rp(j.arrearsTotal)} (${j.arrearsCount} tagihan)</h4>
         ${j.arrears.length ? j.arrears.map(a => `<div class="kv"><span>${esc(a.studentName)} (${a.nim}) · ${a.class}${a.arrearsMonths ? ` · menunggak ${a.arrearsMonths} bulan sejak ${a.firstArrearsMonth || ''}` : ''}</span><b>${rp(a.arrears)}</b></div>`).join('') : '<p class="muted">Tidak ada murid yang menunggak.</p>'}
         <h4 style="margin-top:14px">Kelebihan bayar / kredit murid — ${rp(j.creditTotal || 0)}</h4>
@@ -3878,6 +3892,20 @@ function buildLaporanPdf(j, month, settings, logo) {
       j.expenseByCategory.map(r => [r.category, String(r.count), rp(r.amount)]),
       'Total pengeluaran', fin.expenseTotal),
     { items: [
+      h3(`Pengeluaran per Dompet (${month})`),
+      h4('Pengeluaran lewat Rekening Bank'),
+      ...((fin.expenseByWallet && fin.expenseByWallet.rekening.rows.length)
+        ? fin.expenseByWallet.rekening.rows.map(r => kv(`${r.category} (${r.count} pengeluaran)`, rp(r.amount)))
+        : [muted('Tidak ada pengeluaran.')]),
+      kv('Total Pengeluaran lewat Rekening Bank', rp(fin.expenseByWallet ? fin.expenseByWallet.rekening.total : 0)),
+      h4('Pengeluaran lewat Kas (Cash)', 10),
+      ...((fin.expenseByWallet && fin.expenseByWallet.kas.rows.length)
+        ? fin.expenseByWallet.kas.rows.map(r => kv(`${r.category} (${r.count} pengeluaran)`, rp(r.amount)))
+        : [muted('Tidak ada pengeluaran.')]),
+      kv('Total Pengeluaran lewat Kas (Cash)', rp(fin.expenseByWallet ? fin.expenseByWallet.kas.total : 0)),
+      kv('Total Pengeluaran Gabungan', rp(fin.expenseByWallet ? fin.expenseByWallet.total : fin.expenseTotal), { last: true }),
+    ] },
+    { items: [
       h3('Murid'),
       h4(`Murid baru bulan ini (${j.students.newStudents.length})`),
       ...(j.students.newStudents.length
@@ -4122,6 +4150,9 @@ async function renderLaporanBulanan() {
     </div>
     <div class="card"><h3>Pengeluaran per Kategori</h3>
       ${j.expenseByCategory.length ? `<table class="rtable"><thead><tr><th>Kategori</th><th>Jumlah Pengeluaran</th><th>Nominal</th></tr></thead><tbody>${j.expenseByCategory.map(r => `<tr><td data-label="Kategori">${esc(r.category)}</td><td data-label="Jumlah Pengeluaran">${r.count}</td><td data-label="Nominal">${rp(r.amount)}</td></tr>`).join('')}</tbody></table><div class="kv" style="margin-top:8px"><span>Total pengeluaran</span><b>${rp(f.expenseTotal)}</b></div>` : '<p class="muted">Tidak ada pengeluaran bulan ini.</p>'}
+    </div>
+    <div class="card"><h3>Pengeluaran per Dompet (${S.month})</h3>
+      ${expenseWalletHtml(f.expenseByWallet)}
     </div>
     <div class="card"><h3>Murid</h3>
       <h4>Murid baru bulan ini (${j.students.newStudents.length})</h4>

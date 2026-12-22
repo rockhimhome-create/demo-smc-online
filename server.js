@@ -1360,6 +1360,26 @@ function financeForMonth(month) {
   }
   const credits = Object.values(creditRows);
   const expenseTotal = r2(f.exTunai + f.exRek + adminPaid + feeThisMonth);
+  // Pengeluaran dibagi dua kelompok seperti laporan admin: lewat Rekening
+  // Bank dan lewat Kas (Cash), masing-masing rincian per kategori + total
+  // sendiri, lalu total gabungan. Pos Mutasi Bank masuk Rekening; gaji
+  // admin masuk kelompok sesuai metode bayarnya.
+  const walletGroup = (rows, adminAmt) => {
+    const byCat = {};
+    for (const e of rows) {
+      const k = e.category || 'Lainnya';
+      if (!byCat[k]) byCat[k] = { category: k, count: 0, amount: 0 };
+      byCat[k].count += 1; byCat[k].amount = r2(byCat[k].amount + (Number(e.amount) || 0));
+    }
+    if (adminAmt > 0) byCat['Gaji Admin'] = { category: 'Gaji Admin', count: 1, amount: r2(adminAmt) };
+    const list = Object.values(byCat).sort((a, z) => z.amount - a.amount);
+    return { rows: list, total: r2(list.reduce((a, r) => a + r.amount, 0)) };
+  };
+  const expenseByWallet = {
+    rekening: walletGroup(expensesOut.filter(e => e.method !== 'tunai'), f.admRek),
+    kas: walletGroup(expensesOut.filter(e => e.method === 'tunai'), f.admTunai),
+  };
+  expenseByWallet.total = r2(expenseByWallet.rekening.total + expenseByWallet.kas.total);
   return {
     month,
     incomeTotal: r2(f.inTunai + f.inRek), incomeTunai: f.inTunai, incomeRek: f.inRek,
@@ -1380,7 +1400,7 @@ function financeForMonth(month) {
       // Saldo Rekening sebelum dipotong biaya bulan ini (dasar hitung mode Persen).
       base: bal.rekening + feeThisMonth,
     },
-    payments: pays, expenses: expensesOut, bankIncome,
+    payments: pays, expenses: expensesOut, bankIncome, expenseByWallet,
     bankStatement: {
       month,
       interest: stmt ? stmt.interest : null,
@@ -1651,7 +1671,7 @@ function monthlyReportData(month) {
       surplus: fin.surplus, total: fin.total, tunai: fin.tunai, rekening: fin.rekening,
       openingCash: fin.openingCash, openingBank: fin.openingBank,
       viaTeacherTotal: fin.viaTeacherTotal, viaTeacherCount: fin.viaTeacherCount, adminPaid: fin.adminPaid,
-      bankStatement: fin.bankStatement,
+      bankStatement: fin.bankStatement, expenseByWallet: fin.expenseByWallet,
     },
     incomeByClass, incomeByMethod, expenseByCategory,
     students: {
@@ -3085,6 +3105,14 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (bst.transferFeeCount) summaryRows.push([`Biaya Transfer (${bst.transferFeeCount} transaksi, keluar Rekening)`, bst.transferFeeTotal]);
     }
     const tfRows = (bst && bst.transferFees ? bst.transferFees : []).map(t => [t.date, t.recipient, t.amount]);
+    const ew = f.expenseByWallet || { rekening: { rows: [], total: 0 }, kas: { rows: [], total: 0 }, total: f.expenseTotal };
+    const ewRows = [
+      ...ew.rekening.rows.map(r => ['Pengeluaran lewat Rekening Bank', r.category, r.count, r.amount]),
+      ['Total Pengeluaran lewat Rekening Bank', '', '', ew.rekening.total],
+      ...ew.kas.rows.map(r => ['Pengeluaran lewat Kas (Cash)', r.category, r.count, r.amount]),
+      ['Total Pengeluaran lewat Kas (Cash)', '', '', ew.kas.total],
+      ['Total Pengeluaran Gabungan', '', '', ew.total],
+    ];
     const summaryHead = ['Keterangan', 'Jumlah (Rp)'];
     // --- Pemasukan per kelas / metode, pengeluaran per kategori ---
     const incClassRows = r.incomeByClass.map(x => [x.class, x.count, x.amount]);
@@ -3127,6 +3155,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       section('Pemasukan per Kelas', ['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], withTotal(incClassRows, 2));
       section('Pemasukan per Metode', ['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], withTotal(incMethodRows, 2));
       section('Pengeluaran per Kategori', ['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], withTotal(expCatRows, 2));
+      section('Pengeluaran per Dompet (Rekening Bank vs Kas)', ['Kelompok', 'Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], ewRows);
       section('Biaya Transfer per Transaksi', ['Tanggal', 'Transfer Ke', 'Biaya (Rp)'], tfRows.length ? [...tfRows, ['Total', `${tfRows.length} transaksi`, bst.transferFeeTotal]] : [['Tidak ada biaya transfer bulan ini', '', 0]]);
       section('Murid Baru Bulan Ini', ['Nama', 'NIM', 'Kelas'], newRows.length ? newRows : [['Tidak ada murid baru bulan ini', '', '']]);
       section('Murid Aktif per Kelas', ['Kelas', 'Murid Aktif'], activeRows.length ? [...activeRows, ['Total', r.students.activeCount]] : [['Tidak ada murid aktif', 0]]);
@@ -3151,6 +3180,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       lapSheet('Pemasukan per Kelas', [{ headers: ['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(incClassRows, 2), totalLast: true }]),
       lapSheet('Pemasukan per Metode', [{ headers: ['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(incMethodRows, 2), totalLast: true }]),
       lapSheet('Pengeluaran per Kategori', [{ headers: ['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(expCatRows, 2), totalLast: true }]),
+      lapSheet('Pengeluaran per Dompet', [{ heading: 'Pengeluaran lewat Rekening Bank vs Kas (Cash)', headers: ['Kelompok', 'Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], types: ['text', 'text', 'count', 'money'], rows: ewRows }]),
       lapSheet('Biaya Transfer', [{ heading: `Biaya Transfer per Transaksi (${tfRows.length} transaksi)`, headers: ['Tanggal', 'Transfer Ke', 'Biaya (Rp)'], types: ['center', 'text', 'money'], rows: tfRows.length ? [...tfRows, ['Total', `${tfRows.length} transaksi`, bst.transferFeeTotal]] : [['Tidak ada biaya transfer bulan ini', '', 0]], totalLast: true }]),
       lapSheet('Murid', [
         { heading: 'Murid Baru Bulan Ini (' + r.students.newStudents.length + ')', headers: ['Nama', 'NIM', 'Kelas'], types: ['text', 'center', 'text'], rows: newRows.length ? newRows : [['Tidak ada murid baru bulan ini', '', '']] },
