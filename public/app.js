@@ -3391,7 +3391,18 @@ const expenseWalletHtml = ew => {
   const group = (title, g) => `<h4 style="margin-top:12px">${title}</h4>
     ${g.rows.length ? g.rows.map(r => `<div class="kv"><span>${esc(r.category)} (${r.count} pengeluaran)</span><b>${rp(r.amount)}</b></div>`).join('') : '<p class="muted">Tidak ada pengeluaran.</p>'}
     <div class="kv total"><span>Total ${title}</span><b>${rp(g.total)}</b></div>`;
-  return group('Pengeluaran lewat Rekening Bank', ew.rekening)
+  const ag = ew.rekening.adminGroup;
+  const rekeningRows = ew.rekening.rows.filter(r => !['Biaya Admin Bank', 'Pajak Bunga', 'Biaya Transfer'].includes(r.category));
+  const rekeningHtml = `<h4 style="margin-top:12px">Pengeluaran lewat Rekening Bank</h4>
+    ${rekeningRows.map(r => `<div class="kv"><span>${esc(r.category)} (${r.count} pengeluaran)</span><b>${rp(r.amount)}</b></div>`).join('')}
+    ${(ag && ag.total > 0) ? `<div class="kv"><span><b>Biaya Admin Bank</b> (kelompok admin bank)</span><b>${rp(ag.total)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;Biaya admin bulanan</span><b>${rp(ag.monthlyFee)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;Pajak bunga</span><b>${rp(ag.interestTax)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;Biaya transfer (${ag.transferFeeCount} transaksi)</span><b>${rp(ag.transferFeeTotal)}</b></div>
+      ${ag.transferFees.map(t => `<div class="kv"><span>&nbsp;&nbsp;&nbsp;&nbsp;${t.date} · transfer ke ${esc(t.recipient)}</span><b>${rp(t.amount)}</b></div>`).join('')}` : ''}
+    ${(!rekeningRows.length && !(ag && ag.total > 0)) ? '<p class="muted">Tidak ada pengeluaran.</p>' : ''}
+    <div class="kv total"><span>Total Pengeluaran lewat Rekening Bank</span><b>${rp(ew.rekening.total)}</b></div>`;
+  return rekeningHtml
     + group('Pengeluaran lewat Kas (Cash)', ew.kas)
     + `<div class="kv total" style="margin-top:10px"><span>Total Pengeluaran Gabungan</span><b>${rp(ew.total)}</b></div>`;
 };
@@ -3894,9 +3905,14 @@ function buildLaporanPdf(j, month, settings, logo) {
     { items: [
       h3(`Pengeluaran per Dompet (${month})`),
       h4('Pengeluaran lewat Rekening Bank'),
-      ...((fin.expenseByWallet && fin.expenseByWallet.rekening.rows.length)
-        ? fin.expenseByWallet.rekening.rows.map(r => kv(`${r.category} (${r.count} pengeluaran)`, rp(r.amount)))
-        : [muted('Tidak ada pengeluaran.')]),
+      ...((fin.expenseByWallet ? fin.expenseByWallet.rekening.rows.filter(r => !['Biaya Admin Bank', 'Pajak Bunga', 'Biaya Transfer'].includes(r.category)) : []).map(r => kv(`${r.category} (${r.count} pengeluaran)`, rp(r.amount)))),
+      ...((fin.expenseByWallet && fin.expenseByWallet.rekening.adminGroup && fin.expenseByWallet.rekening.adminGroup.total > 0) ? (() => { const ag = fin.expenseByWallet.rekening.adminGroup; return [
+        kv('Biaya Admin Bank (kelompok admin bank)', rp(ag.total)),
+        kv('  Biaya admin bulanan', rp(ag.monthlyFee)),
+        kv('  Pajak bunga', rp(ag.interestTax)),
+        kv(`  Biaya transfer (${ag.transferFeeCount} transaksi)`, rp(ag.transferFeeTotal)),
+        ...ag.transferFees.map(t => kv(`    ${t.date} transfer ke ${t.recipient}`, rp(t.amount))),
+      ]; })() : []),
       kv('Total Pengeluaran lewat Rekening Bank', rp(fin.expenseByWallet ? fin.expenseByWallet.rekening.total : 0)),
       h4('Pengeluaran lewat Kas (Cash)', 10),
       ...((fin.expenseByWallet && fin.expenseByWallet.kas.rows.length)

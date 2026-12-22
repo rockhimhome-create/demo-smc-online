@@ -1380,6 +1380,18 @@ function financeForMonth(month) {
     kas: walletGroup(expensesOut.filter(e => e.method === 'tunai'), f.admTunai),
   };
   expenseByWallet.total = r2(expenseByWallet.rekening.total + expenseByWallet.kas.total);
+  // Kelompok "Biaya Admin Bank" di dalam Rekening: biaya admin bulanan +
+  // pajak bunga + biaya transfer, dengan total admin dan rinciannya.
+  // Ini subtotal dari baris Rekening yang sama — tidak dobel hitung.
+  const adminMonthly = expensesOut.filter(e => e.category === 'Biaya Admin Bank').reduce((a, e) => a + e.amount, 0);
+  expenseByWallet.rekening.adminGroup = {
+    monthlyFee: r2(adminMonthly),
+    interestTax: f.interestTax,
+    transferFeeCount: stmt ? stmt.transferFees.length : 0,
+    transferFeeTotal: f.transferFeeTotal,
+    transferFees: stmt ? stmt.transferFees : [],
+    total: r2(adminMonthly + f.interestTax + f.transferFeeTotal),
+  };
   return {
     month,
     incomeTotal: r2(f.inTunai + f.inRek), incomeTunai: f.inTunai, incomeRek: f.inRek,
@@ -3106,8 +3118,16 @@ function syncOwnerLink(teacherId, wantOwner) {
     }
     const tfRows = (bst && bst.transferFees ? bst.transferFees : []).map(t => [t.date, t.recipient, t.amount]);
     const ew = f.expenseByWallet || { rekening: { rows: [], total: 0 }, kas: { rows: [], total: 0 }, total: f.expenseTotal };
+    const ag = ew.rekening.adminGroup || { monthlyFee: 0, interestTax: 0, transferFeeCount: 0, transferFeeTotal: 0, transferFees: [], total: 0 };
     const ewRows = [
-      ...ew.rekening.rows.map(r => ['Pengeluaran lewat Rekening Bank', r.category, r.count, r.amount]),
+      ...ew.rekening.rows.filter(r => !['Biaya Admin Bank', 'Pajak Bunga', 'Biaya Transfer'].includes(r.category)).map(r => ['Pengeluaran lewat Rekening Bank', r.category, r.count, r.amount]),
+      ...(ag.total > 0 ? [
+        ['Pengeluaran lewat Rekening Bank', 'Biaya Admin Bank (kelompok admin bank)', '', ag.total],
+        ['  Biaya admin bulanan', '', '', ag.monthlyFee],
+        ['  Pajak bunga', '', '', ag.interestTax],
+        ['  Biaya transfer', `${ag.transferFeeCount} transaksi`, '', ag.transferFeeTotal],
+        ...ag.transferFees.map(t => [`    ${t.date} transfer ke ${t.recipient}`, '', '', t.amount]),
+      ] : []),
       ['Total Pengeluaran lewat Rekening Bank', '', '', ew.rekening.total],
       ...ew.kas.rows.map(r => ['Pengeluaran lewat Kas (Cash)', r.category, r.count, r.amount]),
       ['Total Pengeluaran lewat Kas (Cash)', '', '', ew.kas.total],

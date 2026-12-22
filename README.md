@@ -785,3 +785,10 @@ Total Pengeluaran Gabungan. Pos Mutasi Bank (pajak bunga, biaya admin,
 biaya transfer) masuk kelompok Rekening; gaji admin masuk kelompok
 sesuai metode bayarnya. Tampil di layar, cetak, PDF, Excel, dan CSV;
 total Rekening + total Kas selalu sama dengan total gabungan.
+
+Tambahan ?v=31: di dalam Pengeluaran lewat Rekening Bank, pos potongan
+admin bank dijadikan satu kelompok "Biaya Admin Bank" dengan total
+adminnya, rincian di bawahnya: biaya admin bulanan, pajak bunga, dan
+biaya transfer (jumlah transaksi, total, rincian per transaksi). Ini
+subtotal dari baris Rekening yang sama, tidak dobel hitung dengan total
+Rekening/Kas/gabungan.
