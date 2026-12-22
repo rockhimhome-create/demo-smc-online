@@ -3429,7 +3429,7 @@ async function renderKeuangan() {
             <div class="kv"><span>Saldo awal total</span><b>${rp(j.openingCash + j.openingBank)}</b></div>
           </div>
         </div>
-        ${(j.bankStatement && j.bankStatement.hasStatement) ? `<p class="muted">Mutasi Bank ${S.month}: bunga ${j.bankStatement.interest != null ? rp(j.bankStatement.interest) : '—'} · pajak bunga ${j.bankStatement.interestTax != null ? rp(j.bankStatement.interestTax) : '—'} · biaya admin ${j.bankStatement.adminFee != null ? rp(j.bankStatement.adminFee) + ' (dari mutasi, menggantikan potongan otomatis bulan ini)' : 'mengikuti potongan otomatis'}.</p>` : ''}
+        ${(j.bankStatement && j.bankStatement.hasStatement) ? `<p class="muted">Mutasi Bank ${S.month}: bunga ${j.bankStatement.interest != null ? rp(j.bankStatement.interest) : '—'} · pajak bunga ${j.bankStatement.interestTax != null ? rp(j.bankStatement.interestTax) : '—'} · biaya admin ${j.bankStatement.adminFee != null ? rp(j.bankStatement.adminFee) + ' (dari mutasi, menggantikan potongan otomatis bulan ini)' : 'mengikuti potongan otomatis'}${j.bankStatement.transferFeeCount ? ` · biaya transfer ${j.bankStatement.transferFeeCount} transaksi ${rp(j.bankStatement.transferFeeTotal)}` : ''}.</p>` : ''}
         ${fee.value ? `<p class="muted">Biaya Admin Bank aktif: ${fee.mode === 'persen' ? fee.value + '% dari saldo Rekening akhir bulan' : rp(fee.value) + ' per bulan'} (berlaku sejak ${fee.effectiveFrom}). Potongan bulan ini: ${rp(fee.amount)}.</p>` : '<p class="muted">Biaya Admin Bank belum diisi (nilai 0 = tidak ada potongan).</p>'}
       </div>
       ${j.viaTeacherTotal ? `<div class="card"><b>Uang dipegang guru (tidak masuk kas)</b><p class="muted">${j.viaTeacherCount} pembayaran lewat guru, total ${rp(j.viaTeacherTotal)}. Uang dipegang guru; bagian guru tercatat sudah diterima dan bagian SMC menjadi potongan gaji di Penggajian.</p></div>` : ''}
@@ -3471,7 +3471,8 @@ async function renderKeuangan() {
         ${(j.bankStatement && j.bankStatement.hasStatement) ? `<h4 style="margin-top:14px">Mutasi Bank (${S.month})</h4>
         ${j.bankStatement.interest != null ? `<div class="kv"><span>Bunga Bank (masuk Rekening)</span><b>${rp(j.bankStatement.interest)}</b></div>` : ''}
         ${j.bankStatement.interestTax != null ? `<div class="kv"><span>Pajak Bunga (keluar Rekening)</span><b>${rp(j.bankStatement.interestTax)}</b></div>` : ''}
-        ${j.bankStatement.adminFee != null ? `<div class="kv"><span>Biaya Admin Bank (keluar Rekening)</span><b>${rp(j.bankStatement.adminFee)}</b></div>` : ''}` : ''}
+        ${j.bankStatement.adminFee != null ? `<div class="kv"><span>Biaya Admin Bank (keluar Rekening)</span><b>${rp(j.bankStatement.adminFee)}</b></div>` : ''}
+        ${j.bankStatement.transferFeeCount ? `<div class="kv"><span>Biaya Transfer — ${j.bankStatement.transferFeeCount} transaksi (keluar Rekening)</span><b>${rp(j.bankStatement.transferFeeTotal)}</b></div>${j.bankStatement.transferFees.map(t => `<div class="kv"><span>&nbsp;&nbsp;${t.date} · transfer ke ${esc(t.recipient)}</span><b>${rp(t.amount)}</b></div>`).join('')}` : ''}` : ''}
         <h4 style="margin-top:14px">Murid menunggak — ${rp(j.arrearsTotal)} (${j.arrearsCount} tagihan)</h4>
         ${j.arrears.length ? j.arrears.map(a => `<div class="kv"><span>${esc(a.studentName)} (${a.nim}) · ${a.class}${a.arrearsMonths ? ` · menunggak ${a.arrearsMonths} bulan sejak ${a.firstArrearsMonth || ''}` : ''}</span><b>${rp(a.arrears)}</b></div>`).join('') : '<p class="muted">Tidak ada murid yang menunggak.</p>'}
         <h4 style="margin-top:14px">Kelebihan bayar / kredit murid — ${rp(j.creditTotal || 0)}</h4>
@@ -3570,13 +3571,42 @@ async function renderKeuangan() {
             <div><label>Pajak Bunga (Rp)</label><input id="bsTax" inputmode="decimal" placeholder="mis. 120,65" value="${fmtSen(cur.interestTax)}"></div>
             <div><label>Biaya Admin (Rp)</label><input id="bsFee" inputmode="decimal" placeholder="mis. 14.000" value="${fmtSen(cur.adminFee)}"></div>
           </div>
+          <h4 style="margin:16px 0 4px">Biaya Transfer Antarbank (per transaksi)</h4>
+          <p class="muted">Satu baris per transfer: tanggal, transfer ke siapa, dan biaya adminnya, persis seperti di mutasi. Tiap baris tercatat pengeluaran Rekening kategori Biaya Transfer.</p>
+          <div id="bsTfRows"></div>
+          <button class="btn ghost small" id="bsTfAdd" type="button">+ Tambah Biaya Transfer</button>
+          <div class="kv" style="margin-top:8px"><span>Total biaya transfer</span><b id="bsTfTotal">Rp0</b></div>
           <div style="margin-top:14px" class="row"><button class="btn" id="bsSave">Simpan Mutasi Bank</button><button class="btn ghost" id="bsCancel">Batal</button><button class="btn danger" id="bsDelete" style="display:${cur.hasStatement ? '' : 'none'}">Hapus Isian Bulan Ini</button></div>
           <div id="bsMsg"></div>`);
+        const tfRowHtml = t => `<div class="row bs-tf-row" style="align-items:flex-end;margin-bottom:8px">
+            <div><label>Tanggal</label><input type="date" class="bs-tf-date" value="${t ? t.date : ''}"></div>
+            <div style="flex:2"><label>Transfer ke</label><input class="bs-tf-recipient" placeholder="nama penerima" value="${t ? esc(t.recipient) : ''}"></div>
+            <div><label>Biaya (Rp)</label><input class="bs-tf-amount" inputmode="decimal" placeholder="mis. 6.500" value="${t ? fmtSen(t.amount) : ''}"></div>
+            <button class="btn danger small bs-tf-del" type="button">Hapus</button>
+          </div>`;
+        const updTfTotal = () => {
+          let total = 0, n = 0;
+          document.querySelectorAll('.bs-tf-amount').forEach(inp => { const v = parseSen(inp.value); if (v > 0) { total += v; n += 1; } });
+          $('#bsTfTotal').textContent = rp(total) + (n ? ` (${n} transaksi)` : '');
+        };
+        const bindTfRows = () => {
+          document.querySelectorAll('.bs-tf-del').forEach(b => b.onclick = () => { b.closest('.bs-tf-row').remove(); updTfTotal(); });
+          document.querySelectorAll('.bs-tf-amount').forEach(inp => inp.oninput = updTfTotal);
+          updTfTotal();
+        };
         const fill = st => {
           $('#bsInterest').value = fmtSen(st ? st.interest : null);
           $('#bsTax').value = fmtSen(st ? st.interestTax : null);
           $('#bsFee').value = fmtSen(st ? st.adminFee : null);
           $('#bsDelete').style.display = st && st.hasStatement ? '' : 'none';
+          $('#bsTfRows').innerHTML = (st && st.transferFees ? st.transferFees : []).map(tfRowHtml).join('');
+          bindTfRows();
+        };
+        fill(cur);
+        $('#bsTfAdd').onclick = () => {
+          const month = $('#bsMonth').value || S.month;
+          $('#bsTfRows').insertAdjacentHTML('beforeend', tfRowHtml({ date: month + '-01', recipient: '', amount: null }));
+          bindTfRows();
         };
         $('#bsMonth').onchange = async () => {
           const r = await api(`/api/bank-statement?month=${$('#bsMonth').value}`);
@@ -3584,7 +3614,13 @@ async function renderKeuangan() {
         };
         $('#bsCancel').onclick = () => closeModal();
         $('#bsSave').onclick = async () => {
-          const payload = { month: $('#bsMonth').value, interest: parseSen($('#bsInterest').value), interestTax: parseSen($('#bsTax').value), adminFee: parseSen($('#bsFee').value) };
+          const transferFees = [...document.querySelectorAll('.bs-tf-row')].map(row => ({
+            date: row.querySelector('.bs-tf-date').value,
+            recipient: row.querySelector('.bs-tf-recipient').value.trim(),
+            amount: parseSen(row.querySelector('.bs-tf-amount').value),
+          })).filter(t => t.recipient || t.amount);
+          if (transferFees.some(t => !t.date || !t.recipient || !(t.amount > 0))) return errBox($('#bsMsg'), 'Tiap biaya transfer wajib ada tanggal, transfer ke siapa, dan biaya lebih dari 0.');
+          const payload = { month: $('#bsMonth').value, interest: parseSen($('#bsInterest').value), interestTax: parseSen($('#bsTax').value), adminFee: parseSen($('#bsFee').value), transferFees };
           if ([payload.interest, payload.interestTax, payload.adminFee].some(v => v != null && (isNaN(v) || v < 0))) return errBox($('#bsMsg'), 'Nominal harus berupa angka 0 atau lebih, mis. 603,24.');
           const r = await api('/api/bank-statement', 'POST', payload);
           if (!r.ok) return errBox($('#bsMsg'), r.error);
@@ -3812,7 +3848,11 @@ function buildLaporanPdf(j, month, settings, logo) {
       h3(`Mutasi Bank (${month})`),
       ...(fin.bankStatement.interest != null ? [kv('Bunga Bank (masuk Rekening)', rp(fin.bankStatement.interest))] : []),
       ...(fin.bankStatement.interestTax != null ? [kv('Pajak Bunga (keluar Rekening)', rp(fin.bankStatement.interestTax))] : []),
-      ...(fin.bankStatement.adminFee != null ? [kv('Biaya Admin Bank (keluar Rekening)', rp(fin.bankStatement.adminFee), { last: true })] : []),
+      ...(fin.bankStatement.adminFee != null ? [kv('Biaya Admin Bank (keluar Rekening)', rp(fin.bankStatement.adminFee))] : []),
+      ...(fin.bankStatement.transferFeeCount ? [
+        kv(`Biaya Transfer — ${fin.bankStatement.transferFeeCount} transaksi (keluar Rekening)`, rp(fin.bankStatement.transferFeeTotal)),
+        ...table(['Tanggal', 'Transfer Ke', 'Biaya'], fin.bankStatement.transferFees.map(t => [t.date, t.recipient, rp(t.amount)]), [0.22, 0.48, 0.30], ['left', 'left', 'right']),
+      ] : []),
     ] }] : []),
     { items: [
       h3('Diagram'),
@@ -4063,6 +4103,8 @@ async function renderLaporanBulanan() {
       ${f.bankStatement.interest != null ? `<div class="kv"><span>Bunga Bank (masuk Rekening)</span><b>${rp(f.bankStatement.interest)}</b></div>` : ''}
       ${f.bankStatement.interestTax != null ? `<div class="kv"><span>Pajak Bunga (keluar Rekening)</span><b>${rp(f.bankStatement.interestTax)}</b></div>` : ''}
       ${f.bankStatement.adminFee != null ? `<div class="kv"><span>Biaya Admin Bank (keluar Rekening)</span><b>${rp(f.bankStatement.adminFee)}</b></div>` : ''}
+      ${f.bankStatement.transferFeeCount ? `<div class="kv"><span>Biaya Transfer — ${f.bankStatement.transferFeeCount} transaksi (keluar Rekening)</span><b>${rp(f.bankStatement.transferFeeTotal)}</b></div>
+      <table class="rtable"><thead><tr><th>Tanggal</th><th>Transfer Ke</th><th>Biaya</th></tr></thead><tbody>${f.bankStatement.transferFees.map(t => `<tr><td data-label="Tanggal">${t.date}</td><td data-label="Transfer Ke">${esc(t.recipient)}</td><td data-label="Biaya">${rp(t.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
     </div>` : ''}
     <div class="card"><h3>Diagram</h3>
       <h4>Pemasukan vs Pengeluaran</h4>

@@ -768,3 +768,12 @@ menggantikan potongan otomatis Biaya Admin Bank bulan itu (tidak dobel);
 dikosongkan berarti potongan otomatis tetap berlaku, diisi 0 berarti
 bulan itu memang tidak ada biaya admin. Tiga pos tampil sendiri-sendiri
 di Keuangan, Laporan Bulanan (layar/cetak/PDF), dan unduhan Excel/CSV.
+
+Tambahan ?v=29: form Mutasi Bank juga memuat daftar Biaya Transfer
+antarbank per transaksi (tanggal, transfer ke siapa, biaya adminnya;
+tambah/ubah/hapus baris). Tiap baris tercatat pengeluaran Rekening
+kategori Biaya Transfer. Laporan Bulanan menampilkan ringkasan jumlah
+transaksi dan totalnya beserta rincian satu per satu di layar, cetak,
+PDF, Excel, dan CSV. Ini berbeda dari "Biaya Admin / Bunga" per
+transaksi keluar yang sudah ada (tertaut ke pengeluaran/gaji sumbernya),
+jadi tidak dobel.

@@ -1225,6 +1225,10 @@ function statementFor(m) {
     interest: st.interest == null ? null : r2(st.interest),
     interestTax: st.interestTax == null ? null : r2(st.interestTax),
     adminFee: st.adminFee == null ? null : r2(st.adminFee),
+    // Biaya transfer antarbank per transaksi: [{id, date, recipient, amount}]
+    transferFees: (Array.isArray(st.transferFees) ? st.transferFees : []).map(t => ({
+      id: t.id || '', date: t.date || '', recipient: t.recipient || '', amount: r2(t.amount),
+    })),
   };
 }
 function monthEndDate(m) {
@@ -1250,12 +1254,13 @@ function monthFlows(m) {
   const stmt = statementFor(m);
   const interest = stmt && stmt.interest != null ? stmt.interest : 0;
   const interestTax = stmt && stmt.interestTax != null ? stmt.interestTax : 0;
+  const transferFeeTotal = stmt ? r2(stmt.transferFees.reduce((a, t) => a + t.amount, 0)) : 0;
   let trTunai = 0, trRek = 0;
   for (const tr of db.transfers.filter(t => (t.date || '').startsWith(m))) {
     if (tr.from === 'tunai') { trTunai -= tr.amount; trRek += tr.amount; }
     else { trRek -= tr.amount; trTunai += tr.amount; }
   }
-  return { inTunai, inRek: r2(inRek + interest), exTunai, exRek: r2(exRek + interestTax), admTunai, admRek, trTunai, trRek, interest, interestTax };
+  return { inTunai, inRek: r2(inRek + interest), exTunai, exRek: r2(exRek + interestTax + transferFeeTotal), admTunai, admRek, trTunai, trRek, interest, interestTax, transferFeeTotal };
 }
 // Biaya admin bank per bulan. Bulan yang sudah lewat "dibekukan" (tidak berubah
 // bila pengaturan diubah); bulan berjalan selalu dihitung ulang dari pengaturan.
@@ -1338,6 +1343,9 @@ function financeForMonth(month) {
   if (feeThisMonth > 0) {
     expensesOut.push({ id: 'BANKFEE-' + month, category: 'Biaya Admin Bank', description: feeFromStatement ? 'Biaya admin bank (mutasi bank ' + month + ')' : 'Biaya admin bank otomatis (' + month + ')', amount: feeThisMonth, method: 'rekening', date: month + '-01', auto: true });
   }
+  if (stmt) for (const t of stmt.transferFees) {
+    expensesOut.push({ id: 'BANKTF-' + (t.id || t.date + '-' + t.recipient), category: 'Biaya Transfer', description: 'Biaya transfer ke ' + t.recipient + ' (mutasi bank ' + month + ')', amount: t.amount, method: 'rekening', date: t.date, auto: true });
+  }
   const bankIncome = f.interest > 0
     ? [{ id: 'BANKINT-' + month, category: 'Bunga Bank', description: 'Bunga bank (mutasi bank ' + month + ')', amount: f.interest, method: 'rekening', date: monthEndDate(month), auto: true }]
     : [];
@@ -1382,6 +1390,9 @@ function financeForMonth(month) {
       adminFeeFromStatement: feeFromStatement,
       // Potongan otomatis yang berlaku bila biaya admin mutasi dikosongkan.
       autoFee: feeFromStatement ? null : feeThisMonth,
+      transferFees: stmt ? stmt.transferFees : [],
+      transferFeeCount: stmt ? stmt.transferFees.length : 0,
+      transferFeeTotal: f.transferFeeTotal,
     },
     arrearsTotal: arrears.reduce((a, b) => a + b.arrears, 0),
     arrearsCount: arrears.length,
@@ -3071,7 +3082,9 @@ function syncOwnerLink(teacherId, wantOwner) {
       if (bst.interest != null) summaryRows.push(['Mutasi Bank — Bunga Bank (masuk Rekening)', bst.interest]);
       if (bst.interestTax != null) summaryRows.push(['Mutasi Bank — Pajak Bunga (keluar Rekening)', bst.interestTax]);
       if (bst.adminFee != null) summaryRows.push(['Mutasi Bank — Biaya Admin Bank (keluar Rekening)', bst.adminFee]);
+      if (bst.transferFeeCount) summaryRows.push([`Biaya Transfer (${bst.transferFeeCount} transaksi, keluar Rekening)`, bst.transferFeeTotal]);
     }
+    const tfRows = (bst && bst.transferFees ? bst.transferFees : []).map(t => [t.date, t.recipient, t.amount]);
     const summaryHead = ['Keterangan', 'Jumlah (Rp)'];
     // --- Pemasukan per kelas / metode, pengeluaran per kategori ---
     const incClassRows = r.incomeByClass.map(x => [x.class, x.count, x.amount]);
@@ -3114,6 +3127,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       section('Pemasukan per Kelas', ['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], withTotal(incClassRows, 2));
       section('Pemasukan per Metode', ['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], withTotal(incMethodRows, 2));
       section('Pengeluaran per Kategori', ['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], withTotal(expCatRows, 2));
+      section('Biaya Transfer per Transaksi', ['Tanggal', 'Transfer Ke', 'Biaya (Rp)'], tfRows.length ? [...tfRows, ['Total', `${tfRows.length} transaksi`, bst.transferFeeTotal]] : [['Tidak ada biaya transfer bulan ini', '', 0]]);
       section('Murid Baru Bulan Ini', ['Nama', 'NIM', 'Kelas'], newRows.length ? newRows : [['Tidak ada murid baru bulan ini', '', '']]);
       section('Murid Aktif per Kelas', ['Kelas', 'Murid Aktif'], activeRows.length ? [...activeRows, ['Total', r.students.activeCount]] : [['Tidak ada murid aktif', 0]]);
       section('Murid Nonaktif Saat Ini', ['Nama', 'NIM', 'Kelas'], inactiveRows.length ? inactiveRows : [['Tidak ada murid nonaktif', '', '']]);
@@ -3137,6 +3151,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       lapSheet('Pemasukan per Kelas', [{ headers: ['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(incClassRows, 2), totalLast: true }]),
       lapSheet('Pemasukan per Metode', [{ headers: ['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(incMethodRows, 2), totalLast: true }]),
       lapSheet('Pengeluaran per Kategori', [{ headers: ['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(expCatRows, 2), totalLast: true }]),
+      lapSheet('Biaya Transfer', [{ heading: `Biaya Transfer per Transaksi (${tfRows.length} transaksi)`, headers: ['Tanggal', 'Transfer Ke', 'Biaya (Rp)'], types: ['center', 'text', 'money'], rows: tfRows.length ? [...tfRows, ['Total', `${tfRows.length} transaksi`, bst.transferFeeTotal]] : [['Tidak ada biaya transfer bulan ini', '', 0]], totalLast: true }]),
       lapSheet('Murid', [
         { heading: 'Murid Baru Bulan Ini (' + r.students.newStudents.length + ')', headers: ['Nama', 'NIM', 'Kelas'], types: ['text', 'center', 'text'], rows: newRows.length ? newRows : [['Tidak ada murid baru bulan ini', '', '']] },
         { heading: 'Murid Aktif per Kelas (' + r.students.activeCount + ' murid aktif)', headers: ['Kelas', 'Murid Aktif'], types: ['text', 'count'], rows: activeRows.length ? [...activeRows, ['Total', r.students.activeCount]] : [['Tidak ada murid aktif', 0]], totalLast: true },
@@ -3212,11 +3227,28 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (interestTax.error) return send(res, 400, { ok: false, error: interestTax.error });
     const adminFee = parseAmt(body.adminFee, 'Biaya admin');
     if (adminFee.error) return send(res, 400, { ok: false, error: adminFee.error });
+    // Biaya transfer antarbank per transaksi (tanggal, penerima, biaya).
+    let transferFees = [];
+    if (body.transferFees !== undefined) {
+      if (!Array.isArray(body.transferFees)) return send(res, 400, { ok: false, error: 'Daftar biaya transfer tidak valid.' });
+      for (const row of body.transferFees) {
+        const date = String((row && row.date) || '');
+        const recipient = String((row && row.recipient) || '').trim();
+        const amt = Number(row && row.amount);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.slice(0, 7) !== month) return send(res, 400, { ok: false, error: 'Tanggal biaya transfer harus di dalam bulan mutasi ' + month + '.' });
+        if (!recipient) return send(res, 400, { ok: false, error: 'Isi transfer ke siapa untuk tiap biaya transfer.' });
+        if (!isFinite(amt) || amt <= 0) return send(res, 400, { ok: false, error: 'Biaya transfer harus lebih dari 0.' });
+        transferFees.push({ id: String((row && row.id) || '') || newId(), date, recipient, amount: r2(amt) });
+      }
+    } else {
+      const old = statementFor(month);
+      transferFees = old ? old.transferFees : [];
+    }
     db.bankStatements = db.bankStatements || {};
-    if (interest.value == null && interestTax.value == null && adminFee.value == null) {
+    if (interest.value == null && interestTax.value == null && adminFee.value == null && !transferFees.length) {
       delete db.bankStatements[month];
     } else {
-      db.bankStatements[month] = { interest: interest.value, interestTax: interestTax.value, adminFee: adminFee.value };
+      db.bankStatements[month] = { interest: interest.value, interestTax: interestTax.value, adminFee: adminFee.value, transferFees };
     }
     // Biaya admin bulan ini dihitung ulang (mutasi menggantikan otomatis,
     // atau otomatis berlaku lagi bila isian mutasi dikosongkan/dihapus).
@@ -3247,11 +3279,14 @@ function syncOwnerLink(teacherId, wantOwner) {
   const TRANSFER_FEE_CATEGORY = 'Biaya Admin / Bunga';
   const RE_PAJAK_BUNGA_CAT = /pajak[_\s-]?bunga/i;
   const RE_BUNGA_BANK_CAT = /bunga[_\s-]?bank/i;
-  const isAutoExpenseCategory = cat => RE_BANK_FEE_CAT.test(cat) || RE_ADMIN_FEE_CAT.test(cat) || RE_PAJAK_BUNGA_CAT.test(cat) || RE_BUNGA_BANK_CAT.test(cat);
+  const RE_BIAYA_TRANSFER_CAT = /^biaya[_\s-]?transfer$/i;
+  const isAutoExpenseCategory = cat => RE_BANK_FEE_CAT.test(cat) || RE_ADMIN_FEE_CAT.test(cat) || RE_PAJAK_BUNGA_CAT.test(cat) || RE_BUNGA_BANK_CAT.test(cat) || RE_BIAYA_TRANSFER_CAT.test(cat);
   const autoCategoryError = cat => RE_BANK_FEE_CAT.test(cat)
     ? 'Biaya Admin Bank tercatat dari pengaturan/Mutasi Bank, tidak bisa dibuat manual.'
-    : (RE_PAJAK_BUNGA_CAT.test(cat) || RE_BUNGA_BANK_CAT.test(cat))
-      ? 'Bunga dan pajak bunga dicatat lewat tombol Mutasi Bank di Keuangan, tidak bisa dibuat manual.'
+    : RE_BIAYA_TRANSFER_CAT.test(cat)
+      ? 'Biaya Transfer dicatat per transaksi lewat tombol Mutasi Bank di Keuangan, tidak bisa dibuat manual.'
+      : (RE_PAJAK_BUNGA_CAT.test(cat) || RE_BUNGA_BANK_CAT.test(cat))
+        ? 'Bunga dan pajak bunga dicatat lewat tombol Mutasi Bank di Keuangan, tidak bisa dibuat manual.'
       : 'Biaya Admin / Bunga tercatat otomatis dari transaksi sumbernya, tidak bisa dibuat manual.';
   const normTransferFee = v => { const n = Math.floor(Number(v) || 0); return n > 0 ? n : 0; };
   const findFeeExpense = (kind, id) => (db.expenses || []).find(e => e.feeFor && e.feeFor.kind === kind && e.feeFor.id === id);
