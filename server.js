@@ -471,6 +471,7 @@ function emptySeed() {
     bankFee: { mode: 'rupiah', value: 0, effectiveFrom: null },
     bankFeeCharges: {},
     bankStatements: {},
+    bankStatementArchives: {},
     counters: { student: 0, payment: 0, expense: 0, slip: 0, debt: 0, template: 0, slot: 0, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
   };
 }
@@ -668,6 +669,7 @@ function seed() {
     bankFee: { mode: 'rupiah', value: 10000, effectiveFrom: '2026-12' },
     bankFeeCharges: {},
     bankStatements: {},
+    bankStatementArchives: {},
     counters: { student: 12, payment: 10, expense: 2, slip: 2, debt: 0, template: 10, slot: 1, group: 0, broadcast: 1, holiday: 25, teacher: 9, owner: 3 },
   };
 }
@@ -706,6 +708,7 @@ function loadDb() {
     d.bankFee = d.bankFee || { mode: 'rupiah', value: 0, effectiveFrom: null };
     d.bankFeeCharges = d.bankFeeCharges || {};
     d.bankStatements = d.bankStatements || {};
+    d.bankStatementArchives = d.bankStatementArchives || {};
     // Migrasi biaya admin/bunga per transaksi lama -> Biaya Transfer
     // (satu mekanisme dengan Mutasi Bank, tidak dobel).
     for (const e of (d.expenses || [])) {
@@ -767,7 +770,8 @@ function send(res, code, obj, extraHeaders) {
 function parseBody(req) {
   return new Promise(resolve => {
     let data = '';
-    req.on('data', c => { data += c; if (data.length > 5e6) req.destroy(); });
+    // Batas 16 MB: cukup untuk PDF mutasi maks 10 MB yang dikirim base64.
+    req.on('data', c => { data += c; if (data.length > 16e6) req.destroy(); });
     req.on('end', () => { try { resolve(JSON.parse(data || '{}')); } catch { resolve({}); } });
   });
 }
@@ -1237,6 +1241,7 @@ function statementFor(m) {
     // Biaya transfer antarbank per transaksi: [{id, date, recipient, amount}]
     transferFees: (Array.isArray(st.transferFees) ? st.transferFees : []).map(t => ({
       id: t.id || '', date: t.date || '', recipient: t.recipient || '', amount: r2(t.amount),
+      source: t.source === 'pdf' ? 'pdf' : 'manual',
     })),
   };
 }
@@ -1247,6 +1252,288 @@ function autoTransferFeesFor(m) {
     amount: r2(e.amount), source: e.feeFor.kind === 'slip' ? 'penggajian' : 'pengeluaran', auto: true,
   }));
 }
+
+// ---------- Upload PDF Mutasi Bank (arsip + baca pos admin bank) ----------
+// PDF mutasi asli diarsipkan per bulan di DATA_DIR/bank-statements/ dan
+// dibaca HANYA untuk empat pos admin bank: BIAYA ADM, BUNGA (keterangan
+// persis "BUNGA"), PAJAK BUNGA, dan SWITCHING DB TRANSFER KE <kode>.
+// Baris lain (uang masuk murid, setoran, saldo, dll.) diabaikan total:
+// tidak ditampilkan, tidak disimpan. Hasil bacaan selalu pratinjau dulu;
+// tidak ada yang tercatat sebelum admin menekan Simpan.
+//
+// Pembaca PDF tanpa dependensi tambahan: stream isi dibuka dengan zlib
+// bawaan Node. PDF e-statement BCA terenkripsi AES-256 (AESV3, kata sandi
+// pengguna kosong) — didekripsi dengan crypto bawaan Node (R=5 dan R=6).
+// PDF tanpa enkripsi juga dibaca. Enkripsi lain / PDF scan tanpa teks /
+// format tak dikenal dilaporkan tidak terbaca; arsipnya tetap bisa
+// disimpan dan admin mengisi manual seperti biasa.
+const BANK_ARCHIVE_DIR = path.join(DATA_DIR, 'bank-statements');
+const PDF_MAX_BYTES = 10 * 1024 * 1024;
+
+function parsePdfLiteralString(s, i) {
+  // s[i] === '(' -> { bytes, end } (string literal PDF dengan escape).
+  const out = [];
+  let depth = 1;
+  i += 1;
+  while (i < s.length && depth > 0) {
+    const c = s[i];
+    if (c === '\\') {
+      const n = s[i + 1];
+      if (n === 'n') { out.push(10); i += 2; }
+      else if (n === 'r') { out.push(13); i += 2; }
+      else if (n === 't') { out.push(9); i += 2; }
+      else if (n === 'b') { out.push(8); i += 2; }
+      else if (n === 'f') { out.push(12); i += 2; }
+      else if (n === '(' || n === ')' || n === '\\') { out.push(n.charCodeAt(0)); i += 2; }
+      else if (n >= '0' && n <= '7') {
+        let o = n, j = i + 2;
+        while (j < i + 4 && s[j] >= '0' && s[j] <= '7') o += s[j++];
+        out.push(parseInt(o, 8) & 255); i = j;
+      }
+      else if (n === '\n') i += 2;
+      else if (n === '\r') { i += 2; if (s[i] === '\n') i += 1; }
+      else { out.push((n || '').charCodeAt(0) & 255); i += 2; }
+    } else if (c === '(') { depth += 1; out.push(40); i += 1; }
+    else if (c === ')') { depth -= 1; if (depth > 0) out.push(41); i += 1; }
+    else { out.push(c.charCodeAt(0) & 255); i += 1; }
+  }
+  return { bytes: Buffer.from(out), end: i };
+}
+// Hash kata sandi PDF AESV3: R=5 sekali SHA-256; R=6 algoritma 2.B.
+function pdfAesV3Hash(password, salt, userKey, r) {
+  let k = crypto.createHash('sha256').update(Buffer.concat([password, salt])).digest();
+  if (r !== 6) return k;
+  let round = 0;
+  while (true) {
+    round += 1;
+    const k1 = Buffer.concat(Array.from({ length: 64 }, () => Buffer.concat([password, k, userKey])));
+    const cipher = crypto.createCipheriv('aes-128-cbc', k.slice(0, 16), k.slice(16, 32));
+    cipher.setAutoPadding(false);
+    const e = Buffer.concat([cipher.update(k1), cipher.final()]);
+    const mod = [...e.slice(0, 16)].reduce((a, b) => a + b, 0) % 3;
+    const algo = mod === 0 ? 'sha256' : mod === 1 ? 'sha384' : 'sha512';
+    k = crypto.createHash(algo).update(e).digest().slice(0, 32);
+    if (round >= 64 && e[e.length - 1] <= round - 32) break;
+  }
+  return k;
+}
+// Kunci berkas PDF terenkripsi AESV3 berkatasandi kosong.
+// Mengembalikan { key } / { key: null } (tidak terenkripsi) / { error }.
+function pdfEncryptionKey(buf) {
+  const latin = buf.toString('latin1');
+  const stdAt = latin.search(/\/Filter\s*\/Standard/);
+  if (stdAt < 0) return { key: null };
+  const region = latin.slice(Math.max(0, stdAt - 2000), stdAt + 4000);
+  const rMatch = region.match(/\/R\s+(\d+)/);
+  const r = rMatch ? Number(rMatch[1]) : 0;
+  if (!/\/CFM\s*\/AESV3/.test(region) || (r !== 5 && r !== 6)) {
+    return { error: 'Enkripsi PDF ini belum didukung pembaca otomatis. Isi manual seperti biasa; arsip PDF tetap bisa disimpan.' };
+  }
+  const readStr = key => {
+    const m = region.match(new RegExp('/' + key + '\\s*\\('));
+    if (!m) return null;
+    return parsePdfLiteralString(region, m.index + m[0].length - 1).bytes;
+  };
+  const U = readStr('U');
+  const UE = readStr('UE');
+  if (!U || U.length < 48 || !UE || UE.length !== 32) {
+    return { error: 'Struktur enkripsi PDF tidak dikenal. Isi manual seperti biasa; arsip PDF tetap bisa disimpan.' };
+  }
+  const password = Buffer.alloc(0); // e-statement bank: kata sandi pengguna kosong
+  const valHash = pdfAesV3Hash(password, U.slice(32, 40), U, r);
+  if (!valHash.equals(U.slice(0, 32))) {
+    return { error: 'PDF ini terkunci kata sandi, jadi tidak bisa dibaca otomatis. Isi manual seperti biasa; arsip PDF tetap bisa disimpan.' };
+  }
+  const interKey = pdfAesV3Hash(password, U.slice(40, 48), U, r);
+  const decipher = crypto.createDecipheriv('aes-256-cbc', interKey, Buffer.alloc(16));
+  decipher.setAutoPadding(false);
+  const key = Buffer.concat([decipher.update(UE), decipher.final()]);
+  return { key };
+}
+// Baris teks PDF: potongan teks (Tf + Td/Tm + Tj) dikelompokkan per
+// halaman/stream dan koordinat y, diurutkan kiri-ke-kanan.
+function extractPdfLines(buf, fileKey) {
+  const latin = buf.toString('latin1');
+  const lines = [];
+  let fragmentCount = 0;
+  let idx = 0;
+  while (true) {
+    const s = latin.indexOf('stream', idx);
+    if (s < 0) break;
+    if (latin.slice(s - 3, s) === 'end') { idx = s + 6; continue; }
+    let start = s + 6;
+    if (latin[start] === '\r') start += 1;
+    if (latin[start] === '\n') start += 1;
+    const dictStart = latin.lastIndexOf('<<', s);
+    const dict = dictStart >= 0 ? latin.slice(dictStart, s) : '';
+    const lenMatch = dict.match(/\/Length\s+(\d+)/);
+    let raw;
+    if (lenMatch) raw = buf.slice(start, start + Number(lenMatch[1]));
+    else {
+      const e = latin.indexOf('endstream', start);
+      if (e < 0) break;
+      raw = buf.slice(start, e);
+      if (raw[raw.length - 1] === 0x0a) raw = raw.slice(0, -1);
+      if (raw[raw.length - 1] === 0x0d) raw = raw.slice(0, -1);
+    }
+    idx = start + raw.length;
+    // Stream bukan isi halaman dilewati (font, metadata, xref, object stream).
+    if (/\/Type\s*\/(ObjStm|XRef|Metadata)/.test(dict) || /\/Length1/.test(dict) || /\/Subtype\s*\/Image/.test(dict)) continue;
+    let data = raw;
+    if (fileKey) {
+      if (raw.length < 32) continue;
+      try {
+        const decipher = crypto.createDecipheriv('aes-256-cbc', fileKey, raw.slice(0, 16));
+        data = Buffer.concat([decipher.update(raw.slice(16)), decipher.final()]);
+      } catch { continue; }
+    }
+    if (/FlateDecode/.test(dict)) {
+      try { data = zlib.inflateSync(data); }
+      catch { try { data = zlib.inflateRawSync(data); } catch { continue; } }
+    }
+    const text = data.toString('latin1');
+    if (!/\b(Tj|TJ)\b/.test(text)) continue;
+    const frags = [];
+    const posRe = /\/\w+\s+[\d.]+\s+Tf\s+(?:(-?[\d.]+)\s+(-?[\d.]+)\s+Td|-?[\d.]+\s+-?[\d.]+\s+-?[\d.]+\s+-?[\d.]+\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm)/g;
+    let m;
+    while ((m = posRe.exec(text))) {
+      const x = Number(m[1] !== undefined ? m[1] : m[3]);
+      const y = Number(m[2] !== undefined ? m[2] : m[4]);
+      const rest = text.slice(m.index + m[0].length, m.index + m[0].length + 4000);
+      const paren = rest.indexOf('(');
+      if (paren < 0) continue;
+      const parsed = parsePdfLiteralString(rest, paren);
+      if (!/^\s*Tj/.test(rest.slice(parsed.end))) continue;
+      const str = parsed.bytes.toString('latin1');
+      if (str.trim()) frags.push({ x, y, str });
+    }
+    if (!frags.length) {
+      // Cadangan format lain: semua string Tj berurutan jadi satu baris.
+      const strs = [];
+      let i = 0;
+      while (i < text.length) {
+        if (text[i] === '(') {
+          const parsed = parsePdfLiteralString(text, i);
+          if (/^\s*(Tj|TJ)/.test(text.slice(parsed.end)) || /^\s*-?[\d.]+\s*\(/.test(text.slice(parsed.end))) {
+            strs.push(parsed.bytes.toString('latin1'));
+          }
+          i = parsed.end;
+        } else i += 1;
+      }
+      if (strs.length) { lines.push(strs.join(' ')); fragmentCount += strs.length; }
+      continue;
+    }
+    fragmentCount += frags.length;
+    // Kelompokkan per y (toleransi 2pt), atas-ke-bawah, kiri-ke-kanan.
+    frags.sort((a, z) => (z.y - a.y) || (a.x - z.x));
+    let cur = null;
+    for (const f of frags) {
+      if (!cur || Math.abs(cur.y - f.y) > 2) { cur = { y: f.y, parts: [] }; lines.push(cur); }
+      cur.parts.push(f);
+    }
+    for (let i = lines.length - 1; i >= 0 && lines[i] && lines[i].parts; i--) {
+      const ln = lines[i];
+      lines[i] = ln.parts.sort((a, z) => a.x - z.x).map(f => f.str).join(' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+  return { lines: lines.filter(l => typeof l === 'string' && l), fragmentCount };
+}
+const PDF_MONTH_NAMES = {
+  JANUARI: 1, FEBRUARI: 2, MARET: 3, APRIL: 4, MEI: 5, JUNI: 6, JULI: 7,
+  AGUSTUS: 8, SEPTEMBER: 9, OKTOBER: 10, NOVEMBER: 11, DESEMBER: 12,
+  JANUARY: 1, FEBRUARY: 2, MARCH: 3, APRIL: 4, MAY: 5, JUNE: 6, JULY: 7,
+  AUGUST: 8, OCTOBER: 10, DECEMBER: 12,
+};
+// Baca empat pos admin bank dari PDF. Angka format BCA: koma ribuan,
+// titik desimal (14,000.00 / 582.12). Jumlah target = angka pertama
+// sesudah keterangan (angka saldo sesudahnya tidak ikut).
+function parseBankStatementPdf(buf) {
+  const enc = pdfEncryptionKey(buf);
+  if (enc.error) return { readable: false, message: enc.error, detectedMonth: null, interest: null, interestTax: null, adminFee: null, transferFees: [] };
+  const { lines, fragmentCount } = extractPdfLines(buf, enc.key);
+  if (!fragmentCount || !lines.length) {
+    return { readable: false, message: 'PDF ini tidak berisi teks yang bisa dibaca (mungkin hasil scan/foto). Isi manual seperti biasa; arsip PDF tetap bisa disimpan.', detectedMonth: null, interest: null, interestTax: null, adminFee: null, transferFees: [] };
+  }
+  const amt = s => r2(Number(String(s).replace(/,/g, '')));
+  let interest = null, interestTax = null, adminFee = null;
+  const transferFees = [];
+  const monthsSeen = {};
+  const noteMonth = mm => { monthsSeen[mm] = (monthsSeen[mm] || 0) + 1; };
+  for (const line of lines) {
+    let m;
+    if ((m = line.match(/^(\d{2})\/(\d{2})\s+BIAYA ADM\b(?:\s+\d+)?\s+([\d,]+\.\d{2})/))) {
+      adminFee = r2((adminFee || 0) + amt(m[3])); noteMonth(m[2]);
+    } else if ((m = line.match(/^(\d{2})\/(\d{2})\s+PAJAK BUNGA\b(?:\s+\d+)?\s+([\d,]+\.\d{2})/))) {
+      interestTax = r2((interestTax || 0) + amt(m[3])); noteMonth(m[2]);
+    } else if ((m = line.match(/^(\d{2})\/(\d{2})\s+BUNGA\s+([\d,]+\.\d{2})/))) {
+      // Keterangan persis BUNGA langsung diikuti jumlah; baris nama yang
+      // mengandung kata BUNGA (mis. "BUNGA <nama>") tidak cocok di sini.
+      interest = r2((interest || 0) + amt(m[3])); noteMonth(m[2]);
+    } else if ((m = line.match(/^(\d{2})\/(\d{2})\s+SWITCHING DB TRANSFER KE\s+(\S+)\s+([\d,]+\.\d{2})\s+DB\b/))) {
+      transferFees.push({ day: m[1], month: m[2], code: m[3], amount: amt(m[4]) });
+      noteMonth(m[2]);
+    }
+  }
+  const found = interest != null || interestTax != null || adminFee != null || transferFees.length > 0;
+  // Bulan terdeteksi: baris PERIODE <bulan> <tahun> bila ada; selain itu
+  // bulan transaksi terbanyak + tahun dari teks / perkiraan tahun berjalan.
+  let detectedMonth = null;
+  const monthNameRe = new RegExp('\\b(' + Object.keys(PDF_MONTH_NAMES).join('|') + ')\\s+(20\\d{2})\\b');
+  for (const line of lines) {
+    if (!/PERIODE/i.test(line)) continue;
+    const m = line.toUpperCase().match(monthNameRe);
+    if (m) { detectedMonth = m[2] + '-' + String(PDF_MONTH_NAMES[m[1]]).padStart(2, '0'); break; }
+  }
+  if (!detectedMonth) {
+    let year = null;
+    for (const line of lines) {
+      const m = line.toUpperCase().match(monthNameRe);
+      if (m) { year = m[2]; break; }
+    }
+    const topMonth = Object.entries(monthsSeen).sort((a, z) => z[1] - a[1])[0];
+    if (topMonth) {
+      if (!year) {
+        const now = new Date();
+        year = String(now.getFullYear() - (Number(topMonth[0]) > now.getMonth() + 1 ? 1 : 0));
+      }
+      detectedMonth = year + '-' + topMonth[0];
+    }
+  }
+  const datedFees = transferFees.map(t => ({
+    date: detectedMonth ? detectedMonth.slice(0, 4) + '-' + t.month + '-' + t.day : '',
+    recipient: 'Transfer ke bank ' + t.code,
+    amount: t.amount,
+  }));
+  if (!found) {
+    return { readable: false, message: 'Teks PDF terbaca, tetapi pos admin bank (BIAYA ADM / BUNGA / PAJAK BUNGA / SWITCHING DB TRANSFER) tidak ditemukan — format mutasi mungkin berbeda. Isi manual seperti biasa; arsip PDF tetap bisa disimpan.', detectedMonth, interest, interestTax, adminFee, transferFees: datedFees };
+  }
+  return { readable: true, message: null, detectedMonth, interest, interestTax, adminFee, transferFees: datedFees };
+}
+function bankArchiveList() {
+  const archives = db.bankStatementArchives || {};
+  return Object.keys(archives).sort().reverse().map(month => ({
+    month,
+    filename: archives[month].filename || ('mutasi-' + month + '.pdf'),
+    uploadedAt: archives[month].uploadedAt || null,
+    size: archives[month].size || 0,
+    exists: fs.existsSync(path.join(BANK_ARCHIVE_DIR, month + '.pdf')),
+  }));
+}
+function decodePdfUpload(body) {
+  const b64 = String((body && body.dataBase64) || '').replace(/^data:[^;]+;base64,/, '');
+  if (!b64) return { error: 'Tidak ada berkas PDF yang dikirim.' };
+  let buf;
+  try { buf = Buffer.from(b64, 'base64'); } catch { return { error: 'Berkas tidak bisa dibaca.' }; }
+  if (!buf.length) return { error: 'Berkas kosong.' };
+  if (buf.length > PDF_MAX_BYTES) return { error: 'Ukuran PDF melebihi batas 10 MB. Kecilkan dulu berkasnya, lalu upload lagi.' };
+  if (buf.slice(0, 5).toString('latin1') !== '%PDF-') return { error: 'Berkas ini bukan PDF. Pilih berkas PDF mutasi bank.' };
+  return { buf };
+}
+function safePdfFilename(name, month) {
+  const base = path.basename(String(name || '')).replace(/[^\w.\- ]+/g, '_').trim();
+  return /\.pdf$/i.test(base) && base.length > 4 ? base : 'mutasi-' + month + '.pdf';
+}
+
 function monthEndDate(m) {
   const [y, mo] = m.split('-').map(Number);
   const d = new Date(Date.UTC(y, mo, 0)).getUTCDate();
@@ -1401,7 +1688,7 @@ function financeForMonth(month) {
   // Ini subtotal dari baris Rekening yang sama — tidak dobel hitung.
   const adminMonthly = expensesOut.filter(e => e.category === 'Biaya Admin Bank').reduce((a, e) => a + e.amount, 0);
   const autoFees = autoTransferFeesFor(month);
-  const mergedFees = [...(stmt ? stmt.transferFees.map(t => ({ ...t, source: 'manual' })) : []), ...autoFees].sort((a, z) => String(a.date).localeCompare(String(z.date)));
+  const mergedFees = [...(stmt ? stmt.transferFees.map(t => ({ ...t, source: t.source === 'pdf' ? 'pdf' : 'manual' })) : []), ...autoFees].sort((a, z) => String(a.date).localeCompare(String(z.date)));
   const mergedFeeTotal = r2(mergedFees.reduce((a, t) => a + t.amount, 0));
   expenseByWallet.rekening.adminGroup = {
     monthlyFee: r2(adminMonthly),
@@ -3309,7 +3596,9 @@ function syncOwnerLink(teacherId, wantOwner) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.slice(0, 7) !== month) return send(res, 400, { ok: false, error: 'Tanggal biaya transfer harus di dalam bulan mutasi ' + month + '.' });
         if (!recipient) return send(res, 400, { ok: false, error: 'Isi transfer ke siapa untuk tiap biaya transfer.' });
         if (!isFinite(amt) || amt <= 0) return send(res, 400, { ok: false, error: 'Biaya transfer harus lebih dari 0.' });
-        transferFees.push({ id: String((row && row.id) || '') || newId(), date, recipient, amount: r2(amt) });
+        const rowId = String((row && row.id) || '') || newId();
+        const oldRow = ((statementFor(month) || {}).transferFees || []).find(t => t.id === rowId);
+        transferFees.push({ id: rowId, date, recipient, amount: r2(amt), source: (row && row.source === 'pdf') || (oldRow && oldRow.source === 'pdf') ? 'pdf' : 'manual' });
       }
     } else {
       const old = statementFor(month);
@@ -3337,6 +3626,118 @@ function syncOwnerLink(teacherId, wantOwner) {
     saveDb(db);
     const fin = financeForMonth(month);
     return send(res, 200, { ok: true, bankStatement: fin.bankStatement, rekening: fin.rekening, total: fin.total });
+  }
+  // ----- Upload PDF Mutasi Bank: pratinjau (tidak menyimpan apa pun) -----
+  if (p === '/api/bank-statement/pdf/preview' && req.method === 'POST') {
+    const up = decodePdfUpload(body);
+    if (up.error) return send(res, 400, { ok: false, error: up.error });
+    let parsed;
+    try { parsed = parseBankStatementPdf(up.buf); }
+    catch { parsed = { readable: false, message: 'PDF tidak bisa dibaca otomatis. Isi manual seperti biasa; arsip PDF tetap bisa disimpan.', detectedMonth: null, interest: null, interestTax: null, adminFee: null, transferFees: [] }; }
+    const month = parsed.detectedMonth || MONTH_NOW();
+    const fin = financeForMonth(month);
+    const archives = bankArchiveList();
+    return send(res, 200, {
+      ok: true,
+      readable: parsed.readable,
+      message: parsed.message,
+      detectedMonth: parsed.detectedMonth,
+      interest: parsed.interest,
+      interestTax: parsed.interestTax,
+      adminFee: parsed.adminFee,
+      transferFees: parsed.transferFees,
+      // Isian yang sudah ada di bulan terdeteksi, untuk pencocokan
+      // anti-dobel biaya transfer dan pengisian awal pratinjau.
+      existing: fin.bankStatement,
+      archiveExists: archives.some(a => a.month === month && a.exists),
+      archives,
+    });
+  }
+  // ----- Upload PDF Mutasi Bank: simpan arsip + isian hasil pratinjau -----
+  if (p === '/api/bank-statement/pdf/save' && req.method === 'POST') {
+    const month = String(body.month || '');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return send(res, 400, { ok: false, error: 'Pilih bulan mutasi yang valid.' });
+    const up = decodePdfUpload(body);
+    if (up.error) return send(res, 400, { ok: false, error: up.error });
+    const parseAmt = (v, label) => {
+      if (v === null || v === undefined || v === '') return { value: null };
+      const n = Number(v);
+      if (!isFinite(n) || n < 0) return { error: label + ' harus berupa angka 0 atau lebih.' };
+      return { value: r2(n) };
+    };
+    const interest = parseAmt(body.interest, 'Bunga');
+    if (interest.error) return send(res, 400, { ok: false, error: interest.error });
+    const interestTax = parseAmt(body.interestTax, 'Pajak bunga');
+    if (interestTax.error) return send(res, 400, { ok: false, error: interestTax.error });
+    const adminFee = parseAmt(body.adminFee, 'Biaya admin');
+    if (adminFee.error) return send(res, 400, { ok: false, error: adminFee.error });
+    const newFees = [];
+    if (body.transferFees !== undefined) {
+      if (!Array.isArray(body.transferFees)) return send(res, 400, { ok: false, error: 'Daftar biaya transfer tidak valid.' });
+      for (const row of body.transferFees) {
+        if (!row || row.include === false) continue; // sudah tercatat / tidak dipilih admin
+        const date = String(row.date || '');
+        const recipient = String(row.recipient || '').trim();
+        const amt = Number(row.amount);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.slice(0, 7) !== month) return send(res, 400, { ok: false, error: 'Tanggal biaya transfer harus di dalam bulan mutasi ' + month + '.' });
+        if (!recipient) return send(res, 400, { ok: false, error: 'Isi transfer ke siapa untuk tiap biaya transfer.' });
+        if (!isFinite(amt) || amt <= 0) return send(res, 400, { ok: false, error: 'Biaya transfer harus lebih dari 0.' });
+        newFees.push({ id: newId(), date, recipient, amount: r2(amt), source: 'pdf' });
+      }
+    }
+    // Arsip per bulan: upload ulang bulan yang sama mengganti arsip lama
+    // hanya setelah konfirmasi admin (replaceArchive).
+    db.bankStatementArchives = db.bankStatementArchives || {};
+    const archivePath = path.join(BANK_ARCHIVE_DIR, month + '.pdf');
+    if (fs.existsSync(archivePath) && body.replaceArchive !== true) {
+      return send(res, 409, { ok: false, code: 'archive-exists', error: 'Arsip PDF bulan ' + month + ' sudah ada. Ganti dengan berkas baru ini?' });
+    }
+    fs.mkdirSync(BANK_ARCHIVE_DIR, { recursive: true });
+    const tmpPath = archivePath + '.tmp';
+    fs.writeFileSync(tmpPath, up.buf);
+    fs.renameSync(tmpPath, archivePath);
+    db.bankStatementArchives[month] = {
+      filename: safePdfFilename(body.filename, month),
+      uploadedAt: new Date().toISOString(),
+      size: up.buf.length,
+      sha256: crypto.createHash('sha256').update(up.buf).digest('hex'),
+    };
+    // Isian bulan itu diisi dari pratinjau yang disetujui admin (anti-dobel:
+    // baris biaya transfer lama tetap, hanya baris terpilih yang ditambah).
+    const old = statementFor(month);
+    const transferFees = [...(old ? old.transferFees : []), ...newFees];
+    db.bankStatements = db.bankStatements || {};
+    if (interest.value == null && interestTax.value == null && adminFee.value == null && !transferFees.length) {
+      delete db.bankStatements[month];
+    } else {
+      db.bankStatements[month] = { interest: interest.value, interestTax: interestTax.value, adminFee: adminFee.value, transferFees };
+    }
+    if (db.bankFeeCharges) delete db.bankFeeCharges[month];
+    saveDb(db);
+    const fin = financeForMonth(month);
+    return send(res, 200, {
+      ok: true, month, addedTransferFees: newFees.length,
+      bankStatement: fin.bankStatement, archives: bankArchiveList(),
+      rekening: fin.rekening, total: fin.total,
+    });
+  }
+  if (p === '/api/bank-statement/archives' && req.method === 'GET') {
+    return send(res, 200, { ok: true, archives: bankArchiveList() });
+  }
+  if (p === '/api/bank-statement/archive' && req.method === 'GET') {
+    const month = String(url.searchParams.get('month') || '');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return send(res, 400, { ok: false, error: 'Bulan tidak valid.' });
+    const archivePath = path.join(BANK_ARCHIVE_DIR, month + '.pdf');
+    if (!fs.existsSync(archivePath)) return send(res, 404, { ok: false, error: 'Arsip PDF bulan ' + month + ' tidak ditemukan.' });
+    const meta = (db.bankStatementArchives || {})[month] || {};
+    const filename = safePdfFilename(meta.filename, month);
+    const inline = url.searchParams.get('inline') === '1';
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': fs.statSync(archivePath).size,
+      'Content-Disposition': (inline ? 'inline' : 'attachment') + '; filename="' + filename.replace(/"/g, '') + '"',
+    });
+    return fs.createReadStream(archivePath).pipe(res);
   }
   // ---------- Biaya admin / bunga per transaksi ----------
   // Bukan setting Pengaturan: admin mengisi nominalnya di tiap form
@@ -4354,6 +4755,7 @@ function syncOwnerLink(teacherId, wantOwner) {
   if (p === '/api/reset-demo' && req.method === 'POST') {
     const empty = body.empty === true;
     db = empty ? emptySeed() : seed();
+    try { fs.rmSync(BANK_ARCHIVE_DIR, { recursive: true, force: true }); } catch { /* abaikan */ }
     saveDb(db);
     return send(res, 200, { ok: true, message: empty ? 'Data demo dikosongkan (murid 0, keuangan 0).' : 'Data demo dikembalikan ke data contoh awal.' });
   }

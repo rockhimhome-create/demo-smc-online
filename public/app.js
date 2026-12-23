@@ -3562,6 +3562,14 @@ async function renderKeuangan() {
         openModal(`<h3>Mutasi Bank</h3>
           <p class="muted">Salin tiga angka dari cetakan mutasi bank bulan itu. Bunga tercatat pemasukan Rekening, pajak bunga dan biaya admin pengeluaran Rekening. Nominal boleh bersen, mis. 603,24. Mengubah bulan yang sama mengoreksi catatan, tidak dobel.</p>
           <p class="muted">Biaya admin yang diisi di sini menggantikan potongan otomatis Biaya Admin Bank bulan itu supaya tidak dobel. Kosongkan biaya admin bila potongan otomatis tetap berlaku; isi 0 bila di mutasi memang tidak ada biaya admin.</p>
+          <h4 style="margin:14px 0 4px">Upload PDF Mutasi</h4>
+          <p class="muted">Upload PDF mutasi bank: sistem membaca hanya pos admin bank (bunga, pajak bunga, biaya admin, biaya transfer) sebagai pratinjau yang bisa dikoreksi sebelum disimpan. PDF asli diarsipkan per bulan. Bulan yang dipakai adalah bulan transaksi di PDF, jadi laporan bulan itu yang terkoreksi.</p>
+          <div class="row"><button class="btn ghost small" id="bsPdfBtn" type="button">Upload PDF Mutasi</button><input type="file" id="bsPdfInput" accept="application/pdf,.pdf" style="display:none"></div>
+          <div id="bsPdfMsg"></div>
+          <div id="bsPdfPreview"></div>
+          <h4 style="margin:16px 0 4px">Arsip PDF Mutasi</h4>
+          <div id="bsArchives"><p class="muted">Memuat arsip…</p></div>
+          <h4 style="margin:16px 0 4px">Isi Manual</h4>
           <div class="row">
             <div><label>Bulan mutasi</label><input type="month" id="bsMonth" value="${S.month}"></div>
             <div><label>Bunga (Rp)</label><input id="bsInterest" inputmode="decimal" placeholder="mis. 603,24" value="${fmtSen(cur.interest)}"></div>
@@ -3576,9 +3584,9 @@ async function renderKeuangan() {
           <div class="kv" style="margin-top:8px"><span>Total biaya transfer</span><b id="bsTfTotal">Rp0</b></div>
           <div style="margin-top:14px" class="row"><button class="btn" id="bsSave">Simpan Mutasi Bank</button><button class="btn ghost" id="bsCancel">Batal</button><button class="btn danger" id="bsDelete" style="display:${cur.hasStatement ? '' : 'none'}">Hapus Isian Bulan Ini</button></div>
           <div id="bsMsg"></div>`);
-        const tfRowHtml = t => `<div class="row bs-tf-row" style="align-items:flex-end;margin-bottom:8px">
+        const tfRowHtml = t => `<div class="row bs-tf-row" data-id="${t && t.id ? esc(t.id) : ''}" data-source="${t && t.source === 'pdf' ? 'pdf' : 'manual'}" style="align-items:flex-end;margin-bottom:8px">
             <div><label>Tanggal</label><input type="date" class="bs-tf-date" value="${t ? t.date : ''}"></div>
-            <div style="flex:2"><label>Transfer ke</label><input class="bs-tf-recipient" placeholder="nama penerima" value="${t ? esc(t.recipient) : ''}"></div>
+            <div style="flex:2"><label>Transfer ke</label><input class="bs-tf-recipient" placeholder="nama penerima" value="${t ? esc(t.recipient) : ''}">${t && t.source === 'pdf' ? '<span class="badge">dari PDF</span>' : ''}</div>
             <div><label>Biaya (Rp)</label><input class="bs-tf-amount" inputmode="decimal" placeholder="mis. 6.500" value="${t ? fmtSen(t.amount) : ''}"></div>
             <button class="btn danger small bs-tf-del" type="button">Hapus</button>
           </div>`;
@@ -3604,6 +3612,120 @@ async function renderKeuangan() {
           bindTfRows();
         };
         fill(cur);
+        // ---- Upload PDF Mutasi: pratinjau dulu, simpan setelah disetujui ----
+        let pdfFile = null; // { filename, dataBase64 }
+        let pdfArchives = [];
+        const renderArchives = () => {
+          const box = $('#bsArchives');
+          if (!box) return;
+          box.innerHTML = pdfArchives.length ? pdfArchives.map(a => `<div class="kv"><span>${a.month} · ${esc(a.filename)}<br><span class="muted">${a.uploadedAt ? new Date(a.uploadedAt).toLocaleString('id-ID') : ''} · ${Math.max(1, Math.round((a.size || 0) / 1024))} KB</span></span><span><button class="btn ghost small" type="button" data-arch-view="${a.month}">Lihat</button> <button class="btn ghost small" type="button" data-arch-dl="${a.month}" data-arch-name="${esc(a.filename)}">Unduh</button></span></div>`).join('')
+            : '<p class="muted">Belum ada arsip PDF mutasi.</p>';
+          box.querySelectorAll('[data-arch-view]').forEach(b => b.onclick = () => window.open(`/api/bank-statement/archive?month=${b.dataset.archView}&inline=1`, '_blank'));
+          box.querySelectorAll('[data-arch-dl]').forEach(b => b.onclick = () => downloadFile(`/api/bank-statement/archive?month=${b.dataset.archDl}`, b.dataset.archName));
+        };
+        api('/api/bank-statement/archives').then(r => { if (r.ok) { pdfArchives = r.archives; renderArchives(); } });
+        // Cocokkan baris PDF dengan biaya transfer yang sudah tercatat
+        // (manual / dari PDF sebelumnya / otomatis) per tanggal + jumlah.
+        const matchPdfFees = (rows, existingFees) => {
+          const pool = [...(existingFees || [])];
+          return rows.map(row => {
+            const i = pool.findIndex(e => e.date === row.date && Math.abs(Number(e.amount) - Number(row.amount)) < 0.005);
+            if (i < 0) return { ...row, matched: false, matchedLabel: '', include: true };
+            const e = pool.splice(i, 1)[0];
+            const label = e.auto ? `sudah tercatat (otomatis dari ${e.source})` : e.source === 'pdf' ? 'sudah tercatat (dari PDF sebelumnya)' : 'sudah tercatat (manual)';
+            return { ...row, matched: true, matchedLabel: label, include: false };
+          });
+        };
+        const pdfRowHtml = t => `<div class="row pdf-tf-row" style="align-items:flex-end;margin-bottom:8px">
+            <div><label>Catat?</label><input type="checkbox" class="pdf-tf-include" ${t.include ? 'checked' : ''} style="width:auto"></div>
+            <div><label>Tanggal</label><input type="date" class="pdf-tf-date" value="${t.date || ''}"></div>
+            <div style="flex:2"><label>Transfer ke</label><input class="pdf-tf-recipient" value="${esc(t.recipient || '')}">${t.matched ? `<span class="badge amber">${esc(t.matchedLabel)}</span>` : ''}</div>
+            <div><label>Biaya (Rp)</label><input class="pdf-tf-amount" inputmode="decimal" value="${fmtSen(t.amount)}"></div>
+            <button class="btn danger small pdf-tf-del" type="button">Hapus</button>
+          </div>`;
+        const readPdfRows = () => [...document.querySelectorAll('.pdf-tf-row')].map(row => ({
+          include: row.querySelector('.pdf-tf-include').checked,
+          date: row.querySelector('.pdf-tf-date').value,
+          recipient: row.querySelector('.pdf-tf-recipient').value.trim(),
+          amount: parseSen(row.querySelector('.pdf-tf-amount').value),
+        }));
+        const renderPdfPreview = (parsed, existing, month) => {
+          const rows = matchPdfFees(parsed.transferFees || [], existing ? existing.transferFees : []);
+          const pick = (pdfVal, existVal) => pdfVal != null ? pdfVal : (existVal != null ? existVal : null);
+          $('#bsPdfPreview').innerHTML = `
+            <h4 style="margin:16px 0 4px">Pratinjau PDF Mutasi — ${esc(pdfFile.filename)}</h4>
+            ${parsed.readable
+              ? '<p class="muted">Pos admin bank terbaca dari PDF. Periksa dan koreksi bila perlu — belum ada yang tercatat sebelum tombol Simpan ditekan. Baris bertanda "sudah tercatat" tidak ditambah lagi, kecuali centangnya diubah.</p>'
+              : `<div class="err">${esc(parsed.message || 'PDF tidak terbaca otomatis.')}</div><p class="muted">Arsip PDF tetap bisa disimpan; isi angkanya manual di bawah ini.</p>`}
+            <div class="row">
+              <div><label>Bulan mutasi</label><input type="month" id="pdfMonth" value="${month}"></div>
+              <div><label>Bunga (Rp)</label><input id="pdfInterest" inputmode="decimal" placeholder="mis. 603,24" value="${fmtSen(pick(parsed.interest, existing && existing.interest))}"></div>
+              <div><label>Pajak Bunga (Rp)</label><input id="pdfTax" inputmode="decimal" placeholder="mis. 120,65" value="${fmtSen(pick(parsed.interestTax, existing && existing.interestTax))}"></div>
+              <div><label>Biaya Admin (Rp)</label><input id="pdfFee" inputmode="decimal" placeholder="mis. 14.000" value="${fmtSen(pick(parsed.adminFee, existing && existing.adminFee))}"></div>
+            </div>
+            <h4 style="margin:14px 0 4px">Biaya Transfer dari PDF (${rows.length} baris)</h4>
+            <div id="pdfTfRows">${rows.map(pdfRowHtml).join('') || '<p class="muted">Tidak ada baris biaya transfer terbaca.</p>'}</div>
+            <button class="btn ghost small" id="pdfTfAdd" type="button">+ Tambah Biaya Transfer</button>
+            <div style="margin-top:14px" class="row"><button class="btn" id="pdfSave" type="button">Simpan Arsip + Mutasi Bank</button><button class="btn ghost" id="pdfCancel" type="button">Batalkan Pratinjau</button></div>
+            <div id="pdfMsg"></div>`;
+          const bindRows = () => document.querySelectorAll('.pdf-tf-del').forEach(b => b.onclick = () => b.closest('.pdf-tf-row').remove());
+          bindRows();
+          $('#pdfTfAdd').onclick = () => {
+            $('#pdfTfRows').insertAdjacentHTML('beforeend', pdfRowHtml({ include: true, date: ($('#pdfMonth').value || month) + '-01', recipient: '', amount: null }));
+            bindRows();
+          };
+          $('#pdfCancel').onclick = () => { pdfFile = null; $('#bsPdfPreview').innerHTML = ''; $('#bsPdfInput').value = ''; };
+          $('#pdfMonth').onchange = async () => {
+            const newMonth = $('#pdfMonth').value;
+            if (!newMonth) return;
+            const current = {
+              interest: parseSen($('#pdfInterest').value), interestTax: parseSen($('#pdfTax').value),
+              adminFee: parseSen($('#pdfFee').value), transferFees: readPdfRows().filter(t => t.recipient || t.amount),
+            };
+            const r = await api(`/api/bank-statement?month=${newMonth}`);
+            renderPdfPreview({ ...parsed, ...current }, r.ok ? r.bankStatement : null, newMonth);
+          };
+          $('#pdfSave').onclick = async () => {
+            const saveMonth = $('#pdfMonth').value;
+            const transferFees = readPdfRows().filter(t => t.recipient || t.amount);
+            if (transferFees.some(t => t.include && (!t.date || !t.recipient || !(t.amount > 0)))) return errBox($('#pdfMsg'), 'Tiap biaya transfer yang dicatat wajib ada tanggal, transfer ke siapa, dan biaya lebih dari 0.');
+            if (transferFees.some(t => t.include && t.date.slice(0, 7) !== saveMonth)) return errBox($('#pdfMsg'), 'Tanggal biaya transfer harus di dalam bulan mutasi ' + saveMonth + '.');
+            const payload = {
+              month: saveMonth, filename: pdfFile.filename, dataBase64: pdfFile.dataBase64,
+              interest: parseSen($('#pdfInterest').value), interestTax: parseSen($('#pdfTax').value),
+              adminFee: parseSen($('#pdfFee').value), transferFees, replaceArchive: false,
+            };
+            if ([payload.interest, payload.interestTax, payload.adminFee].some(v => v != null && (isNaN(v) || v < 0))) return errBox($('#pdfMsg'), 'Nominal harus berupa angka 0 atau lebih, mis. 603,24.');
+            if (pdfArchives.some(a => a.month === saveMonth && a.exists)) {
+              if (!confirm('Arsip PDF bulan ' + saveMonth + ' sudah ada. Ganti dengan berkas baru ini?')) return;
+              payload.replaceArchive = true;
+            }
+            let r = await api('/api/bank-statement/pdf/save', 'POST', payload);
+            if (!r.ok && r.code === 'archive-exists') {
+              if (!confirm(r.error)) return;
+              payload.replaceArchive = true;
+              r = await api('/api/bank-statement/pdf/save', 'POST', payload);
+            }
+            if (!r.ok) return errBox($('#pdfMsg'), r.error);
+            closeModal();
+            load();
+          };
+        };
+        $('#bsPdfBtn').onclick = () => $('#bsPdfInput').click();
+        $('#bsPdfInput').onchange = async () => {
+          const file = $('#bsPdfInput').files[0];
+          if (!file) return;
+          if (file.size > 10 * 1024 * 1024) { errBox($('#bsPdfMsg'), 'Ukuran PDF melebihi batas 10 MB. Kecilkan dulu berkasnya, lalu upload lagi.'); return; }
+          errBox($('#bsPdfMsg'), '');
+          $('#bsPdfPreview').innerHTML = '<p class="muted">Membaca PDF mutasi…</p>';
+          const dataBase64 = await new Promise((res, rej) => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.onerror = rej; rd.readAsDataURL(file); });
+          pdfFile = { filename: file.name, dataBase64 };
+          const r = await api('/api/bank-statement/pdf/preview', 'POST', { filename: file.name, dataBase64 });
+          if (!r.ok) { $('#bsPdfPreview').innerHTML = ''; pdfFile = null; return errBox($('#bsPdfMsg'), r.error); }
+          pdfArchives = r.archives || pdfArchives;
+          renderArchives();
+          renderPdfPreview(r, r.existing, r.detectedMonth || S.month);
+        };
         $('#bsTfAdd').onclick = () => {
           const month = $('#bsMonth').value || S.month;
           $('#bsTfRows').insertAdjacentHTML('beforeend', tfRowHtml({ date: month + '-01', recipient: '', amount: null }));
@@ -3616,6 +3738,8 @@ async function renderKeuangan() {
         $('#bsCancel').onclick = () => closeModal();
         $('#bsSave').onclick = async () => {
           const transferFees = [...document.querySelectorAll('.bs-tf-row')].map(row => ({
+            id: row.dataset.id || undefined,
+            source: row.dataset.source || 'manual',
             date: row.querySelector('.bs-tf-date').value,
             recipient: row.querySelector('.bs-tf-recipient').value.trim(),
             amount: parseSen(row.querySelector('.bs-tf-amount').value),

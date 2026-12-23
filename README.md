@@ -803,3 +803,23 @@ dimigrasi kategorinya. Ubah/hapus slip/pengeluaran mengoreksi barisnya;
 biaya transfer bukan potongan gaji. Daftar manual Mutasi Bank tetap
 ada untuk rekonsiliasi. Tombol lama "Biaya Admin Bank" di Keuangan
 disembunyikan (pengaturan/hitungan otomatis tidak dihapus).
+
+Tambahan ?v=33: Upload PDF Mutasi Bank di popup Mutasi Bank. PDF mutasi
+asli (maks 10 MB) dibaca di server tanpa dependensi tambahan — termasuk
+e-statement BCA terenkripsi AES-256 berkatasandi kosong — hanya untuk
+empat pos admin bank: BIAYA ADM, BUNGA (keterangan persis), PAJAK BUNGA,
+dan SWITCHING DB TRANSFER KE <kode>; baris lain diabaikan total. Hasil
+bacaan tampil sebagai pratinjau (bulan terdeteksi dari periode PDF, tiga
+angka dan daftar biaya transfer bisa dikoreksi/dihapus/ditambah) dan
+tidak ada yang tercatat sebelum admin menekan Simpan. Biaya transfer
+yang cocok tanggal+jumlah dengan baris yang sudah tercatat (manual, dari
+PDF sebelumnya, atau otomatis dari penggajian/pengeluaran) ditandai
+"sudah tercatat" dan tidak ditambah lagi, kecuali admin mengubah
+centangnya; baris baru dari PDF ditandai sumber PDF. PDF asli diarsipkan
+per bulan di DATA_DIR/bank-statements/ (daftar arsip di popup Mutasi
+Bank: bulan, nama berkas, tanggal upload, Lihat/Unduh; hanya admin
+login; upload ulang bulan yang sama mengganti arsip setelah konfirmasi).
+Berkas bukan PDF ditolak; PDF scan/tanpa teks/format tak dikenal
+dilaporkan tidak terbaca dan admin mengisi manual, arsipnya tetap bisa
+disimpan. Bulan transaksi PDF yang dipakai, jadi laporan bulan itu yang
+terkoreksi walau mutasi diterima bulan berikutnya.
