@@ -2798,9 +2798,22 @@ async function showSlipDetail(id) {
   if (!j.ok) { body.innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
   const { slip, detail: d } = j;
   const groups = groupSlipStudents(d.students);
-  const debtTxt = (d.debtItems || []).length ? ` Potongan hutang ${rp(d.debtDeduction)} (${d.debtItems.map(x => x.note).join('; ')}), sisa hutang ${rp(d.debtItems[d.debtItems.length - 1].remainingAfter)}.` : '';
+  // Keterangan sisa hutang: snapshot saat slip dibuat (debtRemainingAfter
+  // dari server; null = slip lama yang tidak bisa dihitung pasti, tidak
+  // ditampilkan). Tampil selalu bila masih ada sisa, termasuk potongan 0.
+  const debtRem = typeof d.debtRemainingAfter === 'number' ? d.debtRemainingAfter : null;
+  const debtRemItems = d.debtRemainingItems || [];
+  const debtAllocatedIds = new Set((d.debtItems || []).map(x => x.debtId));
+  const debtRestItems = debtRemItems.filter(x => !debtAllocatedIds.has(x.debtId));
+  const debtRemTxt = debtRem === null ? '' : debtRem > 0 ? `sisa hutang belum lunas ${rp(debtRem)}` : 'sisa hutang Rp0 (lunas)';
+  const debtTxt = (d.debtDeduction || 0) > 0
+    ? ` Potongan hutang ${rp(d.debtDeduction)} (${(d.debtItems || []).map(x => x.note).join('; ')}), ${debtRemTxt || `sisa hutang ${rp((d.debtItems || [])[(d.debtItems || []).length - 1]?.remainingAfter || 0)}`}.`
+    : debtRem > 0 ? ` Sisa hutang belum lunas ${rp(debtRem)} (${debtRemItems.map(x => `${x.note}, hutang ${x.date}`).join('; ')}) — bulan ini tidak dipotong.` : '';
+  const debtDetailTxt = (d.debtDeduction || 0) > 0
+    ? `Potongan hutang ${rp(d.debtDeduction)} (${(d.debtItems || []).map(x => `${x.note}, sisa hutang ${rp(x.remainingAfter)}`).join('; ')})\n${debtRemTxt ? `${debtRemTxt[0].toUpperCase() + debtRemTxt.slice(1)}${debtRestItems.length ? ` (termasuk ${debtRestItems.map(x => `${x.note}, hutang ${x.date}, sisa ${rp(x.remaining)}`).join('; ')})` : ''}\n` : ''}`
+    : debtRem > 0 ? `Sisa hutang belum lunas ${rp(debtRem)} (${debtRemItems.map(x => `${x.note}, hutang ${x.date}, sisa ${rp(x.remaining)}`).join('; ')}) — bulan ini tidak dipotong\n` : '';
   const waMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName} menerima ${rp(d.slipAmount)}.${debtTxt} Sisa gaji ${rp(d.remaining)}. — ${d.schoolName}`;
-  const waDetailMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}\nGaji dari pembayaran murid yang masuk bulan ini.\nRincian per kelas:\n${groups.map(g => `• ${g.class} · ${TYPES[g.type] || g.type}${freqSuffix(g)} — ${g.items.length} pembayaran masuk ${rp(g.tariff)}, bagian guru ${rp(g.teacherAmount)}`).join('\n')}\nDasar pembayaran masuk ${rp(d.basis)} · Gaji guru ${rp(d.salary)} · Bagian sekolah ${rp(d.schoolShare)}\n${debtTxt ? `Potongan hutang ${rp(d.debtDeduction)} (${d.debtItems.map(x => `${x.note}, sisa hutang ${rp(x.remainingAfter)}`).join('; ')})\n` : ''}Total diterima (slip ini) ${rp(d.slipAmount)} · Sisa gaji ${rp(d.remaining)} — ${d.schoolName}`;
+  const waDetailMsg = `Slip Gaji ${slip.slipNo} periode ${d.period}: ${d.teacherName}${d.nig ? ` (${d.nig})` : ''}\nGaji dari pembayaran murid yang masuk bulan ini.\nRincian per kelas:\n${groups.map(g => `• ${g.class} · ${TYPES[g.type] || g.type}${freqSuffix(g)} — ${g.items.length} pembayaran masuk ${rp(g.tariff)}, bagian guru ${rp(g.teacherAmount)}`).join('\n')}\nDasar pembayaran masuk ${rp(d.basis)} · Gaji guru ${rp(d.salary)} · Bagian sekolah ${rp(d.schoolShare)}\n${debtDetailTxt}Total diterima (slip ini) ${rp(d.slipAmount)} · Sisa gaji ${rp(d.remaining)} — ${d.schoolName}`;
   body.innerHTML = `<div class="receipt doc" id="slipDoc" style="max-width:560px">
     ${docHeaderHTML(d.logo, d.schoolName, docContact(d.schoolAddress, d.schoolWhatsapp, d.schoolEmail), 'Slip Gaji', `${slip.slipNo} · Periode ${d.period}`)}
     <div class="kv"><span>No. Slip</span><b>${slip.slipNo}</b></div>
@@ -2818,6 +2831,8 @@ async function showSlipDetail(id) {
     <div class="kv"><span>Sudah diterima lewat murid</span><b>− ${rp(d.viaReceived)}</b></div>
     <div class="kv"><span>Potongan bagian SMC</span><b>− ${rp(d.smcDeduction)}</b></div>
     ${(d.debtItems || []).map(x => `<div class="kv"><span>Potongan hutang — ${esc(x.note)}</span><b>− ${rp(x.amount)}</b></div><div class="doc-note">Hutang tanggal ${esc(x.date || '-')} · sisa hutang setelah potongan ${rp(x.remainingAfter)} · potongan tidak masuk kas SMC</div>`).join('')}
+    ${debtRem !== null && debtRem > 0 ? `<div class="kv"><span>Sisa hutang belum lunas</span><b>${rp(debtRem)}</b></div>${((d.debtDeduction || 0) > 0 ? debtRestItems : debtRemItems).map(x => `<div class="doc-note">${esc(x.note)} · hutang tanggal ${esc(x.date || '-')} · sisa ${rp(x.remaining)} · tidak masuk kas SMC</div>`).join('')}${(d.debtDeduction || 0) > 0 ? '' : '<div class="doc-note">Bulan ini tidak dipotong.</div>'}` : ''}
+    ${debtRem === 0 && (d.debtDeduction || 0) > 0 ? '<div class="kv"><span>Sisa hutang</span><b>Rp0 · Lunas</b></div>' : ''}
     <div class="kv"><span>Slip lain bulan yang sama</span><b>− ${rp(d.otherSlipsTotal)}</b></div>
     <div class="doc-total"><span>Total diterima bersih (slip ini)</span><b>${rp(d.slipAmount)}</b></div>
     <div class="kv"><span>Total diterima (semua slip)</span><b>${rp(d.totalReceived)}</b></div>
@@ -2826,7 +2841,7 @@ async function showSlipDetail(id) {
     <div style="text-align:center;margin-top:14px" class="noprint">
       <button class="btn" id="slipPrint">Cetak / Simpan PDF</button>
       <button class="btn ghost" id="slipPng">Unduh PNG</button>
-      ${groups.length ? `<button class="btn ghost" id="slipXlsx">Unduh Rincian (Excel)</button>` : ''}
+      <button class="btn ghost" id="slipXlsx">Unduh Rincian (Excel)</button>
       ${d.teacherPhone ? `<a class="btn ghost" target="_blank" href="${waLink(d.teacherPhone, waMsg)}">Kirim WA</a>` : ''}
       ${groups.length && d.teacherPhone ? `<a class="btn ghost" target="_blank" href="${waLink(d.teacherPhone, waDetailMsg)}">Kirim Rincian via WA</a>` : ''}
       <button class="btn ghost" id="slipClose">Tutup</button>
@@ -2871,6 +2886,13 @@ function drawSlipPNG(d, slip) {
     { label: 'Sudah diterima lewat murid', value: '− ' + rp(d.viaReceived) },
     { label: 'Potongan bagian SMC', value: '− ' + rp(d.smcDeduction) },
     ...(d.debtItems || []).flatMap(x => [{ label: `Potongan hutang — ${x.note}`, value: '− ' + rp(x.amount) }, { note: `Hutang tanggal ${x.date || '-'} · sisa hutang ${rp(x.remainingAfter)} · tidak masuk kas SMC` }]),
+    ...(typeof d.debtRemainingAfter === 'number' && d.debtRemainingAfter > 0 ? [
+      { label: 'Sisa hutang belum lunas', value: rp(d.debtRemainingAfter) },
+      ...((d.debtRemainingItems || []).filter(x => !(d.debtItems || []).some(i => i.debtId === x.debtId) || !(d.debtDeduction > 0))
+        .map(x => ({ note: `${x.note} · hutang tanggal ${x.date || '-'} · sisa ${rp(x.remaining)} · tidak masuk kas SMC` }))),
+      ...((d.debtDeduction || 0) > 0 ? [] : [{ note: 'Bulan ini tidak dipotong.' }]),
+    ] : []),
+    ...(d.debtRemainingAfter === 0 && (d.debtDeduction || 0) > 0 ? [{ label: 'Sisa hutang', value: 'Rp0 · Lunas' }] : []),
     { label: 'Slip lain bulan yang sama', value: '− ' + rp(d.otherSlipsTotal) },
     { total: true, label: 'Total diterima bersih (slip ini)', value: rp(d.slipAmount) },
     { label: 'Total diterima (semua slip)', value: rp(d.totalReceived) },
@@ -3267,7 +3289,7 @@ async function renderPenggajian() {
         const total = list.reduce((a, s) => a + s.amount, 0);
         $('#slipList').innerHTML = `<p class="muted" style="margin-top:10px">${list.length} slip · Total ${rp(total)}</p>` + Object.keys(groups).sort().reverse().map(per => `<h4 style="margin-top:12px">${per} — ${rp(groups[per].reduce((a, s) => a + s.amount, 0))}</h4><table class="rtable">
             <tr><th>No Slip</th><th>Penerima</th><th>Jumlah</th><th>Metode</th><th>Tanggal</th><th></th></tr>
-            ${groups[per].map(s => `<tr><td data-label="No Slip">${s.slipNo}</td><td data-label="Penerima">${esc(s.recipientName)}</td><td data-label="Jumlah">${rp(s.amount)}${s.debtDeduction ? `<br><span class="muted">potongan hutang − ${rp(s.debtDeduction)}</span>` : ''}</td><td data-label="Metode">${s.method}</td><td data-label="Tanggal">${s.payDate}</td><td data-label=""><button class="btn ghost small" data-slip="${s.id}">Lihat</button></td></tr>`).join('')}</table>`).join('');
+            ${groups[per].map(s => `<tr><td data-label="No Slip">${s.slipNo}</td><td data-label="Penerima">${esc(s.recipientName)}</td><td data-label="Jumlah">${rp(s.amount)}${s.debtDeduction ? `<br><span class="muted">potongan hutang − ${rp(s.debtDeduction)}</span>` : ''}${s.debtRemainingAfter > 0 ? `<br><span class="muted">sisa hutang belum lunas ${rp(s.debtRemainingAfter)}${s.debtDeduction ? '' : ' · tidak dipotong'}</span>` : ''}</td><td data-label="Metode">${s.method}</td><td data-label="Tanggal">${s.payDate}</td><td data-label=""><button class="btn ghost small" data-slip="${s.id}">Lihat</button></td></tr>`).join('')}</table>`).join('');
         document.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => showSlipDetail(b.dataset.slip));
       };
       $('#slipQ').oninput = draw;

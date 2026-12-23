@@ -823,3 +823,20 @@ Berkas bukan PDF ditolak; PDF scan/tanpa teks/format tak dikenal
 dilaporkan tidak terbaca dan admin mengisi manual, arsipnya tetap bisa
 disimpan. Bulan transaksi PDF yang dipakai, jadi laporan bulan itu yang
 terkoreksi walau mutasi diterima bulan berikutnya.
+
+Tambahan ?v=34: slip gaji selalu menampilkan keterangan sisa hutang
+belum lunas bila penerima (guru, owner-guru, admin gaji tetap) masih
+punya sisa hutang, termasuk bila potongan bulan itu 0 — tertulis
+"Sisa hutang belum lunas RpX (keterangan kebutuhan, tanggal hutang) —
+bulan ini tidak dipotong". Bila dipotong sebagian tampil potongan +
+sisa total sesudahnya; bila lunas total tampil sisa Rp0/Lunas. Angka
+sisa adalah snapshot saat slip dibuat (tersimpan di slip), jadi slip
+lama yang dibuka ulang tidak berubah walau hutang belakangan
+ditambah/dilunasi. Slip lama sebelum fitur ini hanya menampilkan sisa
+bila bisa dihitung pasti dari riwayat sampai slip itu (hutang
+bertanggal s.d. tanggal bayar slip dikurangi potongan slip sampai
+slip itu, dicocokkan dengan snapshot alokasi di slip lama); bila
+riwayatnya tidak konsisten keterangan tidak ditampilkan. Tampil di
+detail slip (layar/cetak/PDF), PNG, Excel rincian (termasuk slip
+admin), kedua varian WA, dan daftar Riwayat slip. Hitungan gaji/kas
+tidak berubah: potong 0 berarti bersih penuh dan sisa hutang utuh.

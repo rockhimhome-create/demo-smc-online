@@ -1887,6 +1887,79 @@ function allocateDebt(recipientKind, teacherId, amount) {
   }
   return items;
 }
+// Snapshot sisa hutang SESUDAH slip ini dibuat: disimpan di slip
+// (debtRemainingAfter + debtRemainingItems) supaya slip yang dibuka ulang
+// tidak berubah walau hutang belakangan ditambah/dilunasi/dihapus.
+// debtItems = alokasi potongan slip ini (kosong bila potongan 0).
+function debtSnapshotAfter(recipientKind, teacherId, debtItems) {
+  const taken = new Map();
+  (debtItems || []).forEach(x => taken.set(x.debtId, (taken.get(x.debtId) || 0) + (Number(x.amount) || 0)));
+  const items = debtsFor(recipientKind, teacherId)
+    .map(d => ({ debtId: d.id, note: d.note || '', date: d.date, remaining: Math.max(0, d.remaining - (taken.get(d.id) || 0)) }))
+    .filter(x => x.remaining > 0);
+  return { debtRemainingAfter: items.reduce((a, x) => a + x.remaining, 0), debtRemainingItems: items };
+}
+function slipNoNum(slip) {
+  const m = String(slip.slipNo || '').match(/(\d+)$/);
+  return m ? parseInt(m[1], 10) : 0;
+}
+// Slip lama (sebelum snapshot disimpan): sisa hutang hanya ditampilkan bila
+// bisa dihitung pasti dari riwayat sampai slip itu — hutang tercatat
+// bertanggal s.d. tanggal bayar slip dikurangi potongan slip-slip penerima
+// yang sama sampai slip itu (urutan nomor slip). Setiap ketidakkonsistenan
+// (potongan tidak sama dengan rincian alokasinya, hutang alokasi sudah
+// terhapus/berubah keterangan/tanggal/jumlahnya dibanding snapshot
+// remainingAfter di slip lama, sisa negatif) membuat hasilnya null =
+// keterangan tidak ditampilkan, tidak mengarang angka.
+function legacyDebtSnapshot(slip) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(slip.payDate || '')) return null;
+  const recipientKind = slip.recipientKind === 'admin' ? 'admin' : 'guru';
+  const debts = (db.debts || []).filter(d => recipientKind === 'admin'
+    ? d.recipientKind === 'admin'
+    : (d.recipientKind !== 'admin' && d.teacherId === slip.teacherId));
+  if (debts.some(d => !/^\d{4}-\d{2}-\d{2}$/.test(d.date || ''))) return null;
+  const byId = new Map(debts.map(d => [d.id, d]));
+  const slips = (db.slips || [])
+    .filter(x => recipientKind === 'admin' ? x.recipientKind === 'admin' : (x.recipientKind !== 'admin' && x.teacherId === slip.teacherId))
+    .sort((a, b) => slipNoNum(a) - slipNoNum(b));
+  const upto = [];
+  for (const x of slips) { upto.push(x); if (x.id === slip.id) break; }
+  if (!upto.length || upto[upto.length - 1].id !== slip.id) return null;
+  const deductedByDebt = new Map();
+  for (const x of upto) {
+    const ded = Number(x.debtDeduction) || 0;
+    const items = x.debtItems || [];
+    if (items.reduce((a, i) => a + (Number(i.amount) || 0), 0) !== ded) return null;
+    for (const i of items) {
+      const d = byId.get(i.debtId);
+      if (!d) return null;
+      if ((i.note || '') !== (d.note || '') || (i.date || '') !== (d.date || '')) return null;
+      if (d.date > x.payDate) return null;
+      if (typeof i.remainingAfter !== 'number') return null;
+      deductedByDebt.set(d.id, (deductedByDebt.get(d.id) || 0) + (Number(i.amount) || 0));
+      if ((Number(d.amount) || 0) - deductedByDebt.get(d.id) !== i.remainingAfter) return null;
+    }
+  }
+  const items = [];
+  for (const d of debts.filter(d => d.date <= slip.payDate).sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id))) {
+    const remaining = (Number(d.amount) || 0) - (deductedByDebt.get(d.id) || 0);
+    if (remaining < 0) return null;
+    if (remaining > 0) items.push({ debtId: d.id, note: d.note || '', date: d.date, remaining });
+  }
+  return { debtRemainingAfter: items.reduce((a, x) => a + x.remaining, 0), debtRemainingItems: items };
+}
+// Snapshot tersimpan di slip (slip baru) atau hitungan pasti slip lama;
+// null bila slip lama tidak bisa dihitung pasti.
+function slipDebtSnapshot(slip) {
+  if (typeof slip.debtRemainingAfter === 'number' && Array.isArray(slip.debtRemainingItems)) {
+    return { debtRemainingAfter: slip.debtRemainingAfter, debtRemainingItems: slip.debtRemainingItems };
+  }
+  return legacyDebtSnapshot(slip);
+}
+function enrichSlip(slip) {
+  const snap = slipDebtSnapshot(slip);
+  return { ...slip, debtRemainingAfter: snap ? snap.debtRemainingAfter : null, debtRemainingItems: snap ? snap.debtRemainingItems : [] };
+}
 function payrollForMonth(month) {
   const allocs = cashAllocations().filter(a => a.month === month);
   const sumPart = arr => ({
@@ -4574,10 +4647,10 @@ function syncOwnerLink(teacherId, wantOwner) {
   if (p === '/api/slips' && req.method === 'GET') {
     if (url.searchParams.get('all') === '1') {
       const all = [...db.slips].sort((a, b) => (b.period + b.slipNo).localeCompare(a.period + a.slipNo));
-      return send(res, 200, { ok: true, slips: all });
+      return send(res, 200, { ok: true, slips: all.map(enrichSlip) });
     }
     const month = url.searchParams.get('month') || MONTH_NOW();
-    return send(res, 200, { ok: true, slips: db.slips.filter(s => s.period === month) });
+    return send(res, 200, { ok: true, slips: db.slips.filter(s => s.period === month).map(enrichSlip) });
   }
   // Detail slip gaji (untuk dokumen slip: rincian per murid + potongan).
   const slipMatch = p.match(/^\/api\/slips\/([A-Za-z0-9-]+)$/);
@@ -4590,6 +4663,8 @@ function syncOwnerLink(teacherId, wantOwner) {
       schoolWhatsapp: db.settings.whatsapp || '', schoolEmail: db.settings.email || '',
       logo: db.settings.logoDokumen || null,
       slipAmount: slip.amount,
+      debtRemainingAfter: (slipDebtSnapshot(slip) || {}).debtRemainingAfter ?? null,
+      debtRemainingItems: (slipDebtSnapshot(slip) || {}).debtRemainingItems || [],
     };
     if (slip.recipientKind === 'admin') {
       const otherSlipsTotal = db.slips.filter(s => s.period === slip.period && s.recipientKind === 'admin' && s.id !== slip.id).reduce((a, s) => a + s.amount + (Number(s.debtDeduction) || 0), 0);
@@ -4599,7 +4674,7 @@ function syncOwnerLink(teacherId, wantOwner) {
         viaReceived: 0, smcDeduction: 0, otherSlipsTotal, debtDeduction: Number(slip.debtDeduction) || 0, debtItems: slip.debtItems || [],
         receivedBefore: otherSlipsTotal, totalReceived: pay.admin.paid + (pay.admin.debtPaid || 0), remaining: pay.admin.remaining,
       };
-      return send(res, 200, { ok: true, slip, detail });
+      return send(res, 200, { ok: true, slip: enrichSlip(slip), detail });
     }
     const line = pay.lines.find(l => l.teacherId === slip.teacherId);
     if (!line) return send(res, 404, { ok: false, error: 'Rincian gaji tidak ditemukan untuk periode ini.' });
@@ -4616,7 +4691,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       viaReceived: line.viaReceived, smcDeduction: line.smcDeduction, otherSlipsTotal, debtDeduction: Number(slip.debtDeduction) || 0, debtItems: slip.debtItems || [],
       receivedBefore: line.viaReceived + otherSlipsTotal, totalReceived: line.viaReceived + line.paid + (line.debtPaid || 0), remaining: line.remaining,
     };
-    return send(res, 200, { ok: true, slip, detail });
+    return send(res, 200, { ok: true, slip: enrichSlip(slip), detail });
   }
   // Hapus slip gaji (id ATAU nomor slip, seperti GET di atas). Gaji dibayar
   // dihitung dari slips, jadi slip yang dihapus otomatis hilang dari
@@ -4649,7 +4724,24 @@ function syncOwnerLink(teacherId, wantOwner) {
       name: 'Rincian', title: schoolTitle(),
       subtitle: `Rincian Slip Gaji ${slip.slipNo} · Periode ${slip.period} · ${slip.recipientName || ''} · gaji dari pembayaran masuk`,
       blocks: [{ headers, types: ['text', 'text', 'center', 'center', 'center', 'money', 'money', 'money', 'text'], rows: [...rows, ['Total', '', '', '', '', sum(5), sum(6), sum(7), '']], totalLast: true },
-        ...((slip.debtItems || []).length ? [{ heading: 'Potongan Hutang (tidak masuk kas SMC)', headers: ['Tanggal Hutang', 'Keterangan Kebutuhan', 'Potongan (Rp)', 'Sisa Hutang (Rp)'], types: ['center', 'text', 'money', 'money'], rows: [...slip.debtItems.map(x => [x.date || '', x.note || '', Number(x.amount) || 0, Number(x.remainingAfter) || 0]), ['Total potongan hutang', '', Number(slip.debtDeduction) || 0, '']], totalLast: true }] : [])],
+        ...(() => {
+          // Keterangan sisa hutang selalu tampil bila penerima masih punya
+          // sisa (termasuk potongan 0 bulan itu) atau slip ini melunasi.
+          const snap = slipDebtSnapshot(slip);
+          const ded = Number(slip.debtDeduction) || 0;
+          if (!(ded > 0 || (snap && snap.debtRemainingAfter > 0))) return [];
+          const allocatedIds = new Set((slip.debtItems || []).map(x => x.debtId));
+          const rest = snap ? snap.debtRemainingItems.filter(x => !allocatedIds.has(x.debtId)) : [];
+          const debtRows = [
+            ...(slip.debtItems || []).map(x => [x.date || '', x.note || '', Number(x.amount) || 0, Number(x.remainingAfter) || 0]),
+            ...rest.map(x => [x.date || '', x.note || '', 0, x.remaining]),
+          ];
+          if (ded > 0) debtRows.push(['Total potongan hutang', '', ded, '']);
+          if (snap) debtRows.push([snap.debtRemainingAfter > 0
+            ? (ded > 0 ? 'Sisa hutang belum lunas' : 'Sisa hutang belum lunas — bulan ini tidak dipotong')
+            : 'Sisa hutang (lunas)', '', '', snap.debtRemainingAfter]);
+          return [{ heading: ded > 0 ? 'Potongan Hutang (tidak masuk kas SMC)' : 'Sisa Hutang Belum Lunas (bulan ini tidak dipotong; tidak masuk kas SMC)', headers: ['Tanggal Hutang', 'Keterangan Kebutuhan', 'Potongan (Rp)', 'Sisa Hutang (Rp)'], types: ['center', 'text', 'money', 'money'], rows: debtRows, totalLast: true }];
+        })()],
     }]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="rincian-${slip.slipNo}.xlsx"` });
     return res.end(buf);
@@ -4708,6 +4800,10 @@ function syncOwnerLink(teacherId, wantOwner) {
     const debtLeft = debtRemainingFor(recipientKind, teacher ? teacher.id : null);
     if (debtDeduction > debtLeft) return send(res, 400, { ok: false, error: 'Potongan hutang melebihi sisa hutang.' });
     const debtItems = debtDeduction > 0 ? allocateDebt(recipientKind, teacher ? teacher.id : null, debtDeduction) : [];
+    // Snapshot sisa hutang sesudah slip ini (termasuk potongan 0) disimpan
+    // di slip agar keterangan sisa hutang belum lunas selalu tampil dan
+    // tidak berubah saat slip dibuka ulang.
+    const debtSnap = debtSnapshotAfter(recipientKind, teacher ? teacher.id : null, debtItems);
     const method = body.method || 'tunai';
     // Biaya admin/bunga per transaksi (hanya bila via transfer). Gaji guru
     // sendiri tetap tidak masuk Keuangan; biayanya TETAP tercatat sebagai
@@ -4720,7 +4816,7 @@ function syncOwnerLink(teacherId, wantOwner) {
       period: month, recipientKind,
       teacherId: teacher ? teacher.id : null,
       recipientName: recipientKind === 'admin' ? 'Admin' : teacher.name,
-      amount, debtDeduction, debtItems, method, payDate: TODAY(), transferFee,
+      amount, debtDeduction, debtItems, ...debtSnap, method, payDate: TODAY(), transferFee,
     };
     db.slips.push(slip);
     syncTransferFee({ kind: 'slip', id: slip.id, date: slip.payDate, method, fee: transferFee, label: 'gaji ' + slip.recipientName, recipient: slip.recipientName });
