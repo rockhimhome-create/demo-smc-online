@@ -431,8 +431,8 @@ function emptySeed() {
     sessions: [],
     resetStates: {},
     holidays: [
-      { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto' },
-      { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto' },
+      { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto', smcLibur: false },
+      { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto', smcLibur: true },
       { id: 'H03', date: '2026-01-01', name: 'Tahun Baru 2026 Masehi', source: 'auto' },
       { id: 'H04', date: '2026-01-16', name: 'Isra Mikraj Nabi Muhammad S.A.W.', source: 'auto' },
       { id: 'H05', date: '2026-02-16', name: 'Tahun Baru Imlek 2577 Kongzili', source: 'auto' },
@@ -629,8 +629,8 @@ function seed() {
     sessions: [],
     resetStates: {},
     holidays: [
-      { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto' },
-      { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto' },
+      { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto', smcLibur: false },
+      { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto', smcLibur: true },
       { id: 'H03', date: '2026-01-01', name: 'Tahun Baru 2026 Masehi', source: 'auto' },
       { id: 'H04', date: '2026-01-16', name: 'Isra Mikraj Nabi Muhammad S.A.W.', source: 'auto' },
       { id: 'H05', date: '2026-02-16', name: 'Tahun Baru Imlek 2577 Kongzili', source: 'auto' },
@@ -681,9 +681,18 @@ function loadDb() {
     d.sessions = d.sessions || [];
     d.slotOverrides = d.slotOverrides || [];
     d.holidays = d.holidays || [
-      { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto' },
-      { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto' },
+      { id: 'H01', date: '2026-12-24', name: 'Cuti Bersama Hari Raya Natal', source: 'auto', smcLibur: false },
+      { id: 'H02', date: '2026-12-25', name: 'Hari Raya Natal', source: 'auto', smcLibur: true },
     ];
+    // Libur SMC (keputusan Oim 2026-12-24): tiap tanggal merah punya status
+    // smcLibur — true = SMC libur hari itu, false = tanggal merah saja, SMC
+    // tetap masuk (hari biasa). Data lama tanpa field ini dianggap aktif
+    // (warisan aturan lama semua tanggal merah libur) sampai admin
+    // menonaktifkannya sendiri di Jadwal > Tanggal Merah. Satu pengecualian
+    // keputusan Oim 2026-12-24: cuti bersama 24 Des 2026 bukan libur SMC
+    // (yang libur hanya 25 Des), jadi data lama tanggal itu langsung
+    // nonaktif; sesudahnya statusnya eksplisit dan bebas diubah admin.
+    for (const h of d.holidays) if (h.smcLibur === undefined) h.smcLibur = h.date !== '2026-12-24';
     d.broadcasts = d.broadcasts || [];
     d.events = d.events || [];
     d.debts = d.debts || [];
@@ -760,6 +769,14 @@ if (DATA_DIR !== path.join(DIR, 'data') && !fs.existsSync(DATA_FILE)) {
   } catch { /* abaikan: loadDb() akan memakai seed() */ }
 }
 let db = loadDb();
+
+// ---------- libur SMC ----------
+// Tidak semua tanggal merah otomatis libur SMC: admin menentukan status
+// tiap tanggal (smcLibur). Tanggal lama tanpa field dianggap aktif.
+const isSmcLibur = h => !!h && h.smcLibur !== false;
+const holidayOn = date => (db.holidays || []).find(h => h.date === date) || null;
+const smcLiburOn = date => { const h = holidayOn(date); return isSmcLibur(h) ? h : null; };
+const pubHoliday = h => h ? { ...h, smcLibur: isSmcLibur(h) } : null;
 
 // ---------- helpers ----------
 function send(res, code, obj, extraHeaders) {
@@ -1021,15 +1038,25 @@ function slotByKey(key) {
   if (key.startsWith('man-')) {
     const s = db.manualSlots.find(x => x.id === key.slice(4));
     if (!s) return null;
-    return { ...s, kind: 'manual', replacement: !!s.replacementFor };
+    return { ...s, kind: 'manual', replacement: !!s.replacementFor && s.reason !== 'libur' };
   }
   return null;
 }
 // Kuota pertemuan satu murid+kelas sampai akhir bulan upToMonth.
-// Kuota 4 pertemuan/bulan sejak terdaftar, sisa terbawa (terakumulasi).
-// Hadir/Alpa menghabiskan pertemuan (berbobot jumlah sesi); Izin/Sakit/Libur
-// tidak menghabiskan, tapi menimbulkan kewajiban pertemuan pengganti.
-// Pertemuan pengganti (slot dengan replacementFor) tidak menghabiskan kuota.
+// Kuota 4 pertemuan/bulan sejak terdaftar (8 untuk seminggu 2 kali), sisa
+// yang belum terpakai terbawa (terakumulasi).
+// Hadir/Alpa/Libur menghabiskan pertemuan (berbobot jumlah sesi): jadwal
+// yang jatuh pada libur SMC kepakai/hangus dari jatah bulan itu, tidak
+// terbawa ke bulan berikutnya dan TIDAK menimbulkan kewajiban pertemuan
+// pengganti (aturan lama 2 tanggal merah hari sama = 1 pengganti dihapus
+// atas keputusan Oim 2026-12-24). Izin/Sakit tidak menghabiskan kuota,
+// tapi menimbulkan kewajiban pertemuan pengganti.
+// Pertemuan pengganti Izin/Sakit/guru berhalangan (slot replacementFor)
+// tidak menghabiskan kuota. Jadwal yang dipindah DARI hari libur SMC bukan
+// pengganti gratis: pertemuan asal tetap tercatat Libur (hangus di bulan
+// asal) dan pertemuan pindahannya menghabiskan kuota bulan tanggal
+// pindahan itu (mis. pindah Des -> Jan: Des tetap 3 les + 1 libur hangus,
+// Jan tetap 4 les termasuk pindahan, bukan 5).
 function meetingsFor(studentId, cls, upToMonth) {
   const st = db.students.find(s => s.id === studentId);
   if (!st) return null;
@@ -1047,7 +1074,6 @@ function meetingsFor(studentId, cls, upToMonth) {
   }
   const segInMonth = m => segs.some(e => enrInMonth(e, m));
   let used = 0, izin = 0, sakit = 0, libur = 0;
-  const liburByWeekday = {}; // "bulan|hari-minggu" -> jumlah tanggal merah
   for (const a of db.attendance.filter(x => x.studentId === studentId)) {
     // Absensi manual (tanpa jadwal): kelas tercatat di record, bobot 1 pertemuan.
     if (!a.slotKey) {
@@ -1056,12 +1082,7 @@ function meetingsFor(studentId, cls, upToMonth) {
       if (a.status === 'Hadir' || a.status === 'Alpa') used += 1;
       else if (a.status === 'Izin') izin += 1;
       else if (a.status === 'Sakit') sakit += 1;
-      else if (a.status === 'Libur') {
-        libur += 1;
-        const wd = new Date(a.date + 'T00:00:00').getDay();
-        const k = a.date.slice(0, 7) + '|' + wd;
-        liburByWeekday[k] = (liburByWeekday[k] || 0) + 1;
-      }
+      else if (a.status === 'Libur') { libur += 1; used += 1; } // libur SMC kepakai kuota
       continue;
     }
     const slot = slotByKey(a.slotKey);
@@ -1072,18 +1093,14 @@ function meetingsFor(studentId, cls, upToMonth) {
     if (a.status === 'Hadir' || a.status === 'Alpa') used += sessions;
     else if (a.status === 'Izin') izin += 1;
     else if (a.status === 'Sakit') sakit += 1;
-    else if (a.status === 'Libur') {
-      libur += 1;
-      const wd = new Date(slot.date + 'T00:00:00').getDay();
-      const k = slot.date.slice(0, 7) + '|' + wd;
-      liburByWeekday[k] = (liburByWeekday[k] || 0) + 1;
-    }
+    else if (a.status === 'Libur') { libur += sessions; used += sessions; } // libur SMC kepakai kuota berbobot sesi
   }
-  // 2 tanggal merah di hari yang sama dalam sebulan -> 1 pertemuan pengganti.
-  let redObligation = 0;
-  for (const k of Object.keys(liburByWeekday)) redObligation += Math.floor(liburByWeekday[k] / 2);
-  const replacementDue = izin + sakit + redObligation;
-  const replacementDone = db.manualSlots.filter(x => x.studentId === studentId && x.class === cls && x.replacementFor && x.date.slice(0, 7) <= upToMonth && segInMonth(x.date.slice(0, 7))).length;
+  // Libur SMC tidak menimbulkan kewajiban pengganti; pengganti wajib hanya
+  // dari Izin/Sakit. Pindahan dari hari libur (movedFromLibur / reason
+  // 'libur' lama) bukan pengganti wajib, jadi tidak dihitung di sini.
+  const redObligation = 0;
+  const replacementDue = izin + sakit;
+  const replacementDone = db.manualSlots.filter(x => x.studentId === studentId && x.class === cls && x.replacementFor && x.reason !== 'libur' && x.date.slice(0, 7) <= upToMonth && segInMonth(x.date.slice(0, 7))).length;
   return {
     studentId, studentName: st.name, nim: st.nim, class: cls, type: enr.type, freq: freqOf(enr),
     teacherId: enr.teacherId, teacherName: (db.teachers.find(t => t.id === enr.teacherId) || {}).name || '',
@@ -1106,18 +1123,19 @@ const endTimeOf = (time, sessions) => toTime(toMinutes(time) + (Number(sessions)
 const templateInMonth = (t, month) => (!t.fromMonth || t.fromMonth <= month) && (!t.untilMonth || month <= t.untilMonth);
 function slotsOnDate(date) {
   const day = new Date(date + 'T00:00:00').getDay();
+  const liburSmc = !!smcLiburOn(date);
   const out = [];
   for (const t of db.templates.filter(x => x.day === day && templateInMonth(x, date.slice(0, 7)))) {
     const key = `tpl-${t.id}-${date}`;
     if ((db.slotOverrides || []).some(o => o.key === key)) continue;
     const st = db.students.find(s => s.id === t.studentId);
     const te = db.teachers.find(x => x.id === t.teacherId);
-    out.push({ key, templateId: t.id, slotId: null, date, studentId: t.studentId, studentName: st ? st.name : '(murid dihapus)', studentNickname: st ? (st.nickname || '') : '', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: t.class, teacherId: t.teacherId, teacherName: te ? te.name : '', time: t.time, sessions: t.sessions, room: t.room });
+    out.push({ key, templateId: t.id, slotId: null, date, studentId: t.studentId, studentName: st ? st.name : '(murid dihapus)', studentNickname: st ? (st.nickname || '') : '', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: t.class, teacherId: t.teacherId, teacherName: te ? te.name : '', time: t.time, sessions: t.sessions, room: t.room, liburSmc });
   }
   for (const s of db.manualSlots.filter(x => x.date === date)) {
     const st = db.students.find(x => x.id === s.studentId);
     const te = db.teachers.find(x => x.id === s.teacherId);
-    out.push({ key: `man-${s.id}`, templateId: null, slotId: s.id, date, studentId: s.studentId, studentName: st ? st.name : '(murid dihapus)', studentNickname: st ? (st.nickname || '') : '', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: s.class, teacherId: s.teacherId, teacherName: te ? te.name : '', time: s.time, sessions: s.sessions, room: s.room, replacementFor: s.replacementFor || null });
+    out.push({ key: `man-${s.id}`, templateId: null, slotId: s.id, date, studentId: s.studentId, studentName: st ? st.name : '(murid dihapus)', studentNickname: st ? (st.nickname || '') : '', studentNim: st ? st.nim : '', studentPhone: st ? st.phone : '', class: s.class, teacherId: s.teacherId, teacherName: te ? te.name : '', time: s.time, sessions: s.sessions, room: s.room, replacementFor: s.replacementFor || null, movedFromLibur: s.movedFromLibur || null, reason: s.reason || null, liburSmc });
   }
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
@@ -4198,7 +4216,7 @@ function syncOwnerLink(teacherId, wantOwner) {
     const date = url.searchParams.get('date') || TODAY();
     const slots = slotsOnDate(date);
     const att = db.attendance.filter(a => a.date === date);
-    return send(res, 200, { ok: true, date, slots, attendance: att, holiday: db.holidays.find(h => h.date === date) || null });
+    return send(res, 200, { ok: true, date, slots, attendance: att, holiday: pubHoliday(holidayOn(date)) });
   }
   // Kesiapan jadwal per murid aktif: sudah punya jadwal atau belum, dan
   // status bayar bulan itu (lunas bila semua tagihan kelasnya lunas).
@@ -4259,9 +4277,9 @@ function syncOwnerLink(teacherId, wantOwner) {
     return send(res, 200, {
       ok: true, date,
       slots, attendance: db.attendance.filter(a => a.date === date),
-      holiday: db.holidays.find(h => h.date === date) || null,
+      holiday: pubHoliday(holidayOn(date)),
       templates,
-      holidays: [...db.holidays].sort((a, b) => a.date.localeCompare(b.date)),
+      holidays: [...db.holidays].sort((a, b) => a.date.localeCompare(b.date)).map(pubHoliday),
     });
   }
   if (p === '/api/slots' && req.method === 'POST') {
@@ -4375,7 +4393,10 @@ function syncOwnerLink(teacherId, wantOwner) {
     return send(res, 200, { ok: true });
   }
   // Pindah Jadwal: pertemuan asal dicatat izin/sakit (tanpa mengurangi sisa
-  // pertemuan), jadwal pengganti langsung dibuat.
+  // pertemuan), jadwal pengganti langsung dibuat. Khusus asal hari libur
+  // SMC: pertemuan asal dicatat Libur (kepakai/hangus kuota bulan asal,
+  // tanpa kewajiban pengganti) dan jadwal pindahan ikut kuota bulan
+  // tanggal pindahannya — bukan pengganti gratis.
   if (p === '/api/slots/move' && req.method === 'POST') {
     const slotKey = String(body.slotKey || '');
     const origin = slotByKey(slotKey);
@@ -4387,6 +4408,16 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!/^\d{2}:\d{2}$/.test(body.newTime || '')) return send(res, 400, { ok: false, error: 'Jam baru tidak valid (HH:MM).' });
     const room = body.newRoom || origin.room;
     if (!(db.settings.rooms || []).includes(room)) return send(res, 400, { ok: false, error: 'Ruangan tidak dikenal.' });
+    const originLibur = smcLiburOn(origin.date);
+    if (reason === 'libur' && !originLibur) {
+      const h = holidayOn(origin.date);
+      return send(res, 400, { ok: false, error: h
+        ? `${origin.date} adalah tanggal merah (${h.name}) tapi BUKAN libur SMC, jadi jadwalnya hari biasa — alasan pindah tidak bisa Libur. Pilih Izin/Sakit/Guru berhalangan, atau aktifkan dulu status Libur SMC tanggal itu di Jadwal > Tanggal Merah.`
+        : `${origin.date} bukan hari libur SMC, jadi alasan pindah tidak bisa Libur. Pilih Izin/Sakit/Guru berhalangan.` });
+    }
+    if (originLibur && reason !== 'libur') return send(res, 400, { ok: false, error: `Jadwal asal jatuh pada libur SMC (${originLibur.name}, ${origin.date}), jadi pertemuan asal tetap dicatat Libur dan kepakai kuota bulan itu. Alasan pindah harus Libur SMC; jadwal pindahannya ikut kuota bulan tanggal pindahan.` });
+    const destLibur = smcLiburOn(newDate);
+    if (destLibur) return send(res, 400, { ok: false, error: `Tanggal tujuan ${newDate} adalah libur SMC (${destLibur.name}). Pilih tanggal lain yang bukan libur SMC.` });
     const moveStudent = db.students.find(s => s.id === origin.studentId);
     if (moveStudent && !segmentsOf(moveStudent, origin.class).some(e => enrInMonth(e, newDate.slice(0, 7)))) {
       return send(res, 400, { ok: false, error: `Jadwal pengganti kelas ${origin.class} tidak bisa dibuat pada ${newDate.slice(0, 7)} karena murid sudah tidak mengambil kelas itu di bulan tersebut (mis. pindah kelas).` });
@@ -4407,10 +4438,15 @@ function syncOwnerLink(teacherId, wantOwner) {
       }
     }
     db.counters.slot += 1;
-    const m = { id: 'M' + db.counters.slot, date: newDate, studentId: origin.studentId, class: origin.class, teacherId: origin.teacherId, time: body.newTime, sessions: origin.sessions, room, replacementFor: slotKey, reason };
+    // Pindahan dari libur SMC ditandai movedFromLibur (bukan replacementFor)
+    // supaya absensinya menghabiskan kuota bulan pindahan; pengganti
+    // Izin/Sakit/guru tetap replacementFor dan tidak menghabiskan kuota.
+    const m = reason === 'libur'
+      ? { id: 'M' + db.counters.slot, date: newDate, studentId: origin.studentId, class: origin.class, teacherId: origin.teacherId, time: body.newTime, sessions: origin.sessions, room, movedFromLibur: slotKey, reason }
+      : { id: 'M' + db.counters.slot, date: newDate, studentId: origin.studentId, class: origin.class, teacherId: origin.teacherId, time: body.newTime, sessions: origin.sessions, room, replacementFor: slotKey, reason };
     db.manualSlots.push(m);
     saveDb(db);
-    return send(res, 200, { ok: true, slot: m, originStatus });
+    return send(res, 200, { ok: true, slot: m, originStatus, quotaNote: reason === 'libur' ? 'Pertemuan asal tercatat Libur dan kepakai kuota bulan asal (hangus, tanpa pengganti wajib). Jadwal pindahan ikut kuota bulan tanggal pindahannya.' : 'Pertemuan asal tidak mengurangi kuota; jadwal pengganti tidak menghabiskan kuota.' });
   }
   if (p === '/api/rooms/availability' && req.method === 'GET') {
     const date = url.searchParams.get('date') || TODAY();
@@ -4423,6 +4459,16 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
     const st = db.students.find(s => s.id === studentId);
     if (!st) return send(res, 400, { ok: false, error: 'Murid tidak ditemukan.' });
+    if (status === 'Libur') {
+      const originSlot = slotKey ? slotByKey(slotKey) : null;
+      const effDate = originSlot ? originSlot.date : date;
+      if (!smcLiburOn(effDate)) {
+        const h = holidayOn(effDate);
+        return send(res, 400, { ok: false, error: h
+          ? `Status Libur hanya bisa dipilih pada hari libur SMC aktif. ${effDate} tanggal merah (${h.name}) tapi BUKAN libur SMC, jadi hari biasa — pilih Hadir/Izin/Sakit/Alpa.`
+          : `Status Libur hanya bisa dipilih pada hari libur SMC aktif. ${effDate} bukan libur SMC — pilih Hadir/Izin/Sakit/Alpa.` });
+      }
+    }
     if (!slotKey) {
       // Absensi manual (tanpa jadwal), bobot 1 pertemuan — seperti aplikasi
       // asli: satu record per murid+kelas+tanggal, bisa diubah dengan kirim
@@ -4506,21 +4552,27 @@ function syncOwnerLink(teacherId, wantOwner) {
     return send(res, 200, { ok: true, month, rows });
   }
 
-  // ----- tanggal merah -----
+  // ----- tanggal merah & libur SMC -----
+  // Tiap tanggal merah punya status smcLibur yang ditentukan admin:
+  // aktif = SMC libur (jadwal hari itu hangus kepakai kuota), nonaktif =
+  // tanggal merah saja, SMC tetap masuk seperti hari biasa.
   if (p === '/api/holidays' && req.method === 'GET') {
-    return send(res, 200, { ok: true, holidays: [...db.holidays].sort((a, b) => a.date.localeCompare(b.date)) });
+    return send(res, 200, { ok: true, holidays: [...db.holidays].sort((a, b) => a.date.localeCompare(b.date)).map(pubHoliday) });
   }
   if (p === '/api/holidays' && req.method === 'POST') {
     const date = body.date || '';
     const name = (body.name || '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { ok: false, error: 'Tanggal tidak valid.' });
     if (!name) return send(res, 400, { ok: false, error: 'Nama libur wajib diisi.' });
-    if (db.holidays.some(h => h.date === date)) return send(res, 400, { ok: false, error: 'Tanggal itu sudah tercatat sebagai tanggal merah.' });
+    const existing = holidayOn(date);
+    if (existing) return send(res, 400, { ok: false, error: `Tanggal itu sudah tercatat: ${existing.name} (${isSmcLibur(existing) ? 'Libur SMC aktif' : 'bukan libur SMC'}). Ubah statusnya dari daftar Tanggal Merah, tidak perlu ditambah lagi.` });
     db.counters.holiday += 1;
-    const h = { id: 'H' + String(db.counters.holiday).padStart(2, '0'), date, name, source: 'manual' };
+    // Hari libur yang ditambah sendiri admin = libur SMC aktif, kecuali
+    // admin sengaja memilih hanya mencatat tanggal merah (smcLibur:false).
+    const h = { id: 'H' + String(db.counters.holiday).padStart(2, '0'), date, name, source: 'manual', smcLibur: body.smcLibur !== false };
     db.holidays.push(h);
     saveDb(db);
-    return send(res, 200, { ok: true, holiday: h });
+    return send(res, 200, { ok: true, holiday: pubHoliday(h) });
   }
   if (p === '/api/holidays/sync' && req.method === 'POST') {
     const year = Number(body.year) || new Date().getFullYear();
@@ -4571,19 +4623,31 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (!events.length) {
       return send(res, 502, { ok: false, error: 'Tidak bisa mengambil libur nasional dari internet. Periksa koneksi lalu coba lagi — tidak ada data yang berubah.' });
     }
-    let added = 0;
+    let added = 0, kept = 0;
     for (const e of events) {
       if (!e.date || !e.name) continue;
-      if (!db.holidays.some(h => h.date === e.date)) {
-        db.counters.holiday += 1;
-        db.holidays.push({ id: 'H' + String(db.counters.holiday).padStart(2, '0'), date: e.date, name: e.name, source: 'auto' });
-        added += 1;
-      }
+      // Tanggal yang sudah tercatat tidak disentuh sama sekali: status
+      // Libur SMC pilihan admin (termasuk yang sudah dinonaktifkan) tidak
+      // boleh dihidupkan lagi oleh sinkronisasi.
+      if (db.holidays.some(h => h.date === e.date)) { kept += 1; continue; }
+      db.counters.holiday += 1;
+      // Tanggal merah baru dari sinkronisasi masuk sebagai Libur SMC aktif;
+      // admin menonaktifkan yang SMC tetap masuk (mis. cuti bersama).
+      db.holidays.push({ id: 'H' + String(db.counters.holiday).padStart(2, '0'), date: e.date, name: e.name, source: 'auto', smcLibur: true });
+      added += 1;
     }
     saveDb(db);
-    return send(res, 200, { ok: true, added, total: events.length, source, year });
+    return send(res, 200, { ok: true, added, kept, total: events.length, source, year });
   }
   const holMatch = p.match(/^\/api\/holidays\/([A-Za-z0-9]+)$/);
+  if (holMatch && req.method === 'PUT') {
+    const h = db.holidays.find(x => x.id === holMatch[1]);
+    if (!h) return send(res, 404, { ok: false, error: 'Tanggal merah tidak ditemukan.' });
+    if (typeof body.smcLibur === 'boolean') h.smcLibur = body.smcLibur;
+    if (typeof body.name === 'string' && body.name.trim()) h.name = body.name.trim();
+    saveDb(db);
+    return send(res, 200, { ok: true, holiday: pubHoliday(h) });
+  }
   if (holMatch && req.method === 'DELETE') {
     db.holidays = db.holidays.filter(h => h.id !== holMatch[1]);
     saveDb(db);

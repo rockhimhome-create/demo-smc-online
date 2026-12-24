@@ -65,13 +65,14 @@ tetap tampil di bawah sidebar supaya jelas ini data contoh.
   baru, pertemuan asal dicatat Izin/Sakit tanpa mengurangi sisa
   pertemuan, jadwal pengganti langsung dibuat, tampil ketersediaan
   ruangan 08:00–21:00)
-- Absensi (Hadir/Izin/Sakit/Alpa/Libur per jadwal; tanggal merah tetap
-  tercatat hadir; **Kuota Pertemuan & Pengganti** — sisa pertemuan per
-  kelas (1 bulan bayar = 4 pertemuan, terbawa dan terakumulasi), absensi
-  berbobot jumlah sesi, Alpa tetap menghabiskan pertemuan, 2 tanggal
-  merah di hari yang sama dalam sebulan → 1 kewajiban pertemuan
-  pengganti, juga untuk Izin/Sakit/guru berhalangan; detail murid
-  menampilkan sisa pertemuan per kelas)
+- Absensi (Hadir/Izin/Sakit/Alpa/Libur per jadwal; pilihan Libur hanya
+  di hari libur SMC aktif; **Kuota Pertemuan & Pengganti** — sisa
+  pertemuan per kelas (1 bulan bayar = 4 pertemuan, 8 untuk seminggu
+  2 kali; sisa belum terpakai terbawa dan terakumulasi), absensi
+  berbobot jumlah sesi, Hadir/Alpa/Libur SMC menghabiskan pertemuan —
+  jadwal jatuh libur SMC hangus kepakai kuota bulan itu tanpa kewajiban
+  pengganti; pengganti wajib hanya Izin/Sakit/guru berhalangan; detail
+  murid menampilkan sisa pertemuan per kelas)
 - Penggajian (gaji per guru dari pembayaran murid yang masuk bulan itu
   (cash basis, sejak 2026-12-19 — lihat bagian akhir README), aturan kelas &
   Home Privat, slip gaji SMC-GJI-xxxx, gaji admin Rp2.000.000/bulan;
@@ -121,13 +122,16 @@ tetap tampil di bawah sidebar supaya jelas ini data contoh.
   divalidasi harus kelas terdaftar murid itu; pilihan "Bayar dobel
   (2 bulan)?" (di form tunggal maupun gabungan) dan kelebihan bayar
   otomatis memotong tagihan bulan berikutnya)
-- Tanggal Merah (entri manual + panel sinkronisasi libur nasional
-  Indonesia dari internet — kalender publik Google "Hari libur di
-  Indonesia" dicoba dulu, lalu dayoffapi dan api-harilibur, termasuk
-  cuti bersama; yang sudah tercatat tidak digandakan; baris hasil
-  sinkronisasi berketerangan "diambil otomatis dari internet" dan bisa
-  dihapus seperti manual; bila internet mati muncul pesan kesalahan dan
-  tidak ada data yang berubah)
+- Tanggal Merah & Libur SMC (tidak semua tanggal merah otomatis libur
+  SMC: tiap tanggal berstatus Libur SMC aktif / bukan libur SMC yang
+  ditentukan admin — tombol Nonaktifkan/Jadikan Libur SMC per baris,
+  tambah hari libur sendiri, hapus; entri manual + panel sinkronisasi
+  libur nasional Indonesia dari internet — kalender publik Google "Hari
+  libur di Indonesia" dicoba dulu, lalu dayoffapi dan api-harilibur,
+  termasuk cuti bersama; tanggal baru dari sinkronisasi masuk sebagai
+  Libur SMC aktif, tanggal yang sudah tercatat tidak disentuh sehingga
+  yang dinonaktifkan admin tidak dihidupkan lagi; bila internet mati
+  muncul pesan kesalahan dan tidak ada data yang berubah)
 - Impor & Download Excel/CSV (panel Import & Download di tab Murid:
   unduh template .xlsx dengan sheet Petunjuk, impor .xlsx/.csv —
   kelas lebih dari satu dipisah koma, guru per kelas diisi NIG atau
@@ -840,3 +844,26 @@ riwayatnya tidak konsisten keterangan tidak ditampilkan. Tampil di
 detail slip (layar/cetak/PDF), PNG, Excel rincian (termasuk slip
 admin), kedua varian WA, dan daftar Riwayat slip. Hitungan gaji/kas
 tidak berubah: potong 0 berarti bersih penuh dan sisa hutang utuh.
+
+Tambahan ?v=35 (2026-12-24): logika libur tanggal merah diubah sesuai
+keputusan Oim — libur ditentukan SMC, bukan semua tanggal merah otomatis
+libur. Tiap tanggal di Jadwal > Tanggal Merah berstatus Libur SMC (aktif)
+atau Bukan libur SMC; admin bisa menonaktifkan/mengaktifkan, menghapus,
+dan menambah hari libur sendiri (centang "Jadikan libur SMC"). Contoh
+live: 24 Des 2026 cuti bersama bukan libur SMC (hari biasa, pilihan
+absensi Libur tidak muncul), 25 Des 2026 libur SMC (jadwal Tiara Vokal
+16.00 tampil berketerangan Libur SMC). Sinkronisasi libur nasional tidak
+menyentuh tanggal yang sudah tercatat, jadi yang dinonaktifkan admin
+tidak hidup lagi; tanggal baru masuk sebagai Libur SMC aktif untuk
+diperiksa/dinonaktifkan admin. Jadwal yang jatuh libur SMC kepakai/hangus
+kuota pertemuan bulan itu (absensi Libur berbobot sesi, termasuk kuota 8
+seminggu 2 kali), tidak terbawa ke bulan berikutnya dan tanpa kewajiban
+pertemuan pengganti — aturan lama "libur tidak mengurangi jatah + 2
+tanggal merah hari sama = 1 pengganti" dihapus; pengganti wajib tinggal
+dari Izin/Sakit. Pindah jadwal dari hari libur ke bulan berikutnya boleh:
+bulan asal tetap 3 les + 1 libur hangus (tidak dapat kredit), pertemuan
+pindahan ikut kuota bulan tujuan (Januari tetap 4 termasuk pindahan,
+bukan 5) karena pindahannya ditandai movedFromLibur, bukan pengganti
+gratis. Alasan pindah Libur hanya untuk jadwal asal hari libur SMC, dan
+tanggal tujuan tidak boleh libur SMC. 1 Jan 2027 tidak ditambahkan/
+diputuskan di perubahan ini.

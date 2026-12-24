@@ -23,6 +23,15 @@ const freqLabel = e => (freqOf(e) === 2 ? 'Seminggu 2 kali' : 'Seminggu 1 kali')
 const freqSuffix = e => (freqOf(e) === 2 ? ' · Seminggu 2 kali' : '');
 const freqOptions = cur => `<option value="1" ${freqOf({ freq: cur }) === 1 ? 'selected' : ''}>Seminggu 1 kali</option><option value="2" ${freqOf({ freq: cur }) === 2 ? 'selected' : ''}>Seminggu 2 kali</option>`;
 const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+// ---------- libur SMC (2026-12-24) ----------
+// Tidak semua tanggal merah otomatis libur SMC: status smcLibur ditentukan
+// admin di Jadwal > Tanggal Merah. Aktif = SMC libur, jadwal hari itu
+// kepakai/hangus kuota tanpa pertemuan pengganti. Nonaktif = tanggal merah
+// saja, SMC tetap masuk seperti hari biasa (pilihan absensi Libur tidak ada).
+const isSmcLibur = h => !!h && h.smcLibur !== false;
+const holBanner = h => !h ? '' : isSmcLibur(h)
+  ? `<div class="okmsg" style="margin-top:10px">📅 ${esc(h.date)} — ${esc(h.name)} (<b>Libur SMC</b>). Jadwal tetap tampil berketerangan Libur SMC; absensi <b>Libur</b> mengurangi kuota pertemuan bulan ini (kepakai/hangus, tanpa pertemuan pengganti).</div>`
+  : `<div class="okmsg" style="margin-top:10px">📅 ${esc(h.date)} — ${esc(h.name)} (tanggal merah, <b>bukan libur SMC</b>). SMC tetap masuk seperti hari biasa; pilihan absensi Libur tidak tersedia.</div>`;
 // ---------- riwayat kelas per murid (Pindah Kelas, 2026-12-20) ----------
 // Pendaftaran adalah segmen periode {class, teacherId, type, freq, since,
 // until}: since bulan pertama tertagih, until bulan terakhir tertagih
@@ -483,7 +492,9 @@ async function renderBeranda() {
       return `<div class="jrow"><span class="jtime jt-${i % 3}">${esc(fmtTime(s.time))}</span><div class="t"><b>${esc(s.studentName)}</b><span><span class="cic">${classIcon(s.class)}</span>Kelas ${esc(s.class)}${s.room ? ` · ${esc(s.room)}` : ''}</span></div><span class="jbadge ${st[1]}">${st[0]}</span></div>`;
     }).join('');
     jadwalHtml = `<h3><span class="hic hic-blue">${icCal}</span>Jadwal Hari Ini<span class="hchip">${slots.length} Kelas · ${now.getDate()} ${MONTH_NAMES[now.getMonth()].slice(0, 3)}</span></h3>`
-      + (sched.holiday ? `<p class="muted" style="margin-bottom:6px">📅 Tanggal Merah — ${esc(sched.holiday.name)}. Jadwal dicatat Libur tapi tetap dihitung hadir.</p>` : '')
+      + (sched.holiday ? (isSmcLibur(sched.holiday)
+        ? `<p class="muted" style="margin-bottom:6px">📅 <b>Libur SMC</b> — ${esc(sched.holiday.name)}. Jadwal hari ini berketerangan Libur SMC dan kepakai kuota pertemuan (hangus, tanpa pengganti).</p>`
+        : `<p class="muted" style="margin-bottom:6px">📅 Tanggal merah — ${esc(sched.holiday.name)}, tapi <b>bukan libur SMC</b>: les berjalan seperti hari biasa.</p>`) : '')
       + (slots.length ? rows + (slots.length > 6 ? `<p class="muted" style="margin-top:8px">dan ${slots.length - 6} jadwal lainnya hari ini.</p>` : '')
         : '<p class="muted">Tidak ada jadwal les hari ini.</p>')
       + `<button type="button" class="lv-foot" data-goto="jadwal">Lihat Semua Jadwal →</button>`;
@@ -511,7 +522,7 @@ async function renderBeranda() {
         <li>Tambah murid baru di menu <b>Murid</b> (pilih kelas + guru), atau impor banyak murid lewat Excel/CSV.</li>
         <li>Catat pembayaran di menu <b>Bayar</b> — coba bayar gabungan, bayar lewat guru, atau lampirkan bukti transfer.</li>
         <li>Kirim pengumuman ke murid dari menu <b>Broadcast</b>.</li>
-        <li>Lihat jadwal &amp; tandai kehadiran di menu <b>Jadwal</b> / <b>Absensi</b>, termasuk tanggal merah.</li>
+        <li>Lihat jadwal &amp; tandai kehadiran di menu <b>Jadwal</b> / <b>Absensi</b>, termasuk hari libur SMC.</li>
         <li>Cek hitungan gaji guru di menu <b>Penggajian</b> dan saldo di <b>Keuangan</b>.</li>
         <li>Coba <b>Lupa Password</b> di halaman masuk — pertanyaan keamanan sudah dibuat untuk akun demo.</li>
       </ol>
@@ -538,7 +549,7 @@ async function renderStudentDetail(id) {
   if (!j.ok) { body.querySelector('#studentDetail').innerHTML = `<div class="err">${esc(j.error || 'Murid tidak ditemukan.')}</div>`; return; }
   const s = j.student;
   const billHtml = j.billing.length ? j.billing.map(b => `<div class="kv"><span>${b.class} · ${esc((S.teachers.find(t => t.id === b.teacherId) || {}).name || '')} · ${TYPES[b.type] || b.type}${freqSuffix(b)}<br><span class="muted">Tarif ${rp(b.tariff)} · Sudah bayar ${rp(b.paid)}${b.creditApplied ? ` · Kredit dipakai ${rp(b.creditApplied)}` : ''}</span></span><span style="text-align:right"><b>${b.remaining > 0 ? 'Sisa ' + rp(b.remaining) : 'Lunas'}</b>${b.arrearsMonths ? `<br><span class="badge red">${esc(arrearsText(b))}</span><br><span class="muted">Tunggakan ${rp(b.arrears)}</span>` : ''}<br><span class="muted" style="white-space:nowrap">${b.status === 'lunas' ? 'Lunas' : b.status === 'tunggakan' ? 'Tunggakan' : 'Belum bayar'} · ${b.month}</span></span></div>`).join('') : '<p class="muted">Belum ada tagihan (murid belum terdaftar di kelas mana pun).</p>';
-  const meetHtml = j.meetings.length ? j.meetings.map(r => `<div class="kv"><span>${r.class} · ${TYPES[r.type] || r.type}${freqSuffix(r)}</span><b>Sisa ${r.remaining} dari ${r.quota} (terpakai ${r.used})${r.replacementRemaining ? ` · Pengganti kurang ${r.replacementRemaining}` : ''}</b></div>`).join('') : '<p class="muted">Belum ada data pertemuan.</p>';
+  const meetHtml = j.meetings.length ? j.meetings.map(r => `<div class="kv"><span>${r.class} · ${TYPES[r.type] || r.type}${freqSuffix(r)}</span><b>Sisa ${r.remaining} dari ${r.quota} (terpakai ${r.used}${r.libur ? `, termasuk libur SMC kepakai ${r.libur}` : ''})${r.replacementRemaining ? ` · Pengganti kurang ${r.replacementRemaining}` : ''}</b></div>`).join('') : '<p class="muted">Belum ada data pertemuan.</p>';
   const payHtml = j.payments.filter(p => p.kind !== 'pendaftaran').length ? j.payments.filter(p => p.kind !== 'pendaftaran').slice(0, 10).map(p => `<div class="kv"><span><b>${rp(p.amount)}</b> · ${p.class}<br><span class="muted">${p.receipt} · ${p.period} · ${p.date} · ${p.method}${p.groupCode ? ` · ${p.groupCode}` : ''}${p.viaTeacherId ? ' · Lewat guru' : ''}${p.hasProof ? ' · Ada bukti' : ''}</span></span><span class="muted">${p.note ? expandableText(p.note) : ''}</span></div>`).join('') + (j.payments.filter(p => p.kind !== 'pendaftaran').length > 10 ? `<p class="muted">dan ${j.payments.filter(p => p.kind !== 'pendaftaran').length - 10} pembayaran lainnya.</p>` : '') : '<p class="muted">Belum ada pembayaran tercatat untuk murid ini.</p>';
   const attHtml = j.attendance.length ? j.attendance.slice(0, 10).map(a => `<div class="kv"><span><b>${a.class || '-'}</b>${a.time ? ` · ${fmtTime(a.time)}` : ''} · ${a.date}<br><span class="muted">${esc(a.teacherName || '')}${a.manual ? ' · Absensi manual' : ' · Dari jadwal'}</span></span><span class="badge">${a.status}</span></div>`).join('') + (j.attendance.length > 10 ? `<p class="muted">dan ${j.attendance.length - 10} absensi lainnya — lihat rekap di menu Absensi.</p>` : '') : '<p class="muted">Belum ada absensi tercatat untuk murid ini.</p>';
   body.innerHTML = `<div class="card"><h3>${esc(s.name)} (${s.nim})</h3>
@@ -1272,12 +1283,12 @@ async function renderJadwalHarian() {
     const slots = j.slots.filter(s => matchPerson(q, s.studentName, s.studentNim, s.studentPhone, s.studentNickname));
     slots.forEach(s => { slotMap[s.key] = s; });
     let html = '';
-    if (j.holiday) html += `<div class="okmsg" style="margin-top:10px">📅 ${esc(j.holiday.date)} — ${esc(j.holiday.name)} (Tanggal Merah: jadwal tetap tampil, absensi tercatat Libur/hadir).</div>`;
+    html += holBanner(j.holiday);
     html += slots.length ? `<table class="rtable" style="margin-top:10px">
       <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Guru</th><th>Ruangan</th><th>Absensi</th><th></th></tr>
       ${slots.map(s => {
         const a = j.attendance.find(x => x.slotKey === s.key);
-        return `<tr><td data-label="Jam">${fmtTime(s.time)}</td><td data-label="Murid">${esc(s.studentName)}<br><span class="muted">${s.studentNim}</span>${s.replacementFor ? '<br><span class="badge">pengganti</span>' : ''}</td><td data-label="Kelas">${s.class}</td><td data-label="Guru">${esc(s.teacherName)}</td><td data-label="Ruangan">${s.room}</td><td data-label="Absensi">${a ? `<span class="badge">${a.status}</span>` : '<span class="muted">Belum diabsen</span>'}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-move="${s.key}">Pindah</button> <button class="btn ghost small" data-edit="${s.key}">Ubah</button> <button class="btn danger small" data-del="${s.key}">Hapus</button></td></tr>`;
+        return `<tr><td data-label="Jam">${fmtTime(s.time)}</td><td data-label="Murid">${esc(s.studentName)}<br><span class="muted">${s.studentNim}</span>${s.liburSmc ? '<br><span class="badge red">Libur SMC</span>' : ''}${s.movedFromLibur ? '<br><span class="badge">pindahan dari libur SMC</span>' : ''}${s.replacementFor && s.reason !== 'libur' ? '<br><span class="badge">pengganti</span>' : ''}</td><td data-label="Kelas">${s.class}</td><td data-label="Guru">${esc(s.teacherName)}</td><td data-label="Ruangan">${s.room}</td><td data-label="Absensi">${a ? `<span class="badge">${a.status}</span>` : '<span class="muted">Belum diabsen</span>'}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-move="${s.key}">Pindah</button> <button class="btn ghost small" data-edit="${s.key}">Ubah</button> <button class="btn danger small" data-del="${s.key}">Hapus</button></td></tr>`;
       }).join('')}</table>` : `<p class="muted" style="margin-top:10px">${q ? `Tidak ada jadwal yang cocok dengan “${esc(q)}” pada tanggal ini.` : 'Tidak ada jadwal pada tanggal ini.'}</p>`;
     if (q && slots.length) html += `<p class="muted" style="margin-top:6px">${slots.length} jadwal cocok.</p>`;
     $('#schList').innerHTML = html;
@@ -1287,13 +1298,18 @@ async function renderJadwalHarian() {
   };
   // ---- Pindah Jadwal (popup) ----
   const openMoveForm = (slot) => {
+    const asalLibur = !!slot.liburSmc;
     openModal(`<h3>Pindah Jadwal — ${esc(slot.studentName)} · ${slot.class}</h3>
-      <p class="muted">Pertemuan asal dicatat Izin/Sakit (sesuai alasan) tanpa mengurangi sisa pertemuan; jadwal pengganti langsung dibuat.</p>
+      ${asalLibur
+        ? '<p class="muted">Jadwal asal jatuh pada <b>libur SMC</b>: pertemuan asal dicatat <b>Libur</b> dan kepakai/hangus kuota bulan asal (bulan asal tetap berkurang satu les, tanpa pertemuan pengganti wajib). Jadwal pindahan boleh ke bulan berikutnya dan ikut kuota bulan tanggal pindahannya — mis. pindah ke Januari, Januari tetap 4 les termasuk pindahan ini, bukan 5.</p>'
+        : '<p class="muted">Pertemuan asal dicatat Izin/Sakit (sesuai alasan) tanpa mengurangi sisa pertemuan; jadwal pengganti langsung dibuat dan tidak menghabiskan kuota.</p>'}
       <div class="row">
         <div><label>Tanggal baru</label><input type="date" id="mvDate" value="${S.date}"></div>
         <div><label>Jam baru</label>${timeInput('id="mvTime"', slot.time)}</div>
         <div><label>Ruangan baru</label><select id="mvRoom">${roomOptions(slot.room)}</select></div>
-        <div><label>Alasan</label><select id="mvReason"><option value="libur">Tanggal merah</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="guru">Guru berhalangan</option></select></div>
+        <div><label>Alasan</label><select id="mvReason">${asalLibur
+          ? '<option value="libur" selected>Libur SMC</option>'
+          : '<option value="izin">Izin</option><option value="sakit">Sakit</option><option value="guru">Guru berhalangan</option>'}</select></div>
       </div>
       <div id="mvAvail" style="margin-top:10px"><p class="muted">Memuat ketersediaan ruangan…</p></div>
       <div style="margin-top:12px" class="row"><button class="btn" id="mvSave">Simpan Pindahan</button><button class="btn ghost" id="mvCancel">Batal</button></div>
@@ -1763,8 +1779,8 @@ async function renderJadwalTemplate() {
 async function renderJadwalTanggal() {
   const body = $('#jadwalBody');
   body.innerHTML = `
-    <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Tanggal Merah</h3><button class="btn" id="holAddBtn">+ Tambah Tanggal Merah</button></div>
-      <p class="muted">Tanggal merah dihitung libur tapi tetap tercatat hadir di absensi.</p>
+    <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Tanggal Merah &amp; Libur SMC</h3><button class="btn" id="holAddBtn">+ Tambah Libur SMC / Tanggal Merah</button></div>
+      <p class="muted">Tidak semua tanggal merah otomatis libur SMC — admin yang menentukan status tiap tanggal. <b>Libur SMC (aktif)</b>: SMC libur, jadwal hari itu tetap tampil berketerangan Libur SMC dan kepakai/hangus kuota pertemuan bulan itu, tanpa pertemuan pengganti. <b>Bukan libur SMC</b>: tanggal merah saja, SMC tetap masuk seperti hari biasa. Contoh: 24 Des 2026 cuti bersama bukan libur SMC, 25 Des 2026 libur SMC. Tanggal baru dari sinkronisasi masuk sebagai Libur SMC aktif — nonaktifkan yang SMC tetap masuk; tanggal yang sudah dinonaktifkan tidak akan dihidupkan lagi oleh sinkronisasi.</p>
       <div class="row" style="margin-top:8px">
         <div><label>Tahun sinkronisasi</label><input type="number" id="holYear" value="${new Date().getFullYear()}" min="2020" max="2035"></div>
         <div><label>Bulan</label><select id="holMonth"><option value="all">Semua bulan</option>${['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'].map((nm, i) => `<option value="${String(i + 1).padStart(2, '0')}" ${i + 1 === new Date().getMonth() + 1 ? 'selected' : ''}>${nm}</option>`).join('')}</select></div>
@@ -1780,26 +1796,36 @@ async function renderJadwalTanggal() {
     const y = String($('#holYear').value || '');
     const mo = $('#holMonth').value;
     const list = j.holidays.filter(h => (!y || h.date.startsWith(y + '-')) && (mo === 'all' || h.date.slice(5, 7) === mo));
-    $('#holList').innerHTML = list.length ? `<table class="rtable"><tr><th>Tanggal</th><th>Nama</th><th>Sumber</th><th></th></tr>
-      ${list.map(h => `<tr><td data-label="Tanggal">${h.date}</td><td data-label="Nama">${esc(h.name)}</td><td data-label="Sumber">${h.source === 'auto' ? '<span class="badge">diambil otomatis dari internet</span>' : '<span class="badge grey">manual</span>'}</td><td data-label=""><button class="btn danger small" data-hol="${h.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada tanggal merah pada periode ini.</p>';
-    document.querySelectorAll('[data-hol]').forEach(b => b.onclick = async () => { await api(`/api/holidays/${b.dataset.hol}`, 'DELETE'); loadHol(); });
+    $('#holList').innerHTML = list.length ? `<table class="rtable"><tr><th>Tanggal</th><th>Nama</th><th>Sumber</th><th>Status</th><th></th></tr>
+      ${list.map(h => `<tr><td data-label="Tanggal">${h.date}</td><td data-label="Nama">${esc(h.name)}</td><td data-label="Sumber">${h.source === 'auto' ? '<span class="badge">diambil otomatis dari internet</span>' : '<span class="badge grey">manual</span>'}</td><td data-label="Status">${isSmcLibur(h) ? '<span class="badge red">Libur SMC (aktif)</span>' : '<span class="badge grey">Bukan libur SMC</span>'}</td><td data-label="" style="white-space:nowrap"><button class="btn ghost small" data-holtoggle="${h.id}" data-next="${isSmcLibur(h) ? '0' : '1'}">${isSmcLibur(h) ? 'Nonaktifkan' : 'Jadikan Libur SMC'}</button> <button class="btn danger small" data-hol="${h.id}" data-holname="${esc(h.name)}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada tanggal merah pada periode ini.</p>';
+    document.querySelectorAll('[data-holtoggle]').forEach(b => b.onclick = async () => {
+      const r = await api(`/api/holidays/${b.dataset.holtoggle}`, 'PUT', { smcLibur: b.dataset.next === '1' });
+      if (!r.ok) { errBox($('#holMsg'), r.error); return; }
+      okBox($('#holMsg'), r.holiday.smcLibur ? `${r.holiday.date} — ${r.holiday.name} sekarang Libur SMC (aktif).` : `${r.holiday.date} — ${r.holiday.name} sekarang bukan libur SMC: SMC tetap masuk seperti hari biasa. Sinkronisasi berikutnya tidak akan menghidupkannya lagi.`);
+      loadHol();
+    });
+    document.querySelectorAll('[data-hol]').forEach(b => b.onclick = async () => {
+      if (!confirm(`Hapus ${b.dataset.holname} dari daftar? Bila tanggal ini hasil sinkronisasi, sinkronisasi berikutnya bisa menambahkannya lagi sebagai Libur SMC aktif. Untuk tanggal merah yang SMC tetap masuk, lebih aman pakai Nonaktifkan.`)) return;
+      await api(`/api/holidays/${b.dataset.hol}`, 'DELETE'); loadHol();
+    });
   };
   $('#holYear').onchange = loadHol;
   $('#holMonth').onchange = loadHol;
   // ---- Tambah Tanggal Merah (popup) ----
   const openHolidayForm = () => {
-    openModal(`<h3>Tambah Tanggal Merah</h3>
+    openModal(`<h3>Tambah Libur SMC / Tanggal Merah</h3>
       <label>Tanggal</label><input type="date" id="holDate">
       <label>Nama libur</label><input id="holName" placeholder="mis. Hari Raya Natal">
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="holSmcLibur" checked style="width:auto;margin-top:3px"><span>Jadikan <b>libur SMC</b> (aktif) — jadwal hari itu hangus kepakai kuota. Hilangkan centang bila hanya mencatat tanggal merah dan SMC tetap masuk.</span></label>
       <div style="margin-top:14px" class="row"><button class="btn" id="holSave">Simpan</button><button class="btn ghost" id="holCancel">Batal</button></div>
       <div id="holFormErr"></div>`);
     $('#holCancel').onclick = () => closeModal();
     $('#holSave').onclick = async () => {
-      const j = await api('/api/holidays', 'POST', { date: $('#holDate').value, name: $('#holName').value });
+      const j = await api('/api/holidays', 'POST', { date: $('#holDate').value, name: $('#holName').value, smcLibur: $('#holSmcLibur').checked });
       if (!j.ok) { const el = $('#holFormErr'); if (el) errBox(el, j.error); return; }
       closeModal();
       const msgEl = $('#holMsg');
-      if (msgEl) okBox(msgEl, 'Tanggal merah ditambahkan.');
+      if (msgEl) okBox(msgEl, j.holiday.smcLibur ? `${j.holiday.date} — ${j.holiday.name} ditambahkan sebagai Libur SMC (aktif).` : `${j.holiday.date} — ${j.holiday.name} ditambahkan sebagai tanggal merah saja (bukan libur SMC).`);
       loadHol();
     };
   };
@@ -1809,7 +1835,7 @@ async function renderJadwalTanggal() {
     $('#holMsg').innerHTML = '<p class="muted">Mengambil libur nasional dari internet…</p>';
     const j = await api('/api/holidays/sync', 'POST', { year: Number($('#holYear').value) });
     if (!j.ok) return errBox($('#holMsg'), j.error);
-    okBox($('#holMsg'), `Sinkronisasi selesai dari ${j.source}: ${j.added} tanggal baru ditambahkan (dari ${j.total} libur tahun ${j.year}). Yang sudah tercatat tidak digandakan.`);
+    okBox($('#holMsg'), `Sinkronisasi selesai dari ${j.source}: ${j.added} tanggal baru ditambahkan sebagai Libur SMC aktif (dari ${j.total} libur tahun ${j.year}). ${j.kept || 0} tanggal yang sudah tercatat tidak diubah — status pilihan admin, termasuk yang dinonaktifkan, tidak dihidupkan lagi. Periksa daftarnya dan nonaktifkan tanggal yang SMC tetap masuk.`);
     loadHol();
   };
   await loadHol();
@@ -1866,16 +1892,16 @@ async function renderAbsensiMain() {
   const load = async () => {
     const j = await api(`/api/schedule?date=${S.date}`);
     if (!j.ok) return;
-    let html = '';
-    if (j.holiday) html += `<div class="okmsg" style="margin-top:10px">📅 ${esc(j.holiday.date)} — ${esc(j.holiday.name)} (Tanggal Merah). Jadwal dicatat Libur tapi tetap dihitung hadir.</div>`;
-    const statuses = j.holiday ? ['Hadir', 'Izin', 'Sakit', 'Alpa', 'Libur'] : ['Hadir', 'Izin', 'Sakit', 'Alpa'];
+    let html = holBanner(j.holiday);
+    const statuses = isSmcLibur(j.holiday) ? ['Hadir', 'Izin', 'Sakit', 'Alpa', 'Libur'] : ['Hadir', 'Izin', 'Sakit', 'Alpa'];
     if (!j.slots.length) html += '<p class="muted" style="margin-top:10px">Tidak ada jadwal pada tanggal ini.</p>';
     else html += `<table class="rtable" style="margin-top:10px">
       <tr><th>Jam</th><th>Murid</th><th>Kelas</th><th>Status</th><th></th></tr>
       ${j.slots.map(s => {
         const a = j.attendance.find(x => x.slotKey === s.key);
-        return `<tr><td data-label="Jam">${fmtTime(s.time)}</td><td data-label="Murid">${esc(s.studentName)}</td><td data-label="Kelas">${s.class}</td><td data-label="Status">
-          ${statuses.map(st => `<button class="statbtn ${a && a.status === st ? 'on' : ''}" data-key="${s.key}" data-student="${s.studentId}" data-status="${st}">${st}</button>`).join('')}
+        const rowStatuses = a && a.status === 'Libur' && !statuses.includes('Libur') ? [...statuses, 'Libur'] : statuses;
+        return `<tr><td data-label="Jam">${fmtTime(s.time)}</td><td data-label="Murid">${esc(s.studentName)}${s.liburSmc ? '<br><span class="badge red">Libur SMC</span>' : ''}</td><td data-label="Kelas">${s.class}</td><td data-label="Status">
+          ${rowStatuses.map(st => `<button class="statbtn ${a && a.status === st ? 'on' : ''}" ${st === 'Libur' && !isSmcLibur(j.holiday) ? 'disabled title="Tanggal ini bukan libur SMC"' : `data-key="${s.key}" data-student="${s.studentId}" data-status="${st}"`}>${st}</button>`).join('')}
         </td><td data-label="" style="white-space:nowrap">${a ? `<button class="btn danger small" data-attdel="${s.key}" data-student="${esc(s.studentName)}">Hapus</button>` : ''}</td></tr>`;
       }).join('')}</table>`;
     // Absensi manual tanggal ini (tanpa jadwal).
@@ -1885,18 +1911,21 @@ async function renderAbsensiMain() {
         <tr><th>Murid</th><th>Kelas</th><th>Status</th><th></th></tr>
         ${manual.map(a => {
           const st = S.students.find(s => s.id === a.studentId) || {};
+          const manStatuses = a.status === 'Libur' && !statuses.includes('Libur') ? [...statuses, 'Libur'] : statuses;
           return `<tr><td data-label="Murid">${esc(st.name || '(murid dihapus)')}<br><span class="muted">${st.nim || ''}</span></td><td data-label="Kelas">${a.class || '-'}</td><td data-label="Status">
-            ${['Hadir', 'Izin', 'Sakit', 'Alpa', 'Libur'].map(st2 => `<button class="statbtn ${a.status === st2 ? 'on' : ''}" data-man="1" data-student="${a.studentId}" data-class="${a.class || ''}" data-mstatus="${st2}">${st2}</button>`).join('')}
+            ${manStatuses.map(st2 => `<button class="statbtn ${a.status === st2 ? 'on' : ''}" ${st2 === 'Libur' && !isSmcLibur(j.holiday) ? 'disabled title="Tanggal ini bukan libur SMC"' : `data-man="1" data-student="${a.studentId}" data-class="${a.class || ''}" data-mstatus="${st2}"`}>${st2}</button>`).join('')}
           </td><td data-label=""><button class="btn danger small" data-mandel="${a.id}">Hapus</button></td></tr>`;
         }).join('')}</table>`;
     }
     $('#attList').innerHTML = html;
     document.querySelectorAll('[data-status]').forEach(b => b.onclick = async () => {
-      await api('/api/attendance', 'POST', { date: S.date, slotKey: b.dataset.key, studentId: b.dataset.student, status: b.dataset.status });
+      const r = await api('/api/attendance', 'POST', { date: S.date, slotKey: b.dataset.key, studentId: b.dataset.student, status: b.dataset.status });
+      if (!r.ok) alert(r.error);
       load();
     });
     document.querySelectorAll('[data-man]').forEach(b => b.onclick = async () => {
-      await api('/api/attendance', 'POST', { date: S.date, slotKey: null, studentId: b.dataset.student, class: b.dataset.class, status: b.dataset.mstatus });
+      const r = await api('/api/attendance', 'POST', { date: S.date, slotKey: null, studentId: b.dataset.student, class: b.dataset.class, status: b.dataset.mstatus });
+      if (!r.ok) alert(r.error);
       load();
     });
     // Hapus status absensi jadwal: slot kembali belum ditandai, kuota
@@ -1916,14 +1945,16 @@ async function renderAbsensiMain() {
   $('#attDate').onchange = e => { S.date = e.target.value; load(); };
   await load();
   // ---- Absensi manual (popup) ----
-  const openManualAttForm = () => {
+  const openManualAttForm = async () => {
+    const holJ = await api('/api/holidays').catch(() => ({ ok: false, holidays: [] }));
+    const holList = holJ.ok ? holJ.holidays : [];
     openModal(`<h3>Absensi Manual</h3>
       <p class="muted">Untuk murid yang hadir di luar jadwal — dihitung 1 pertemuan dan masuk ke kuota. Tidak bisa dipakai bila murid itu sudah punya absensi jadwal di tanggal yang sama.</p>
       <div class="row">
         <div><label>Tanggal</label><input type="date" id="manDate" value="${S.date}"></div>
         <div><label>Murid</label><input id="manStudentQ" placeholder="Cari nama / NIM murid…"><select id="manStudent" style="margin-top:6px">${S.students.filter(s => s.active).map(s => `<option value="${s.id}">${esc(studentOptLabel(s))}</option>`).join('')}</select></div>
         <div><label>Kelas</label><select id="manClass"></select></div>
-        <div><label>Status</label><select id="manStatus"><option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option><option>Libur</option></select></div>
+        <div><label>Status</label><select id="manStatus"><option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option></select><p class="muted" id="manLiburNote" style="margin-top:4px"></p></div>
       </div>
       <div style="margin-top:12px" class="row"><button class="btn" id="manSave">Simpan Absensi Manual</button><button class="btn ghost" id="manCancel">Batal</button></div>
       <div id="manErr"></div>`, { wide: true });
@@ -1935,6 +1966,19 @@ async function renderAbsensiMain() {
     };
     manStudentSel.onchange = syncManClass;
     syncManClass();
+    // Pilihan Libur hanya muncul bila tanggal yang dipilih libur SMC aktif.
+    const syncManStatus = () => {
+      const date = $('#manDate').value;
+      const h = holList.find(x => x.date === date);
+      const sel = $('#manStatus');
+      const cur = sel.value;
+      sel.innerHTML = ['Hadir', 'Izin', 'Sakit', 'Alpa', ...(isSmcLibur(h) ? ['Libur'] : [])].map(x => `<option ${x === cur ? 'selected' : ''}>${x}</option>`).join('');
+      $('#manLiburNote').textContent = isSmcLibur(h)
+        ? `${date} libur SMC (${h.name}): status Libur mengurangi kuota pertemuan bulan itu.`
+        : h ? `${date} tanggal merah (${h.name}) tapi bukan libur SMC: hari biasa, status Libur tidak tersedia.` : '';
+    };
+    $('#manDate').onchange = syncManStatus;
+    syncManStatus();
     $('#manCancel').onclick = () => closeModal();
     $('#manSave').onclick = async () => {
       const date = $('#manDate').value;
@@ -1962,9 +2006,9 @@ async function renderAbsensiKuota() {
     const j = await api(`/api/meetings?month=${S.month}`);
     if (!j.ok) { $('#quotaBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
     $('#quotaBox').innerHTML = j.rows.length ? `<table class="rtable nums" style="margin-top:10px">
-      <tr><th>Murid</th><th>Kelas</th><th>Kuota</th><th>Terpakai</th><th>Sisa</th><th>Pengganti Wajib</th><th>Sudah</th><th>Sisa Pengganti</th></tr>
-      ${j.rows.map(r => `<tr><td data-label="Murid"><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td data-label="Kelas">${r.class}<br><span class="muted">${TYPES[r.type] || r.type}${freqSuffix(r)}</span></td><td data-label="Kuota">${r.quota}</td><td data-label="Terpakai">${r.used}</td><td data-label="Sisa"><b>${r.remaining}</b></td><td data-label="Pengganti Wajib">${r.replacementDue}</td><td data-label="Sudah">${r.replacementDone}</td><td data-label="Sisa Pengganti"><b>${r.replacementRemaining}</b></td></tr>`).join('')}
-    </table><p class="muted" style="margin-top:6px">Kuota = 4 pertemuan × jumlah bulan sejak murid terdaftar. Terpakai dihitung dari kehadiran (Hadir/Alpa, berbobot jumlah sesi). Pengganti wajib dari Izin/Sakit + tanggal merah.</p>` : '<p class="muted" style="margin-top:10px">Belum ada data kuota pertemuan pada bulan ini.</p>';
+      <tr><th>Murid</th><th>Kelas</th><th>Kuota</th><th>Terpakai</th><th>Libur Kepakai</th><th>Sisa</th><th>Pengganti Wajib</th><th>Sudah</th><th>Sisa Pengganti</th></tr>
+      ${j.rows.map(r => `<tr><td data-label="Murid"><b>${esc(r.studentName)}</b><br><span class="muted">${r.nim}</span></td><td data-label="Kelas">${r.class}<br><span class="muted">${TYPES[r.type] || r.type}${freqSuffix(r)}</span></td><td data-label="Kuota">${r.quota}</td><td data-label="Terpakai">${r.used}</td><td data-label="Libur Kepakai">${r.libur || 0}</td><td data-label="Sisa"><b>${r.remaining}</b></td><td data-label="Pengganti Wajib">${r.replacementDue}</td><td data-label="Sudah">${r.replacementDone}</td><td data-label="Sisa Pengganti"><b>${r.replacementRemaining}</b></td></tr>`).join('')}
+    </table><p class="muted" style="margin-top:6px">Kuota = 4 pertemuan/bulan (8 untuk seminggu 2 kali) sejak murid terdaftar; sisa yang belum terpakai terbawa ke bulan berikutnya. Terpakai dari Hadir/Alpa/<b>Libur SMC</b> (berbobot jumlah sesi) — jadwal yang jatuh libur SMC hangus kepakai kuota bulan itu, tidak terbawa dan tanpa pertemuan pengganti. Pengganti wajib hanya dari Izin/Sakit. Jadwal yang dipindah dari hari libur ke bulan berikutnya ikut kuota bulan pindahannya.</p>` : '<p class="muted" style="margin-top:10px">Belum ada data kuota pertemuan pada bulan ini.</p>';
   };
   bindMonth(loadQuota);
   await loadQuota();
@@ -2910,7 +2954,7 @@ function drawSlipPNG(d, slip) {
 
 // ---------- Broadcast ----------
 const BC_TEMPLATES = [
-  { title: 'Pengumuman Libur', message: 'Halo, Synonym Music Course libur pada [tanggal] karena [alasan]. Jadwal les akan diganti. Terima kasih.' },
+  { title: 'Pengumuman Libur', message: 'Halo, Synonym Music Course libur pada [tanggal] karena [alasan]. Jadwal les yang jatuh pada hari itu dihitung kepakai dari jatah pertemuan bulan ini. Terima kasih.' },
   { title: 'Perubahan Jadwal Les', message: 'Halo, ada perubahan jadwal les [kelas] pada [tanggal] menjadi pukul [jam]. Mohon konfirmasinya. Terima kasih.' },
   { title: 'Pengingat Pembayaran', message: 'Halo, ini pengingat pembayaran les bulan [bulan] sebesar [nominal]. Mohon segera dibayarkan. Terima kasih — Synonym Music Course.' },
 ];
