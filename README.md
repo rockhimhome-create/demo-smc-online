@@ -889,3 +889,8 @@ yang benar-benar ada, diuraikan bagian guru yang sudah dipisah dari
 pembayaran masuk kas, bagian SMC/titipan yang masih dipegang guru, titipan
 bayar dobel yang record kasnya bulan depan, dan sisa tak terjelaskan apa
 adanya (0 pada data konsisten).
+
+Tambahan ?v=38 (2026-12-24): tab "Laporan Bulanan" di menu Keuangan
+diganti nama menjadi "Arus Kas Bulanan" (tombol tab + judul tab) agar
+tidak membingungkan dengan menu sidebar "Laporan Bulanan" (laporan
+lengkap resmi berisi SHU, unduhan, PDF, cetak — namanya tetap).

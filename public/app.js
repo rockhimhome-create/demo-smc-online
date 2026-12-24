@@ -3495,7 +3495,7 @@ async function renderKeuangan() {
     <div class="tabs">
       <button data-fintab="ringkasan" class="${S.finTab === 'ringkasan' ? 'active' : ''}">Ringkasan</button>
       <button data-fintab="io" class="${S.finTab === 'io' ? 'active' : ''}">Pemasukan &amp; Pengeluaran</button>
-      <button data-fintab="laporan" class="${S.finTab === 'laporan' ? 'active' : ''}">Laporan Bulanan</button>
+      <button data-fintab="laporan" class="${S.finTab === 'laporan' ? 'active' : ''}">Arus Kas Bulanan</button>
     </div>
     <div class="card">${monthPicker()}<div id="finBox"><div class="skel">Memuat data keuangan…</div></div></div>`;
   document.querySelectorAll('[data-fintab]').forEach(b => b.onclick = () => { S.finTab = b.dataset.fintab; renderKeuangan(); });
@@ -3563,9 +3563,9 @@ async function renderKeuangan() {
         ${j.expenses.length ? `<table class="rtable"><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Dari</th><th></th></tr>${j.expenses.map(e => `<tr><td data-label="Tanggal">${e.date || ''}</td><td data-label="Kategori">${esc(e.category)}</td><td data-label="Keterangan">${expandableText(e.description)}${e.eventId && eventName(e.eventId) ? `<br><span class="badge">${esc(eventName(e.eventId))}</span>` : ''}</td><td data-label="Nominal">${rp(e.amount)}</td><td data-label="Dari">${e.method}</td><td data-label="">${e.auto ? '<span class="muted">Otomatis</span>' : `<button class="btn ghost small" data-expedit="${e.id}">Ubah</button> <button class="btn danger small" data-exp="${e.id}">Hapus</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Belum ada pengeluaran.</p>'}
         ${j.adminPaid ? `<p class="muted" style="margin-top:8px">Termasuk gaji admin yang sudah dibayar: ${rp(j.adminPaid)}</p>` : ''}` : ''}
       </div>`;
-    // --- Tab Laporan Bulanan ---
+    // --- Tab Arus Kas Bulanan (ringkas; laporan lengkap di menu sidebar) ---
     const laporanHtml = `
-      <div class="card" style="margin-top:12px"><h3>Laporan Bulanan (${S.month})</h3>
+      <div class="card" style="margin-top:12px"><h3>Arus Kas Bulanan (${S.month})</h3>
         <div class="grid g3">
           <div class="card"><div class="muted">Pemasukan</div><div class="big">${rp(j.incomeTotal)}</div></div>
           <div class="card"><div class="muted">Pengeluaran</div><div class="big">${rp(j.expenseTotal)}</div></div>
