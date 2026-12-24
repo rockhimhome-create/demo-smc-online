@@ -867,3 +867,25 @@ bukan 5) karena pindahannya ditandai movedFromLibur, bukan pengganti
 gratis. Alasan pindah Libur hanya untuk jadwal asal hari libur SMC, dan
 tanggal tujuan tidak boleh libur SMC. 1 Jan 2027 tidak ditambahkan/
 diputuskan di perubahan ini.
+
+Tambahan ?v=37 (2026-12-24): Laporan SHU di Laporan Bulanan (layar/cetak
+HTML yang sama, PDF, Excel sheet "Laporan SHU", CSV) sesuai rumus Oim.
+SHU kotor = bagian SMC pembayaran murid diakui max(bulan pembayaran, bulan
+tagihan) — titipan bulan depan masuk SHU bulan yang dibayarkan, pelunasan
+tunggakan masuk bulan uang diterima — ditambah biaya pendaftaran bulan
+terima dan bunga bank. SHU bersih = SHU kotor dikurangi semua pengeluaran
+bulan itu termasuk gaji admin dibayar bersih (gaji guru tidak dikurangi
+lagi). Saldo akhir SMC kumulatif dari saldo awal Kas+Rekening; titipan
+akhir bulan dirinci per murid/NIM/kelas/untuk bulan/nominal + bagian
+guru/SMC; saldo total akhir = saldo akhir + titipan. Hutang owner kini bisa
+dipilih diambil dari Kas Tunai/Rekening di form Catat/Ubah Hutang (hanya
+owner; guru biasa/admin/owner tanpa sumber tidak mengambil kas seperti
+semula): dompet sumber berkurang saat hutang dicatat, kembali saat dipotong
+di slip (bulan tanggal bayar slip), bukan pengeluaran sehingga SHU bersih
+utuh, tampil sebagai "uang masih di owner" per owner; uang yang
+benar-benar ada = saldo total akhir dikurangi uang di owner. Rekonsiliasi
+menampilkan saldo Kas+Rekening sebenarnya dan selisihnya terhadap uang
+yang benar-benar ada, diuraikan bagian guru yang sudah dipisah dari
+pembayaran masuk kas, bagian SMC/titipan yang masih dipegang guru, titipan
+bayar dobel yang record kasnya bulan depan, dan sisa tak terjelaskan apa
+adanya (0 pada data konsisten).

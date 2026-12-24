@@ -1558,7 +1558,7 @@ function monthEndDate(m) {
   return `${m}-${String(d).padStart(2, '0')}`;
 }
 function earliestMonth() {
-  const months = [...db.payments.map(p => p.period), ...db.expenses.map(e => (e.date || '').slice(0, 7)), ...db.slips.map(s => s.period), ...Object.keys(db.bankStatements || {}), ...db.students.flatMap(s => (s.enrollments || []).map(e => e.since))].filter(Boolean);
+  const months = [...db.payments.map(p => p.period), ...db.expenses.map(e => (e.date || '').slice(0, 7)), ...db.slips.map(s => s.period), ...db.slips.map(s => (s.payDate || '').slice(0, 7)), ...(db.debts || []).map(d => (d.date || '').slice(0, 7)), ...Object.keys(db.bankStatements || {}), ...db.students.flatMap(s => (s.enrollments || []).map(e => e.since))].filter(Boolean);
   return months.length ? months.sort()[0] : MONTH_NOW();
 }
 // Arus kas satu bulan (tanpa saldo awal & tanpa biaya admin bank).
@@ -1576,12 +1576,29 @@ function monthFlows(m) {
   const interest = stmt && stmt.interest != null ? stmt.interest : 0;
   const interestTax = stmt && stmt.interestTax != null ? stmt.interestTax : 0;
   const transferFeeTotal = stmt ? r2(stmt.transferFees.reduce((a, t) => a + t.amount, 0)) : 0;
+  // Hutang owner yang diambil dari saldo SMC (sourceWallet terisi): dompet
+  // sumber berkurang bulan tanggal hutang, kembali bulan payDate slip yang
+  // memotongnya. Bukan pengeluaran/pemasukan — hanya arus dompet (SHU utuh).
+  // Hutang tanpa sumber (guru biasa/admin/owner lama) tidak menyentuh dompet.
+  const sourcedDebts = (db.debts || []).filter(d => d.sourceWallet === 'tunai' || d.sourceWallet === 'rekening');
+  const debtOutTunai = sourcedDebts.filter(d => (d.date || '').startsWith(m) && d.sourceWallet === 'tunai').reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const debtOutRek = sourcedDebts.filter(d => (d.date || '').startsWith(m) && d.sourceWallet === 'rekening').reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const debtById = new Map(sourcedDebts.map(d => [d.id, d]));
+  let debtInTunai = 0, debtInRek = 0;
+  for (const sl of db.slips.filter(x => (x.payDate || '').startsWith(m))) {
+    for (const item of sl.debtItems || []) {
+      const d = debtById.get(item.debtId);
+      if (!d) continue;
+      if (d.sourceWallet === 'tunai') debtInTunai += Number(item.amount) || 0;
+      else debtInRek += Number(item.amount) || 0;
+    }
+  }
   let trTunai = 0, trRek = 0;
   for (const tr of db.transfers.filter(t => (t.date || '').startsWith(m))) {
     if (tr.from === 'tunai') { trTunai -= tr.amount; trRek += tr.amount; }
     else { trRek -= tr.amount; trTunai += tr.amount; }
   }
-  return { inTunai, inRek: r2(inRek + interest), exTunai, exRek: r2(exRek + interestTax + transferFeeTotal), admTunai, admRek, trTunai, trRek, interest, interestTax, transferFeeTotal };
+  return { inTunai, inRek: r2(inRek + interest), exTunai, exRek: r2(exRek + interestTax + transferFeeTotal), admTunai, admRek, trTunai, trRek, interest, interestTax, transferFeeTotal, debtOutTunai, debtOutRek, debtInTunai, debtInRek };
 }
 // Biaya admin bank per bulan. Bulan yang sudah lewat "dibekukan" (tidak berubah
 // bila pengaturan diubah); bulan berjalan selalu dihitung ulang dari pengaturan.
@@ -1606,8 +1623,8 @@ function balancesUpTo(month) {
   let dirty = false;
   for (const m of monthRange(from, month)) {
     const f = monthFlows(m);
-    tunai += f.inTunai - f.exTunai - f.admTunai + f.trTunai;
-    rekening += f.inRek - f.exRek - f.admRek + f.trRek;
+    tunai += f.inTunai - f.exTunai - f.admTunai + f.trTunai - f.debtOutTunai + f.debtInTunai;
+    rekening += f.inRek - f.exRek - f.admRek + f.trRek - f.debtOutRek + f.debtInRek;
     const stmt = statementFor(m);
     const feeFromStatement = !!(stmt && stmt.adminFee != null);
     const fee = feeFromStatement ? stmt.adminFee : bankFeeForMonth(m, rekening);
@@ -1723,6 +1740,7 @@ function financeForMonth(month) {
     surplus: r2((f.inTunai + f.inRek) - expenseTotal),
     expenseTunai: f.exTunai, expenseRek: f.exRek,
     adminPaid,
+    ownerDebt: { outTunai: f.debtOutTunai, outRek: f.debtOutRek, inTunai: f.debtInTunai, inRek: f.debtInRek },
     viaTeacherTotal: viaHeld.reduce((a, p) => a + p.amount, 0),
     viaTeacherCount: viaHeld.length,
     tunai: r2(bal.tunai), rekening: r2(bal.rekening), total: r2(bal.tunai + bal.rekening),
@@ -1793,6 +1811,7 @@ function cashAllocations() {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(pay);
   }
+  const payById = new Map(db.payments.map(x => [x.id, x]));
   const out = [];
   for (const list of groups.values()) {
     const first = list[0];
@@ -1829,7 +1848,11 @@ function cashAllocations() {
           hp: seg ? String(seg.type).startsWith('home_privat') : false,
           tariff: alloc, billTariff: tariff, teacherAmount, schoolAmount: alloc - teacherAmount,
           shareNote: noteParts.join(' · '), month, billMonth: billMonth || month,
-          payDate: pay.date || '', receipt: pay.receipt || '',
+          payDate: pay.date || '', receipt: pay.receipt || '', paymentId: pay.id,
+          // Bulan uang benar-benar diterima: record bulan depan dari bayar
+          // dobel (pairId) diterima pada bulan pasangannya, walau period-nya
+          // bulan depan. Dipakai titipan SHU; pengakuan tetap max(month, billMonth).
+          receivedMonth: (() => { const pair = pay.pairId ? payById.get(pay.pairId) : null; return pair && pair.period && pair.period < month ? pair.period : month; })(),
           viaTeacherId: (pay.viaTeacherId && pay.viaDestination === 'guru') ? pay.viaTeacherId : null,
         });
       };
@@ -1883,7 +1906,7 @@ function enrichDebt(d) {
   const deducted = debtDeducted(d.id);
   const remaining = Math.max(0, (Number(d.amount) || 0) - deducted);
   const teacher = d.teacherId ? db.teachers.find(t => t.id === d.teacherId) : null;
-  return { ...d, recipientName: d.recipientKind === 'admin' ? 'Admin' : (teacher ? teacher.name : d.recipientName || 'Guru'), nig: teacher ? teacher.nig : '', deducted, remaining, settled: remaining <= 0 };
+  return { ...d, sourceWallet: (d.sourceWallet === 'tunai' || d.sourceWallet === 'rekening') ? d.sourceWallet : null, isOwner: !!(teacher && isOwner(teacher.id)), recipientName: d.recipientKind === 'admin' ? 'Admin' : (teacher ? teacher.name : d.recipientName || 'Guru'), nig: teacher ? teacher.nig : '', deducted, remaining, settled: remaining <= 0 };
 }
 function debtsFor(recipientKind, teacherId) {
   return (db.debts || []).filter(d => recipientKind === 'admin' ? d.recipientKind === 'admin' : (d.recipientKind !== 'admin' && d.teacherId === teacherId))
@@ -1900,7 +1923,7 @@ function allocateDebt(recipientKind, teacherId, amount) {
     if (left <= 0) break;
     if (d.remaining <= 0) continue;
     const take = Math.min(left, d.remaining);
-    items.push({ debtId: d.id, amount: take, note: d.note || '', date: d.date, remainingAfter: d.remaining - take });
+    items.push({ debtId: d.id, amount: take, note: d.note || '', date: d.date, remainingAfter: d.remaining - take, sourceWallet: d.sourceWallet || null });
     left -= take;
   }
   return items;
@@ -1913,7 +1936,7 @@ function debtSnapshotAfter(recipientKind, teacherId, debtItems) {
   const taken = new Map();
   (debtItems || []).forEach(x => taken.set(x.debtId, (taken.get(x.debtId) || 0) + (Number(x.amount) || 0)));
   const items = debtsFor(recipientKind, teacherId)
-    .map(d => ({ debtId: d.id, note: d.note || '', date: d.date, remaining: Math.max(0, d.remaining - (taken.get(d.id) || 0)) }))
+    .map(d => ({ debtId: d.id, note: d.note || '', date: d.date, remaining: Math.max(0, d.remaining - (taken.get(d.id) || 0)), sourceWallet: d.sourceWallet || null }))
     .filter(x => x.remaining > 0);
   return { debtRemainingAfter: items.reduce((a, x) => a + x.remaining, 0), debtRemainingItems: items };
 }
@@ -2024,6 +2047,110 @@ function payrollForMonth(month) {
     totalDue: totalSalary + db.settings.adminSalary,
   };
 }
+// ---------- Laporan SHU (rumus Oim 2026-12-24) ----------
+// SHU kotor bulan M = bagian SMC dari pembagian pembayaran murid yang
+// diakui bulan M + biaya pendaftaran diterima bulan M + bunga bank M.
+// Pengakuan alokasi FIFO cashAllocations() = max(month pembayaran,
+// billMonth): titipan untuk bulan depan masuk SHU bulan yang dibayarkan,
+// pelunasan tunggakan masuk bulan uang diterima (cash-basis, sama gaji guru).
+// SHU bersih = SHU kotor - semua pengeluaran M (fin.expenseTotal, termasuk
+// gaji admin dibayar bersih; gaji guru tidak dikurangi lagi karena bagian
+// guru sudah dipisah di awal). Saldo akhir SMC kumulatif dari saldo awal
+// Kas+Rekening. Titipan akhir M = alokasi billMonth > M yang uangnya sudah
+// diterima s.d. M (receivedMonth <= M; record bulan depan bayar dobel
+// diterima bulan pasangannya). Saldo total akhir = saldo akhir + titipan.
+// Hutang owner bersumber (sourceWallet) bukan pengeluaran: uang masih di
+// owner mengurangi uang yang benar-benar ada, SHU bersih utuh.
+function shuForMonth(month, fin) {
+  const allocs = cashAllocations();
+  const recogOf = a => (a.month > a.billMonth ? a.month : a.billMonth);
+  const heldOf = a => !!a.viaTeacherId;
+  const regPays = db.payments.filter(x => x.kind === 'pendaftaran');
+  const interestOf = m => { const st = statementFor(m); return st && st.interest != null ? st.interest : 0; };
+  // Bagian SMC bulan ini + rinciannya.
+  const mine = allocs.filter(a => recogOf(a) === month);
+  const schoolDetail = {
+    current: r2(mine.filter(a => a.billMonth === month && a.receivedMonth >= month).reduce((x, a) => x + a.schoolAmount, 0)),
+    arrears: r2(mine.filter(a => a.billMonth < month).reduce((x, a) => x + a.schoolAmount, 0)),
+    priorTitipan: r2(mine.filter(a => a.billMonth === month && a.receivedMonth < month).reduce((x, a) => x + a.schoolAmount, 0)),
+  };
+  const schoolShare = r2(schoolDetail.current + schoolDetail.arrears + schoolDetail.priorTitipan);
+  const registration = r2(regPays.filter(x => x.period === month).reduce((x, a) => x + (Number(a.amount) || 0), 0));
+  const interest = r2(interestOf(month));
+  const gross = r2(schoolShare + registration + interest);
+  const expenses = fin.expenseTotal;
+  const net = r2(gross - expenses);
+  // Kumulatif s.d. akhir M untuk saldo akhir (mulai saldo awal Kas+Rekening).
+  const opening = r2(((db.finance && db.finance.openingCash) || 0) + ((db.finance && db.finance.openingBank) || 0));
+  const cumSchool = allocs.filter(a => recogOf(a) <= month).reduce((x, a) => x + a.schoolAmount, 0);
+  const cumReg = regPays.filter(x => (x.period || '') <= month).reduce((x, a) => x + (Number(a.amount) || 0), 0);
+  const cumInterest = Object.keys(db.bankStatements || {}).filter(m => m <= month).reduce((x, m) => x + interestOf(m), 0);
+  const feeByMonth = balancesUpTo(month).feeByMonth;
+  const cumExpenses = r2(
+    db.expenses.filter(e => (e.date || '').slice(0, 7) <= month).reduce((x, e) => x + (Number(e.amount) || 0), 0)
+    + db.slips.filter(sl => sl.recipientKind === 'admin' && sl.period <= month).reduce((x, sl) => x + (Number(sl.amount) || 0), 0)
+    + Object.keys(db.bankStatements || {}).filter(m => m <= month).reduce((x, m) => { const st = statementFor(m); return x + (st.interestTax || 0) + st.transferFees.reduce((y, t) => y + t.amount, 0); }, 0)
+    + Object.values(feeByMonth).reduce((x, v) => x + v, 0));
+  const balance = r2(opening + cumSchool + cumReg + cumInterest - cumExpenses);
+  const prevBalance = r2(balance - net);
+  // Titipan akhir M per murid.
+  const titipan = allocs
+    .filter(a => a.billMonth > month && a.receivedMonth <= month)
+    .map(a => ({
+      studentId: a.studentId, studentName: a.studentName, nim: a.nim, class: a.class,
+      billMonth: a.billMonth, receivedMonth: a.receivedMonth, amount: r2(a.tariff),
+      teacherAmount: r2(a.teacherAmount), schoolAmount: r2(a.schoolAmount),
+      viaTeacherId: a.viaTeacherId || null,
+    }))
+    .sort((a, z) => (a.billMonth + a.studentName + a.class).localeCompare(z.billMonth + z.studentName + z.class));
+  const titipanTotal = r2(titipan.reduce((x, a) => x + a.amount, 0));
+  const totalBalance = r2(balance + titipanTotal);
+  // Uang masih di owner akhir M per owner (hutang bersumber saja).
+  const end = monthEndDate(month);
+  const sourced = (db.debts || []).filter(d => (d.sourceWallet === 'tunai' || d.sourceWallet === 'rekening') && (d.date || '') <= end);
+  const sourcedIds = new Set(sourced.map(d => d.id));
+  const deductedByDebt = new Map();
+  for (const sl of db.slips.filter(x => (x.payDate || '') <= end)) {
+    for (const item of sl.debtItems || []) {
+      if (sourcedIds.has(item.debtId)) deductedByDebt.set(item.debtId, (deductedByDebt.get(item.debtId) || 0) + (Number(item.amount) || 0));
+    }
+  }
+  const ownerMap = new Map();
+  for (const d of sourced) {
+    const t = db.teachers.find(x => x.id === d.teacherId) || {};
+    const cur = ownerMap.get(d.teacherId) || { teacherId: d.teacherId, name: t.name || d.recipientName || 'Owner', nig: t.nig || '', amount: 0 };
+    cur.amount = r2(cur.amount + (Number(d.amount) || 0) - (deductedByDebt.get(d.id) || 0));
+    ownerMap.set(d.teacherId, cur);
+  }
+  const ownerMoney = [...ownerMap.values()].filter(o => o.amount !== 0).sort((a, z) => a.name.localeCompare(z.name));
+  const ownerMoneyTotal = r2(ownerMoney.reduce((x, o) => x + o.amount, 0));
+  const actualMoney = r2(totalBalance - ownerMoneyTotal);
+  // Rekonsiliasi ke saldo Kas+Rekening sebenarnya (fin.total). Selisih
+  // diuraikan apa adanya; sisa tak terjelaskan harus 0 pada data konsisten.
+  const teacherCash = r2(allocs.filter(a => !heldOf(a) && a.month <= month && a.billMonth <= month).reduce((x, a) => x + a.teacherAmount, 0));
+  const smcHeld = r2(allocs.filter(a => heldOf(a) && recogOf(a) <= month).reduce((x, a) => x + a.schoolAmount, 0)
+    + regPays.filter(x => (x.period || '') <= month && x.viaTeacherId && x.viaDestination === 'guru').reduce((x, a) => x + (Number(a.amount) || 0), 0));
+  const titipanHeld = r2(allocs.filter(a => heldOf(a) && a.billMonth > month && a.receivedMonth <= month).reduce((x, a) => x + a.tariff, 0));
+  // Titipan bayar dobel: uang diterima bulan ini tetapi record kasnya
+  // ber-period bulan depan, jadi belum masuk saldo dompet bulan ini.
+  const titipanNext = r2(allocs.filter(a => !heldOf(a) && a.billMonth > month && a.receivedMonth <= month && a.month > month).reduce((x, a) => x + a.tariff, 0));
+  const diff = r2(fin.total - actualMoney);
+  const explained = r2(teacherCash - smcHeld - titipanHeld - titipanNext);
+  const ew = fin.expenseByWallet || { rekening: { total: 0, adminGroup: null }, kas: { total: 0 } };
+  return {
+    month, schoolShare, schoolDetail, registration, interest, gross,
+    expenses, expenseRekening: ew.rekening.total, expenseKas: ew.kas.total,
+    adminPaid: fin.adminPaid, adminGroup: ew.rekening.adminGroup || null,
+    net, prevBalance, balance, titipan, titipanTotal, totalBalance,
+    ownerMoney, ownerMoneyTotal, actualMoney,
+    reconciliation: {
+      tunai: fin.tunai, rekening: fin.rekening, total: fin.total, diff,
+      teacherCash, smcHeld, titipanHeld, titipanNext, explained,
+      unexplained: r2(diff - explained),
+    },
+  };
+}
+
 // ---------- Laporan Bulanan: komputasi bersama (dipakai layar + unduhan) ----------
 // monthlyReportData(month) mengembalikan SATU objek berisi semua 9 bagian
 // yang tampil di menu Laporan Bulanan. /api/monthly-report dan
@@ -2091,6 +2218,7 @@ function monthlyReportData(month) {
       activeCount: db.students.filter(s => s.active).length, totalCount: db.students.length,
     },
     attendance, payroll,
+    shu: shuForMonth(month, fin),
     arrears: fin.arrears, arrearsTotal: fin.arrearsTotal, arrearsCount: fin.arrearsCount,
     credits: fin.credits, creditTotal: fin.creditTotal,
   };
@@ -3548,15 +3676,56 @@ function syncOwnerLink(teacherId, wantOwner) {
       ['Total gaji guru — Home Privat', pay.hpTotal],
       ['Total gaji guru', pay.teacherTotal],
       ['Gaji guru sudah dibayar (bersih)', pay.teacherPaid],
-      ['Potongan hutang guru (tidak masuk kas SMC)', pay.teacherDebtPaid || 0],
+      ['Potongan hutang guru', pay.teacherDebtPaid || 0],
       ['Sisa gaji guru harus dibayar', pay.teacherRemaining],
       ['Gaji admin', pay.adminSalary],
       ['Gaji admin sudah dibayar (bersih)', pay.adminPaid],
-      ['Potongan hutang admin (tidak masuk kas SMC)', pay.adminDebtPaid || 0],
+      ['Potongan hutang admin', pay.adminDebtPaid || 0],
       ['Sisa gaji admin', pay.adminRemaining],
       ['Total gaji yang harus dibayar (guru + admin)', pay.totalDue],
     ];
     // --- Tunggakan & kredit ---
+    const shu = r.shu;
+    const sag = shu.adminGroup || { monthlyFee: 0, interestTax: 0, transferFeeCount: 0, transferFeeTotal: 0, total: 0 };
+    const shuRows = [
+      ['Bagian SMC dari pembayaran murid', shu.schoolShare],
+      ['  Tagihan bulan ini', shu.schoolDetail.current],
+      ['  Pelunasan tunggakan', shu.schoolDetail.arrears],
+      ['  Titipan bulan lalu yang jatuh bulan ini', shu.schoolDetail.priorTitipan],
+      ['Biaya pendaftaran', shu.registration],
+      ['Bunga bank', shu.interest],
+      ['SHU kotor', shu.gross],
+      ['Pengeluaran lewat Rekening Bank', shu.expenseRekening],
+      ['  Biaya Admin Bank (kelompok admin bank)', sag.total],
+      ['    Biaya admin bulanan', sag.monthlyFee],
+      ['    Pajak bunga', sag.interestTax],
+      [`    Biaya transfer (${sag.transferFeeCount} transaksi)`, sag.transferFeeTotal],
+      ['Pengeluaran lewat Kas (Cash)', shu.expenseKas],
+      ['  Termasuk gaji admin dibayar bersih (sudah di kelompok di atas)', shu.adminPaid],
+      ['Total pengeluaran', shu.expenses],
+      ['SHU bersih', shu.net],
+      ['Saldo akhir SMC bulan kemarin', shu.prevBalance],
+      ['Saldo akhir SMC', shu.balance],
+      ['Total titipan murid', shu.titipanTotal],
+      ['Saldo total akhir', shu.totalBalance],
+      ['Uang masih di owner', shu.ownerMoneyTotal],
+      ['Uang yang benar-benar ada', shu.actualMoney],
+    ];
+    const shuTitipanRows = shu.titipan.map(t => [t.studentName, t.nim, t.class, t.billMonth, t.amount, t.teacherAmount, t.schoolAmount]);
+    const shuOwnerRows = shu.ownerMoney.map(o => [o.name, o.nig, o.amount]);
+    const rec = shu.reconciliation;
+    const shuReconRows = [
+      ['Saldo Kas Tunai sebenarnya', rec.tunai],
+      ['Saldo Rekening sebenarnya', rec.rekening],
+      ['Saldo Kas + Rekening sebenarnya', rec.total],
+      ['Uang yang benar-benar ada', shu.actualMoney],
+      ['Selisih (saldo sebenarnya - uang yang benar-benar ada)', rec.diff],
+      ['+ Bagian guru sudah dipisah dari pembayaran masuk kas (bukan titipan, kumulatif)', rec.teacherCash],
+      ['- Bagian SMC masih dipegang guru', rec.smcHeld],
+      ['- Titipan lewat guru (nominal penuh)', rec.titipanHeld],
+      ['- Titipan bayar dobel tercatat bulan depan (kas belum masuk bulan ini)', rec.titipanNext],
+      ['Sisa selisih tak terjelaskan', rec.unexplained],
+    ];
     const arrearsRows = r.arrears.map(x => [x.studentName, x.nim, x.class, x.arrearsMonths || 0, x.firstArrearsMonth || '', x.arrears]);
     const creditRows = r.credits.map(c => [c.studentName, c.nim, c.class, c.amount]);
     const base = `laporan-bulanan-${month}`;
@@ -3570,6 +3739,10 @@ function syncOwnerLink(teacherId, wantOwner) {
       };
       lines.push(`Laporan Bulanan Synonym Music Course — ${month}`);
       section('Ringkasan Keuangan', summaryHead, summaryRows);
+      section('Laporan SHU', summaryHead, shuRows);
+      section('Titipan Murid (akhir bulan)', ['Murid', 'NIM', 'Kelas', 'Untuk Bulan', 'Nominal (Rp)', 'Bagian Guru (Rp)', 'Bagian SMC (Rp)'], shuTitipanRows.length ? [...shuTitipanRows, ['Total', '', '', '', shu.titipanTotal, shuTitipanRows.reduce((x, t) => x + t[5], 0), shuTitipanRows.reduce((x, t) => x + t[6], 0)]] : [['Tidak ada titipan murid akhir bulan ini', '', '', '', 0, 0, 0]]);
+      section('Uang Masih di Owner', ['Owner', 'NIG', 'Jumlah (Rp)'], shuOwnerRows.length ? [...shuOwnerRows, ['Total', '', shu.ownerMoneyTotal]] : [['Tidak ada uang SMC di owner', '', 0]]);
+      section('Rekonsiliasi Kas/Rekening', summaryHead, shuReconRows);
       section('Pemasukan per Kelas', ['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], withTotal(incClassRows, 2));
       section('Pemasukan per Metode', ['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], withTotal(incMethodRows, 2));
       section('Pengeluaran per Kategori', ['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], withTotal(expCatRows, 2));
@@ -3595,6 +3768,12 @@ function syncOwnerLink(teacherId, wantOwner) {
     });
     const buf = await buildStyledXlsx([
       lapSheet('Ringkasan', [{ headers: summaryHead, types: ['text', 'money'], rows: summaryRows, boldRows: [2, 3] }]),
+      lapSheet('Laporan SHU', [
+        { headers: summaryHead, types: ['text', 'money'], rows: shuRows, boldRows: [6, 15, 17, 19, 21] },
+        { heading: `Titipan Murid akhir ${month}`, headers: ['Murid', 'NIM', 'Kelas', 'Untuk Bulan', 'Nominal (Rp)', 'Bagian Guru (Rp)', 'Bagian SMC (Rp)'], types: ['text', 'center', 'text', 'center', 'money', 'money', 'money'], rows: shuTitipanRows.length ? [...shuTitipanRows, ['Total', '', '', '', shu.titipanTotal, shuTitipanRows.reduce((x, t) => x + t[5], 0), shuTitipanRows.reduce((x, t) => x + t[6], 0)]] : [['Tidak ada titipan murid akhir bulan ini', '', '', '', 0, 0, 0]], totalLast: true },
+        { heading: 'Uang Masih di Owner', headers: ['Owner', 'NIG', 'Jumlah (Rp)'], types: ['text', 'center', 'money'], rows: shuOwnerRows.length ? [...shuOwnerRows, ['Total', '', shu.ownerMoneyTotal]] : [['Tidak ada uang SMC di owner', '', 0]], totalLast: true },
+        { heading: 'Rekonsiliasi Kas/Rekening', headers: summaryHead, types: ['text', 'money'], rows: shuReconRows, boldRows: [2, 4, 9] },
+      ]),
       lapSheet('Pemasukan per Kelas', [{ headers: ['Kelas', 'Jumlah Pembayaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(incClassRows, 2), totalLast: true }]),
       lapSheet('Pemasukan per Metode', [{ headers: ['Metode', 'Jumlah Pembayaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(incMethodRows, 2), totalLast: true }]),
       lapSheet('Pengeluaran per Kategori', [{ headers: ['Kategori', 'Jumlah Pengeluaran', 'Nominal (Rp)'], types: ['text', 'count', 'money'], rows: withTotal(expCatRows, 2), totalLast: true }]),
@@ -4804,13 +4983,23 @@ function syncOwnerLink(teacherId, wantOwner) {
           if (snap) debtRows.push([snap.debtRemainingAfter > 0
             ? (ded > 0 ? 'Sisa hutang belum lunas' : 'Sisa hutang belum lunas — bulan ini tidak dipotong')
             : 'Sisa hutang (lunas)', '', '', snap.debtRemainingAfter]);
-          return [{ heading: ded > 0 ? 'Potongan Hutang (tidak masuk kas SMC)' : 'Sisa Hutang Belum Lunas (bulan ini tidak dipotong; tidak masuk kas SMC)', headers: ['Tanggal Hutang', 'Keterangan Kebutuhan', 'Potongan (Rp)', 'Sisa Hutang (Rp)'], types: ['center', 'text', 'money', 'money'], rows: debtRows, totalLast: true }];
+          return [{ heading: ded > 0 ? 'Potongan Hutang' : 'Sisa Hutang Belum Lunas (bulan ini tidak dipotong)', headers: ['Tanggal Hutang', 'Keterangan Kebutuhan', 'Potongan (Rp)', 'Sisa Hutang (Rp)'], types: ['center', 'text', 'money', 'money'], rows: debtRows, totalLast: true }];
         })()],
     }]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="rincian-${slip.slipNo}.xlsx"` });
     return res.end(buf);
   }
   // ----- hutang pribadi guru/owner/admin -----
+  // sourceWallet ('tunai'|'rekening'|null): hanya hutang owner yang boleh
+  // diambil dari saldo SMC; guru biasa/admin/owner tanpa sumber tidak
+  // mengambil kas seperti semula.
+  const parseSourceWallet = (value, teacher) => {
+    if (value === undefined) return { value: undefined };
+    if (value === null || value === '') return { value: null };
+    if (value !== 'tunai' && value !== 'rekening') return { error: 'Sumber hutang harus Tidak ambil kas, Kas Tunai, atau Rekening.' };
+    if (!teacher || !isOwner(teacher.id)) return { error: 'Hutang yang diambil dari kas SMC hanya untuk owner. Untuk guru biasa/admin pilih Tidak ambil kas.' };
+    return { value };
+  };
   if (p === '/api/debts' && req.method === 'GET') {
     const all = (db.debts || []).map(enrichDebt).sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
     return send(res, 200, { ok: true, debts: all });
@@ -4824,8 +5013,10 @@ function syncOwnerLink(teacherId, wantOwner) {
     const note = String(body.note || '').trim();
     if (!note) return send(res, 400, { ok: false, error: 'Keterangan kebutuhan hutang wajib diisi.' });
     const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : TODAY();
+    const src = parseSourceWallet(body.sourceWallet, teacher);
+    if (src.error) return send(res, 400, { ok: false, error: src.error });
     db.counters.debt = (db.counters.debt || 0) + 1;
-    const debt = { id: newId(), recipientKind, teacherId: teacher ? teacher.id : null, recipientName: teacher ? teacher.name : 'Admin', date, amount, note };
+    const debt = { id: newId(), recipientKind, teacherId: teacher ? teacher.id : null, recipientName: teacher ? teacher.name : 'Admin', date, amount, note, sourceWallet: src.value || null };
     db.debts.push(debt);
     saveDb(db);
     return send(res, 200, { ok: true, debt: enrichDebt(debt) });
@@ -4845,7 +5036,11 @@ function syncOwnerLink(teacherId, wantOwner) {
     if (amount < debtDeducted(debt.id)) return send(res, 400, { ok: false, error: 'Jumlah hutang tidak boleh lebih kecil dari yang sudah dipotong di slip gaji.' });
     const note = String(body.note || '').trim();
     if (!note) return send(res, 400, { ok: false, error: 'Keterangan kebutuhan hutang wajib diisi.' });
+    const debtTeacher = debt.teacherId ? db.teachers.find(t => t.id === debt.teacherId) : null;
+    const src = parseSourceWallet(body.sourceWallet, debtTeacher);
+    if (src.error) return send(res, 400, { ok: false, error: src.error });
     debt.amount = amount; debt.note = note;
+    if (src.value !== undefined) debt.sourceWallet = src.value;
     if (/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) debt.date = body.date;
     saveDb(db);
     return send(res, 200, { ok: true, debt: enrichDebt(debt) });

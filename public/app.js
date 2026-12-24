@@ -2874,8 +2874,8 @@ async function showSlipDetail(id) {
     <div class="doc-sec">Potongan</div>
     <div class="kv"><span>Sudah diterima lewat murid</span><b>− ${rp(d.viaReceived)}</b></div>
     <div class="kv"><span>Potongan bagian SMC</span><b>− ${rp(d.smcDeduction)}</b></div>
-    ${(d.debtItems || []).map(x => `<div class="kv"><span>Potongan hutang — ${esc(x.note)}</span><b>− ${rp(x.amount)}</b></div><div class="doc-note">Hutang tanggal ${esc(x.date || '-')} · sisa hutang setelah potongan ${rp(x.remainingAfter)} · potongan tidak masuk kas SMC</div>`).join('')}
-    ${debtRem !== null && debtRem > 0 ? `<div class="kv"><span>Sisa hutang belum lunas</span><b>${rp(debtRem)}</b></div>${((d.debtDeduction || 0) > 0 ? debtRestItems : debtRemItems).map(x => `<div class="doc-note">${esc(x.note)} · hutang tanggal ${esc(x.date || '-')} · sisa ${rp(x.remaining)} · tidak masuk kas SMC</div>`).join('')}${(d.debtDeduction || 0) > 0 ? '' : '<div class="doc-note">Bulan ini tidak dipotong.</div>'}` : ''}
+    ${(d.debtItems || []).map(x => `<div class="kv"><span>Potongan hutang — ${esc(x.note)}</span><b>− ${rp(x.amount)}</b></div><div class="doc-note">Hutang tanggal ${esc(x.date || '-')} · sisa hutang setelah potongan ${rp(x.remainingAfter)} · ${x.sourceWallet ? `hutang diambil dari ${x.sourceWallet === 'tunai' ? 'Kas Tunai' : 'Rekening'} SMC, potongan kembali ke dompet itu` : 'potongan tidak masuk kas SMC'}</div>`).join('')}
+    ${debtRem !== null && debtRem > 0 ? `<div class="kv"><span>Sisa hutang belum lunas</span><b>${rp(debtRem)}</b></div>${((d.debtDeduction || 0) > 0 ? debtRestItems : debtRemItems).map(x => `<div class="doc-note">${esc(x.note)} · hutang tanggal ${esc(x.date || '-')} · sisa ${rp(x.remaining)} · ${x.sourceWallet ? `uang masih di owner (diambil dari ${x.sourceWallet === 'tunai' ? 'Kas Tunai' : 'Rekening'} SMC)` : 'tidak masuk kas SMC'}</div>`).join('')}${(d.debtDeduction || 0) > 0 ? '' : '<div class="doc-note">Bulan ini tidak dipotong.</div>'}` : ''}
     ${debtRem === 0 && (d.debtDeduction || 0) > 0 ? '<div class="kv"><span>Sisa hutang</span><b>Rp0 · Lunas</b></div>' : ''}
     <div class="kv"><span>Slip lain bulan yang sama</span><b>− ${rp(d.otherSlipsTotal)}</b></div>
     <div class="doc-total"><span>Total diterima bersih (slip ini)</span><b>${rp(d.slipAmount)}</b></div>
@@ -2929,11 +2929,11 @@ function drawSlipPNG(d, slip) {
     { section: 'Potongan' },
     { label: 'Sudah diterima lewat murid', value: '− ' + rp(d.viaReceived) },
     { label: 'Potongan bagian SMC', value: '− ' + rp(d.smcDeduction) },
-    ...(d.debtItems || []).flatMap(x => [{ label: `Potongan hutang — ${x.note}`, value: '− ' + rp(x.amount) }, { note: `Hutang tanggal ${x.date || '-'} · sisa hutang ${rp(x.remainingAfter)} · tidak masuk kas SMC` }]),
+    ...(d.debtItems || []).flatMap(x => [{ label: `Potongan hutang — ${x.note}`, value: '− ' + rp(x.amount) }, { note: `Hutang tanggal ${x.date || '-'} · sisa hutang ${rp(x.remainingAfter)} · ${x.sourceWallet ? `diambil dari ${x.sourceWallet === 'tunai' ? 'Kas Tunai' : 'Rekening'} SMC, potongan kembali ke dompet itu` : 'tidak masuk kas SMC'}` }]),
     ...(typeof d.debtRemainingAfter === 'number' && d.debtRemainingAfter > 0 ? [
       { label: 'Sisa hutang belum lunas', value: rp(d.debtRemainingAfter) },
       ...((d.debtRemainingItems || []).filter(x => !(d.debtItems || []).some(i => i.debtId === x.debtId) || !(d.debtDeduction > 0))
-        .map(x => ({ note: `${x.note} · hutang tanggal ${x.date || '-'} · sisa ${rp(x.remaining)} · tidak masuk kas SMC` }))),
+        .map(x => ({ note: `${x.note} · hutang tanggal ${x.date || '-'} · sisa ${rp(x.remaining)} · ${x.sourceWallet ? `uang masih di owner (diambil dari ${x.sourceWallet === 'tunai' ? 'Kas Tunai' : 'Rekening'} SMC)` : 'tidak masuk kas SMC'}` }))),
       ...((d.debtDeduction || 0) > 0 ? [] : [{ note: 'Bulan ini tidak dipotong.' }]),
     ] : []),
     ...(d.debtRemainingAfter === 0 && (d.debtDeduction || 0) > 0 ? [{ label: 'Sisa hutang', value: 'Rp0 · Lunas' }] : []),
@@ -3281,13 +3281,13 @@ async function renderPenggajian() {
     if (S.paygTab === 'hutang') {
       const [jd, jp] = await Promise.all([api('/api/debts'), api(`/api/payroll?month=${S.month}`)]);
       if (!jd.ok) { box.innerHTML = `<div class="err">${esc(jd.error)}</div>`; return; }
-      const people = [...(jp.lines || []).map(l => ({ kind: 'guru', id: l.teacherId, name: `${l.teacherName} (${l.nig})` })), { kind: 'admin', id: 'admin', name: 'Admin' }];
+      const people = [...(jp.lines || []).map(l => ({ kind: 'guru', id: l.teacherId, name: `${l.teacherName} (${l.nig})`, isOwner: !!((S.teachers.find(t => t.id === l.teacherId) || {}).isOwner) })), { kind: 'admin', id: 'admin', name: 'Admin', isOwner: false }];
       const totalLeft = jd.debts.reduce((a, d) => a + d.remaining, 0);
       box.innerHTML = `<div style="margin-top:12px">
-        <p class="muted">Hutang pribadi guru/owner/admin dicatat di sini dengan keterangan kebutuhannya. Hutang <b>tidak mengambil uang kas SMC</b> — sekolah hanya mencatat dan memotongkannya dari gaji saat Bayar Gaji, potongannya tampil di slip gaji dan tidak menjadi pemasukan kas.</p>
+        <p class="muted">Hutang pribadi guru/owner/admin dicatat di sini dengan keterangan kebutuhannya, lalu dipotongkan dari gaji saat Bayar Gaji dan tampil di slip gaji. Hutang biasa <b>tidak mengambil uang kas SMC</b>. Khusus <b>owner</b>, hutang bisa dipilih diambil dari Kas Tunai/Rekening SMC — dompet sumber berkurang, bukan pengeluaran (SHU tidak berkurang), tampil sebagai "uang masih di owner" di Laporan SHU, dan kembali ke dompet sumber saat dipotong di slip.</p>
         <div class="row" style="justify-content:space-between;align-items:center"><b>Total sisa hutang: ${rp(totalLeft)}</b><button class="btn small" id="debtAdd">+ Catat Hutang</button></div>
-        ${jd.debts.length ? `<table class="rtable" style="margin-top:10px"><tr><th>Tanggal</th><th>Nama</th><th>Keterangan kebutuhan</th><th>Hutang</th><th>Sudah dipotong</th><th>Sisa</th><th></th></tr>
-        ${jd.debts.map(d => `<tr><td data-label="Tanggal">${esc(d.date)}</td><td data-label="Nama">${esc(d.recipientName)}${d.nig ? ` (${d.nig})` : ''}</td><td data-label="Keterangan">${esc(d.note)}</td><td data-label="Hutang">${rp(d.amount)}</td><td data-label="Sudah dipotong">${rp(d.deducted)}</td><td data-label="Sisa">${d.settled ? '<span class="badge">Lunas</span>' : rp(d.remaining)}</td><td data-label=""><button class="btn ghost small" data-debt-edit="${d.id}">Ubah</button> <button class="btn danger small" data-debt-del="${d.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted" style="margin-top:10px">Belum ada catatan hutang.</p>'}
+        ${jd.debts.length ? `<table class="rtable" style="margin-top:10px"><tr><th>Tanggal</th><th>Nama</th><th>Keterangan kebutuhan</th><th>Sumber</th><th>Hutang</th><th>Sudah dipotong</th><th>Sisa</th><th></th></tr>
+        ${jd.debts.map(d => `<tr><td data-label="Tanggal">${esc(d.date)}</td><td data-label="Nama">${esc(d.recipientName)}${d.nig ? ` (${d.nig})` : ''}</td><td data-label="Keterangan">${esc(d.note)}</td><td data-label="Sumber">${d.sourceWallet ? `<span class="badge amber">Ambil dari ${d.sourceWallet === 'tunai' ? 'Kas Tunai' : 'Rekening'}</span>` : '<span class="muted">Tidak ambil kas</span>'}</td><td data-label="Hutang">${rp(d.amount)}</td><td data-label="Sudah dipotong">${rp(d.deducted)}</td><td data-label="Sisa">${d.settled ? '<span class="badge">Lunas</span>' : rp(d.remaining)}</td><td data-label=""><button class="btn ghost small" data-debt-edit="${d.id}">Ubah</button> <button class="btn danger small" data-debt-del="${d.id}">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted" style="margin-top:10px">Belum ada catatan hutang.</p>'}
       </div>`;
       const openDebtForm = d => {
         openModal(`<h3>${d ? 'Ubah Catatan Hutang' : 'Catat Hutang Guru/Owner'}</h3>
@@ -3295,12 +3295,26 @@ async function renderPenggajian() {
           <label>Tanggal hutang</label><input type="date" id="debtDate" value="${d ? esc(d.date) : new Date().toISOString().slice(0, 10)}">
           <label>Jumlah hutang (Rp)</label><input type="number" id="debtAmt" min="0" value="${d ? d.amount : ''}">
           <label>Keterangan untuk kebutuhan apa</label><input id="debtNote" placeholder="mis. kebutuhan keluarga, servis motor" value="${d ? esc(d.note) : ''}">
-          <p class="muted">Hutang ini tidak mengambil uang kas SMC; nanti dipotong dari gaji dan tampil di slip gaji.</p>
+          <div id="debtSrcWrap"><label>Sumber hutang (khusus owner)</label><select id="debtSource">
+            <option value="" ${d && !d.sourceWallet ? 'selected' : ''}>Tidak ambil kas SMC (catat saja)</option>
+            <option value="tunai" ${d && d.sourceWallet === 'tunai' ? 'selected' : ''}>Ambil dari Kas Tunai SMC</option>
+            <option value="rekening" ${d && d.sourceWallet === 'rekening' ? 'selected' : ''}>Ambil dari Rekening SMC</option>
+          </select>
+          <p class="muted">Bila diambil dari kas: dompet sumber berkurang sebesar hutang, bukan pengeluaran (SHU bersih tidak berkurang), dan uangnya kembali ke dompet sumber saat dipotong di slip gaji.</p></div>
+          <p class="muted" id="debtSrcNote">Hutang ini tidak mengambil uang kas SMC; nanti dipotong dari gaji dan tampil di slip gaji.</p>
           <div style="margin-top:14px" class="row"><button class="btn" id="debtSave">Simpan</button><button class="btn ghost" id="debtCancel">Batal</button></div>
           <div id="debtErr"></div>`);
+        const updDebtSrc = () => {
+          const isOwn = d ? !!d.isOwner : !!((people.find(x => `${x.kind}|${x.id}` === ($('#debtWho') ? $('#debtWho').value : '')) || {}).isOwner);
+          $('#debtSrcWrap').style.display = isOwn ? '' : 'none';
+          $('#debtSrcNote').style.display = isOwn ? 'none' : '';
+          if (!isOwn) $('#debtSource').value = '';
+        };
+        if ($('#debtWho')) $('#debtWho').onchange = updDebtSrc;
+        updDebtSrc();
         $('#debtCancel').onclick = () => closeModal();
         $('#debtSave').onclick = async () => {
-          const payload = { date: $('#debtDate').value, amount: Number($('#debtAmt').value), note: $('#debtNote').value };
+          const payload = { date: $('#debtDate').value, amount: Number($('#debtAmt').value), note: $('#debtNote').value, sourceWallet: $('#debtSource').value || null };
           let j2;
           if (d) j2 = await api(`/api/debts/${d.id}`, 'PUT', payload);
           else { const [kind, id] = $('#debtWho').value.split('|'); j2 = await api('/api/debts', 'POST', { ...payload, recipientKind: kind, teacherId: kind === 'guru' ? id : null }); }
@@ -3413,7 +3427,7 @@ async function renderPenggajian() {
         ${detail}
         <div class="kv total"><span>Sisa yang harus dibayar</span><b>${rp(remaining)}</b></div>
         ${debtLeft > 0 ? `<label>Potong hutang (Rp) — sisa hutang ${rp(debtLeft)}</label><input type="number" id="payDebt" min="0" max="${debtDefault}" value="${debtDefault}">
-        <p class="muted">${debtList.map(d => `${esc(d.date)} · ${esc(d.note)} · sisa ${rp(d.remaining)}`).join('<br>')}<br>Potongan hutang tampil di slip gaji dan tidak masuk kas SMC. Isi 0 bila bulan ini tidak mau dipotong.</p>` : '<input type="hidden" id="payDebt" value="0">'}
+        <p class="muted">${debtList.map(d => `${esc(d.date)} · ${esc(d.note)} · sisa ${rp(d.remaining)}`).join('<br>')}<br>Potongan hutang tampil di slip gaji; hutang owner yang diambil dari kas SMC kembali ke dompet sumbernya saat dipotong. Isi 0 bila bulan ini tidak mau dipotong.</p>` : '<input type="hidden" id="payDebt" value="0">'}
         <label>Nominal dibayar bersih (Rp)</label><input type="number" id="payAmt" min="0" value="${remaining - debtDefault}">
         <label>Metode</label><select id="payMethod"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select>
         <div id="payFeeWrap" style="display:none;margin-top:10px"><label>Biaya Transfer (Rp)</label><input type="number" id="payFee" min="0" value=""><p class="muted">Diisi bila transfer kena biaya antarbank, kosongkan bila sesama bank/tidak ada biaya. Otomatis masuk pengeluaran Rekening kategori Biaya Transfer dan kelompok Biaya Admin Bank, tampil di Mutasi Bank. Bukan potongan gaji.</p></div>
@@ -3506,12 +3520,16 @@ async function renderKeuangan() {
             <div class="kv"><span>Saldo awal</span><b>${rp(j.openingCash)}</b></div>
             <div class="kv"><span>Masuk bulan ini</span><b>${rp(j.incomeTunai)}</b></div>
             <div class="kv"><span>Keluar bulan ini</span><b>${rp(j.expenseTunai)}</b></div>
+            ${(j.ownerDebt && j.ownerDebt.outTunai) ? `<div class="kv"><span>Hutang owner diambil dari Kas Tunai</span><b>− ${rp(j.ownerDebt.outTunai)}</b></div>` : ''}
+            ${(j.ownerDebt && j.ownerDebt.inTunai) ? `<div class="kv"><span>Hutang owner kembali ke Kas Tunai (potongan slip)</span><b>+ ${rp(j.ownerDebt.inTunai)}</b></div>` : ''}
           </div>
           <div class="card"><div class="muted">Rekening</div><div class="big">${rp(j.rekening)}</div>
             <div class="kv"><span>Saldo awal</span><b>${rp(j.openingBank)}</b></div>
             <div class="kv"><span>Masuk bulan ini</span><b>${rp(j.incomeRek)}</b></div>
             <div class="kv"><span>Keluar bulan ini</span><b>${rp(j.expenseRek)}</b></div>
             <div class="kv"><span>Biaya admin bank</span><b>${fee.amount ? '− ' + rp(fee.amount) : 'Rp0'}</b></div>
+            ${(j.ownerDebt && j.ownerDebt.outRek) ? `<div class="kv"><span>Hutang owner diambil dari Rekening</span><b>− ${rp(j.ownerDebt.outRek)}</b></div>` : ''}
+            ${(j.ownerDebt && j.ownerDebt.inRek) ? `<div class="kv"><span>Hutang owner kembali ke Rekening (potongan slip)</span><b>+ ${rp(j.ownerDebt.inRek)}</b></div>` : ''}
           </div>
           <div class="card"><div class="muted">Total saldo</div><div class="big">${rp(j.total)}</div><div class="muted">Masuk ${rp(j.incomeTotal)} · Keluar ${rp(j.expenseTotal)}</div>
             <div class="kv"><span>Saldo awal total</span><b>${rp(j.openingCash + j.openingBank)}</b></div>
@@ -4009,6 +4027,8 @@ function buildLaporanPdf(j, month, settings, logo) {
   };
   // Isi laporan: sama persis dengan tampilan layar / hasil cetak.
   const fin = j.finance, pay = j.payroll, att = j.attendance;
+  const shu = j.shu, sag = (shu && shu.adminGroup) || { monthlyFee: 0, interestTax: 0, transferFeeCount: 0, transferFeeTotal: 0, total: 0 };
+  const rec = shu ? shu.reconciliation : null;
   const maxInOut = Math.max(fin.incomeTotal, fin.expenseTotal, 0);
   const maxCat = Math.max(0, ...j.expenseByCategory.map(c => c.amount));
   const attList = [['Hadir', att.Hadir], ['Izin', att.Izin], ['Sakit', att.Sakit], ['Alpa', att.Alpa], ['Libur', att.Libur]];
@@ -4035,6 +4055,47 @@ function buildLaporanPdf(j, month, settings, logo) {
         { label: 'Rekening', value: rp(fin.rekening) },
       ]),
     ] },
+    ...(shu ? [{ items: [
+      h3(`Laporan SHU (${month})`),
+      kv('Bagian SMC dari pembayaran murid', rp(shu.schoolShare)),
+      kv('  Tagihan bulan ini', rp(shu.schoolDetail.current)),
+      kv('  Pelunasan tunggakan', rp(shu.schoolDetail.arrears)),
+      kv('  Titipan bulan lalu yang jatuh bulan ini', rp(shu.schoolDetail.priorTitipan)),
+      kv('Biaya pendaftaran', rp(shu.registration)),
+      kv('Bunga bank', rp(shu.interest)),
+      kv('SHU kotor', rp(shu.gross)),
+      kv('Pengeluaran lewat Rekening Bank', rp(shu.expenseRekening)),
+      kv('  Biaya Admin Bank (kelompok admin bank)', rp(sag.total)),
+      kv('    Biaya admin bulanan', rp(sag.monthlyFee)),
+      kv('    Pajak bunga', rp(sag.interestTax)),
+      kv(`    Biaya transfer (${sag.transferFeeCount} transaksi)`, rp(sag.transferFeeTotal)),
+      kv('Pengeluaran lewat Kas (Cash)', rp(shu.expenseKas)),
+      kv('  Termasuk gaji admin dibayar bersih (sudah di kelompok di atas)', rp(shu.adminPaid)),
+      kv('Total pengeluaran', rp(shu.expenses)),
+      kv('SHU bersih', rp(shu.net)),
+      kv('Saldo akhir SMC bulan kemarin', rp(shu.prevBalance)),
+      kv('Saldo akhir SMC', rp(shu.balance)),
+      h4(`Titipan murid akhir ${month} — ${rp(shu.titipanTotal)}`, 10),
+      ...(shu.titipan.length
+        ? table(['Murid', 'Kelas', 'Untuk', 'Nominal', 'Guru', 'SMC'], shu.titipan.map(t => [`${t.studentName} (${t.nim})`, t.class, t.billMonth, rp(t.amount), rp(t.teacherAmount), rp(t.schoolAmount)]), [0.30, 0.14, 0.12, 0.16, 0.14, 0.14], ['left', 'left', 'left', 'right', 'right', 'right'])
+        : [muted('Tidak ada titipan murid akhir bulan ini.')]),
+      kv('Saldo total akhir (saldo akhir SMC + titipan)', rp(shu.totalBalance)),
+      h4(`Uang masih di owner — ${rp(shu.ownerMoneyTotal)}`, 10),
+      ...(shu.ownerMoney.length
+        ? shu.ownerMoney.map(o => kv(`${o.name}${o.nig ? ` (${o.nig})` : ''}`, rp(o.amount)))
+        : [muted('Tidak ada uang SMC di owner.')]),
+      kv('Uang yang benar-benar ada', rp(shu.actualMoney)),
+      h4('Rekonsiliasi Kas/Rekening', 10),
+      kv('Saldo Kas Tunai sebenarnya', rp(rec.tunai)),
+      kv('Saldo Rekening sebenarnya', rp(rec.rekening)),
+      kv('Saldo Kas + Rekening sebenarnya', rp(rec.total)),
+      kv('Selisih terhadap uang yang benar-benar ada', rp(rec.diff)),
+      kv('  + Bagian guru sudah dipisah dari pembayaran masuk kas (bukan titipan, kumulatif)', rp(rec.teacherCash)),
+      kv('  - Bagian SMC masih dipegang guru', rp(rec.smcHeld)),
+      kv('  - Titipan lewat guru (nominal penuh)', rp(rec.titipanHeld)),
+      kv('  - Titipan bayar dobel tercatat bulan depan (kas belum masuk bulan ini)', rp(rec.titipanNext)),
+      kv('Sisa selisih tak terjelaskan', rp(rec.unexplained), { last: true }),
+    ] }] : []),
     ...((fin.bankStatement && fin.bankStatement.hasStatement) ? [{ items: [
       h3(`Mutasi Bank (${month})`),
       ...(fin.bankStatement.interest != null ? [kv('Bunga Bank (masuk Rekening)', rp(fin.bankStatement.interest))] : []),
@@ -4115,11 +4176,11 @@ function buildLaporanPdf(j, month, settings, logo) {
       kv('Total gaji guru — Home Privat', rp(pay.hpTotal)),
       kv('Total gaji guru', rp(pay.teacherTotal)),
       kv('Gaji guru sudah dibayar (bersih)', rp(pay.teacherPaid)),
-      kv('Potongan hutang guru (tidak masuk kas SMC)', rp(pay.teacherDebtPaid || 0)),
+      kv('Potongan hutang guru', rp(pay.teacherDebtPaid || 0)),
       kv('Sisa gaji guru harus dibayar', rp(pay.teacherRemaining)),
       kv('Gaji admin', rp(pay.adminSalary)),
       kv('Gaji admin sudah dibayar (bersih)', rp(pay.adminPaid)),
-      kv('Potongan hutang admin (tidak masuk kas SMC)', rp(pay.adminDebtPaid || 0)),
+      kv('Potongan hutang admin', rp(pay.adminDebtPaid || 0)),
       kv('Sisa gaji admin', rp(pay.adminRemaining), { last: true }),
     ] },
     { items: [
@@ -4290,6 +4351,8 @@ async function renderLaporanBulanan() {
     if (!j.ok) { $('#lapBox').innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
     lapData = j; lapMonth = S.month;
     const f = j.finance, p = j.payroll, a = j.attendance;
+    const shu = j.shu, sag = (shu && shu.adminGroup) || { monthlyFee: 0, interestTax: 0, transferFeeCount: 0, transferFeeTotal: 0, total: 0 };
+    const rec = shu ? shu.reconciliation : null;
     const maxInOut = Math.max(f.incomeTotal, f.expenseTotal, 0);
     const maxCat = Math.max(0, ...j.expenseByCategory.map(c => c.amount));
     const att = [['Hadir', a.Hadir], ['Izin', a.Izin], ['Sakit', a.Sakit], ['Alpa', a.Alpa], ['Libur', a.Libur]];
@@ -4309,6 +4372,42 @@ async function renderLaporanBulanan() {
         <div class="card"><div class="muted">Rekening</div><div class="big">${rp(f.rekening)}</div></div>
       </div>
     </div>
+    ${shu ? `<div class="card"><h3>Laporan SHU (${S.month})</h3>
+      <div class="kv"><span>Bagian SMC dari pembayaran murid</span><b>${rp(shu.schoolShare)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;Tagihan bulan ini</span><b>${rp(shu.schoolDetail.current)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;Pelunasan tunggakan</span><b>${rp(shu.schoolDetail.arrears)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;Titipan bulan lalu yang jatuh bulan ini</span><b>${rp(shu.schoolDetail.priorTitipan)}</b></div>
+      <div class="kv"><span>Biaya pendaftaran</span><b>${rp(shu.registration)}</b></div>
+      <div class="kv"><span>Bunga bank</span><b>${rp(shu.interest)}</b></div>
+      <div class="kv total"><span>SHU kotor</span><b>${rp(shu.gross)}</b></div>
+      <div class="kv"><span>Pengeluaran lewat Rekening Bank</span><b>${rp(shu.expenseRekening)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;Biaya Admin Bank (kelompok admin bank)</span><b>${rp(sag.total)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;&nbsp;&nbsp;Biaya admin bulanan</span><b>${rp(sag.monthlyFee)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;&nbsp;&nbsp;Pajak bunga</span><b>${rp(sag.interestTax)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;&nbsp;&nbsp;Biaya transfer (${sag.transferFeeCount} transaksi)</span><b>${rp(sag.transferFeeTotal)}</b></div>
+      <div class="kv"><span>Pengeluaran lewat Kas (Cash)</span><b>${rp(shu.expenseKas)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;Termasuk gaji admin dibayar bersih (sudah di kelompok di atas)</span><b>${rp(shu.adminPaid)}</b></div>
+      <div class="kv total"><span>Total pengeluaran</span><b>${rp(shu.expenses)}</b></div>
+      <div class="kv total"><span>SHU bersih</span><b>${rp(shu.net)}</b></div>
+      <div class="kv"><span>Saldo akhir SMC bulan kemarin</span><b>${rp(shu.prevBalance)}</b></div>
+      <div class="kv total"><span>Saldo akhir SMC</span><b>${rp(shu.balance)}</b></div>
+      <h4 style="margin-top:14px">Titipan murid akhir ${S.month} — ${rp(shu.titipanTotal)}</h4>
+      ${shu.titipan.length ? `<table class="rtable"><thead><tr><th>Murid</th><th>NIM</th><th>Kelas</th><th>Untuk Bulan</th><th>Nominal</th><th>Bagian Guru</th><th>Bagian SMC</th></tr></thead><tbody>${shu.titipan.map(t => `<tr><td data-label="Murid">${esc(t.studentName)}</td><td data-label="NIM">${esc(t.nim)}</td><td data-label="Kelas">${esc(t.class)}</td><td data-label="Untuk Bulan">${esc(t.billMonth)}</td><td data-label="Nominal">${rp(t.amount)}</td><td data-label="Bagian Guru">${rp(t.teacherAmount)}</td><td data-label="Bagian SMC">${rp(t.schoolAmount)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Tidak ada titipan murid akhir bulan ini.</p>'}
+      <div class="kv total" style="margin-top:8px"><span>Saldo total akhir (saldo akhir SMC + titipan)</span><b>${rp(shu.totalBalance)}</b></div>
+      <h4 style="margin-top:14px">Uang masih di owner — ${rp(shu.ownerMoneyTotal)}</h4>
+      ${shu.ownerMoney.length ? shu.ownerMoney.map(o => `<div class="kv"><span>${esc(o.name)}${o.nig ? ` (${esc(o.nig)})` : ''}</span><b>${rp(o.amount)}</b></div>`).join('') : '<p class="muted">Tidak ada uang SMC di owner.</p>'}
+      <div class="kv total" style="margin-top:8px"><span>Uang yang benar-benar ada</span><b>${rp(shu.actualMoney)}</b></div>
+      <h4 style="margin-top:14px">Rekonsiliasi Kas/Rekening</h4>
+      <div class="kv"><span>Saldo Kas Tunai sebenarnya</span><b>${rp(rec.tunai)}</b></div>
+      <div class="kv"><span>Saldo Rekening sebenarnya</span><b>${rp(rec.rekening)}</b></div>
+      <div class="kv"><span>Saldo Kas + Rekening sebenarnya</span><b>${rp(rec.total)}</b></div>
+      <div class="kv"><span>Selisih terhadap uang yang benar-benar ada</span><b>${rp(rec.diff)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;+ Bagian guru sudah dipisah dari pembayaran masuk kas (bukan titipan, kumulatif)</span><b>${rp(rec.teacherCash)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;− Bagian SMC masih dipegang guru</span><b>${rp(rec.smcHeld)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;− Titipan lewat guru (nominal penuh)</span><b>${rp(rec.titipanHeld)}</b></div>
+      <div class="kv"><span>&nbsp;&nbsp;− Titipan bayar dobel tercatat bulan depan (kas belum masuk bulan ini)</span><b>${rp(rec.titipanNext)}</b></div>
+      <div class="kv total"><span>Sisa selisih tak terjelaskan</span><b>${rp(rec.unexplained)}</b></div>
+    </div>` : ''}
     ${(f.bankStatement && f.bankStatement.hasStatement) ? `<div class="card"><h3>Mutasi Bank (${S.month})</h3>
       ${f.bankStatement.interest != null ? `<div class="kv"><span>Bunga Bank (masuk Rekening)</span><b>${rp(f.bankStatement.interest)}</b></div>` : ''}
       ${f.bankStatement.interestTax != null ? `<div class="kv"><span>Pajak Bunga (keluar Rekening)</span><b>${rp(f.bankStatement.interestTax)}</b></div>` : ''}
@@ -4357,11 +4456,11 @@ async function renderLaporanBulanan() {
       <div class="kv"><span>Total gaji guru — Home Privat</span><b>${rp(p.hpTotal)}</b></div>
       <div class="kv"><span>Total gaji guru</span><b>${rp(p.teacherTotal)}</b></div>
       <div class="kv"><span>Gaji guru sudah dibayar (bersih)</span><b>${rp(p.teacherPaid)}</b></div>
-      <div class="kv"><span>Potongan hutang guru (tidak masuk kas SMC)</span><b>${rp(p.teacherDebtPaid || 0)}</b></div>
+      <div class="kv"><span>Potongan hutang guru</span><b>${rp(p.teacherDebtPaid || 0)}</b></div>
       <div class="kv"><span>Sisa gaji guru harus dibayar</span><b>${rp(p.teacherRemaining)}</b></div>
       <div class="kv"><span>Gaji admin</span><b>${rp(p.adminSalary)}</b></div>
       <div class="kv"><span>Gaji admin sudah dibayar (bersih)</span><b>${rp(p.adminPaid)}</b></div>
-      <div class="kv"><span>Potongan hutang admin (tidak masuk kas SMC)</span><b>${rp(p.adminDebtPaid || 0)}</b></div>
+      <div class="kv"><span>Potongan hutang admin</span><b>${rp(p.adminDebtPaid || 0)}</b></div>
       <div class="kv"><span>Sisa gaji admin</span><b>${rp(p.adminRemaining)}</b></div>
     </div>
     <div class="card"><h3>Tunggakan — ${rp(j.arrearsTotal)} (${j.arrearsCount} tagihan)</h3>
