@@ -4631,9 +4631,9 @@ function syncOwnerLink(teacherId, wantOwner) {
       // boleh dihidupkan lagi oleh sinkronisasi.
       if (db.holidays.some(h => h.date === e.date)) { kept += 1; continue; }
       db.counters.holiday += 1;
-      // Tanggal merah baru dari sinkronisasi masuk sebagai Libur SMC aktif;
-      // admin menonaktifkan yang SMC tetap masuk (mis. cuti bersama).
-      db.holidays.push({ id: 'H' + String(db.counters.holiday).padStart(2, '0'), date: e.date, name: e.name, source: 'auto', smcLibur: true });
+      // Tanggal merah baru dari sinkronisasi masuk sebagai BUKAN libur SMC;
+      // admin mengaktifkan yang SMC memang libur (selaras aplikasi asli).
+      db.holidays.push({ id: 'H' + String(db.counters.holiday).padStart(2, '0'), date: e.date, name: e.name, source: 'auto', smcLibur: false });
       added += 1;
     }
     saveDb(db);

@@ -1780,7 +1780,7 @@ async function renderJadwalTanggal() {
   const body = $('#jadwalBody');
   body.innerHTML = `
     <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Tanggal Merah &amp; Libur SMC</h3><button class="btn" id="holAddBtn">+ Tambah Libur SMC / Tanggal Merah</button></div>
-      <p class="muted">Tidak semua tanggal merah otomatis libur SMC — admin yang menentukan status tiap tanggal. <b>Libur SMC (aktif)</b>: SMC libur, jadwal hari itu tetap tampil berketerangan Libur SMC dan kepakai/hangus kuota pertemuan bulan itu, tanpa pertemuan pengganti. <b>Bukan libur SMC</b>: tanggal merah saja, SMC tetap masuk seperti hari biasa. Contoh: 24 Des 2026 cuti bersama bukan libur SMC, 25 Des 2026 libur SMC. Tanggal baru dari sinkronisasi masuk sebagai Libur SMC aktif — nonaktifkan yang SMC tetap masuk; tanggal yang sudah dinonaktifkan tidak akan dihidupkan lagi oleh sinkronisasi.</p>
+      <p class="muted">Tidak semua tanggal merah otomatis libur SMC — admin yang menentukan status tiap tanggal. <b>Libur SMC (aktif)</b>: SMC libur, jadwal hari itu tetap tampil berketerangan Libur SMC dan kepakai/hangus kuota pertemuan bulan itu, tanpa pertemuan pengganti. <b>Bukan libur SMC</b>: tanggal merah saja, SMC tetap masuk seperti hari biasa. Contoh: 24 Des 2026 cuti bersama bukan libur SMC, 25 Des 2026 libur SMC. Tanggal baru dari sinkronisasi masuk sebagai bukan libur SMC — aktifkan yang SMC memang libur; status pilihan admin tidak akan diubah oleh sinkronisasi berikutnya.</p>
       <div class="row" style="margin-top:8px">
         <div><label>Tahun sinkronisasi</label><input type="number" id="holYear" value="${new Date().getFullYear()}" min="2020" max="2035"></div>
         <div><label>Bulan</label><select id="holMonth"><option value="all">Semua bulan</option>${['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'].map((nm, i) => `<option value="${String(i + 1).padStart(2, '0')}" ${i + 1 === new Date().getMonth() + 1 ? 'selected' : ''}>${nm}</option>`).join('')}</select></div>
@@ -1805,7 +1805,7 @@ async function renderJadwalTanggal() {
       loadHol();
     });
     document.querySelectorAll('[data-hol]').forEach(b => b.onclick = async () => {
-      if (!confirm(`Hapus ${b.dataset.holname} dari daftar? Bila tanggal ini hasil sinkronisasi, sinkronisasi berikutnya bisa menambahkannya lagi sebagai Libur SMC aktif. Untuk tanggal merah yang SMC tetap masuk, lebih aman pakai Nonaktifkan.`)) return;
+      if (!confirm(`Hapus ${b.dataset.holname} dari daftar? Bila tanggal ini hasil sinkronisasi, sinkronisasi berikutnya bisa menambahkannya lagi sebagai bukan libur SMC. Untuk tanggal merah yang SMC tetap masuk, lebih aman pakai Nonaktifkan.`)) return;
       await api(`/api/holidays/${b.dataset.hol}`, 'DELETE'); loadHol();
     });
   };
@@ -1835,7 +1835,7 @@ async function renderJadwalTanggal() {
     $('#holMsg').innerHTML = '<p class="muted">Mengambil libur nasional dari internet…</p>';
     const j = await api('/api/holidays/sync', 'POST', { year: Number($('#holYear').value) });
     if (!j.ok) return errBox($('#holMsg'), j.error);
-    okBox($('#holMsg'), `Sinkronisasi selesai dari ${j.source}: ${j.added} tanggal baru ditambahkan sebagai Libur SMC aktif (dari ${j.total} libur tahun ${j.year}). ${j.kept || 0} tanggal yang sudah tercatat tidak diubah — status pilihan admin, termasuk yang dinonaktifkan, tidak dihidupkan lagi. Periksa daftarnya dan nonaktifkan tanggal yang SMC tetap masuk.`);
+    okBox($('#holMsg'), `Sinkronisasi selesai dari ${j.source}: ${j.added} tanggal baru ditambahkan sebagai bukan libur SMC (dari ${j.total} libur tahun ${j.year}). ${j.kept || 0} tanggal yang sudah tercatat tidak diubah — status pilihan admin, termasuk yang dinonaktifkan, tidak dihidupkan lagi. Periksa daftarnya dan aktifkan tanggal yang SMC memang libur.`);
     loadHol();
   };
   await loadHol();
